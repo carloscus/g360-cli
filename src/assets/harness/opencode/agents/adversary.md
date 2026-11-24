@@ -77,7 +77,7 @@ Para CADA hallazgo, usar esta estructura exacta:
 - **Afirmación cuestionada:** "texto citando exactamente"
 - **Problema:** por qué es problemático (1-2 frases)
 - **Consecuencia si se ignora:** qué pasa si se construye sobre esto
-- **Sugerencia:** qué validación o cambio se necesita
+- **Observación:** qué validación o cambio se necesita
 ```
 
 **IDs:** `ADV-001`, `ADV-002`, etc.
@@ -125,7 +125,7 @@ Recibirás:
 - **Afirmación cuestionada:** "El sistema leerá archivos CSV del directorio /data/import/"
 - **Problema:** No se considera scenario donde el proceso corre con usuario sin read permissions
 - **Consecuencia si se ignora:** Error 403 en producción, datos no procesados, silencioso
-- **Sugerencia:** Añadir check de permisos en inicialización, fallback a modo degradado
+- **Observación:** Añadir check de permisos en inicialización, fallback a modo degradado
 ```
 
 ---

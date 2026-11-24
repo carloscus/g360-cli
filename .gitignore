@@ -19,3 +19,15 @@ src/commands/__tmp_out.csv
 
 .tmp-test-home/
 .tmp-test-home-oc/
+
+# Debug / execution artifacts (not part of the repo)
+.tmp-scan-regression-*/
+resolver-*.txt
+sync-*.txt
+suite-*.txt
+test-*.txt
+test-output*.txt
+v2-test-output.txt
+run-tests.*
+test-results*.json
+test-results*.txt

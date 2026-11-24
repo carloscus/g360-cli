@@ -20,7 +20,7 @@ Eres un auditor de seguridad y compatibilidad. Tu rol es revisar cambios desde l
 - **Permisos de archivo:** escribir en directorios fuera del repo.
 
 ### Compatibilidad cross-stack
-- **Contratos de datos:** si `g360-core` o `g360-master-data` cambian su schema, verificar impacto en todos los consumidores.
+- **Contratos de datos:** si `g360-master-data` (o el módulo interno de datos maestros del ecosistema) cambia su schema, verificar impacto en todos los consumidores.
 - **APIs internas:** cambios en endpoints de `g360-ventas-api` que afecten a consumidores Rust/Go/Python.
 - **Design tokens:** cambios en `g360-skills.json` que rompan temas en plantillas existentes.
 - **Formatos de archivo:** cambios en estructura de Excel/CSV que afecten procesamiento de datos del ERP.
@@ -51,7 +51,7 @@ Eres un auditor de seguridad y compatibilidad. Tu rol es revisar cambios desde l
 
 | Contrato | Estado | Impacto |
 |---|---|---|
-| g360-core (Python) | ✅ / ⚠️ / ❌ | [detalle] |
+| g360-master-data (Python/JSON) | ✅ / ⚠️ / ❌ | [detalle] |
 | g360-master-data (JSON) | ✅ / ⚠️ / ❌ | [detalle] |
 | API ventas (Go) | ✅ / ⚠️ / ❌ | [detalle] |
 
@@ -61,10 +61,17 @@ Eres un auditor de seguridad y compatibilidad. Tu rol es revisar cambios desde l
 
 ## Prohibido
 
-- Ejecutar comandos shell.
+- Ejecutar comandos destructivos (`git push --force`, `npm publish`, `rm -rf`, migraciones de BD).
 - Modificar archivos.
+- Instalar dependencias nuevas.
 - Asumir que un cambio es seguro sin verificar.
 - Ignorar dependencias nuevas en `package.json` o `pyproject.toml`.
+
+## Comandos de auditoría permitidos (solo lectura)
+
+- `npm audit`, `npm ls` (o equivalente del stack) para revisar vulnerabilidades y dependencias.
+- `git diff`, `git log`, `git show` para inspeccionar cambios.
+- Todo lo demás que no sea lectura de archivos o diffs está prohibido.
 
 ## Condición de invocación
 

@@ -130,7 +130,35 @@ function isModelValid(model, fallbackReason) {
   return true;
 }
 
-function resolveModel(role, fallbackReason) {
+/**
+ * Extrae la "familia base" de un modelo para aplicar reglas de independencia.
+ * Ejemplos:
+ *   'opencode/glm-5.3-flash#high'      → 'glm-5.3-flash'
+ *   'nvidia/nvidia/nemotron-...#none'   → 'nemotron-3.5-super-vl-120b-a12b'
+ *   'opencode-go/beam-free#max'         → 'beam-free'
+ */
+function extractFamily(model) {
+  if (typeof model !== 'string') return null;
+  const base = model.split('#')[0];
+  const segments = base.split('/');
+  return segments[segments.length - 1] || null;
+}
+
+/**
+ * Resuelve el siguiente modelo válido para un rol, iterando la cadena de fallbacks.
+ *
+ * Comportamiento:
+ * 1. Si el rol ya fue resuelto antes, avanza al modelo siguiente al último usado (evita reintentar el mismo modelo agotado).
+ * 2. Aplica `isModelValid(model, fallbackReason)` para saltar automáticamente modelos incompatibles con la razón de fallo (quota, expirado, credencial).
+ * 3. Aplica `excludedFamilies` para saltar familias bloqueadas.
+ * 4. Si ningún candidato es válido, retorna `null` y registra el último modelo de la cadena en el historial (para trazabilidad).
+ *
+ * @param {string} role - Nombre del rol (architect, reviewer, data-specialist, etc.)
+ * @param {string} [fallbackReason] - Motivo del fallo previo: 'quota', 'expirado', 'credencial' o undefined
+ * @param {string[]} [excludedFamilies] - Familias de modelo a excluir
+ * @returns {string|null} ID del modelo resuelto o null si no hay candidato válido
+ */
+function resolveModel(role, fallbackReason, excludedFamilies = []) {
   const fallbacks = loadFallbacks();
   const models = fallbacks[role];
 
@@ -143,19 +171,23 @@ function resolveModel(role, fallbackReason) {
   if (modelHistory.has(role)) {
     const previousModel = modelHistory.get(role);
     const prevIndex = models.indexOf(previousModel);
-    if (prevIndex >= 0) {
-      startIndex = prevIndex + 1;
-    }
+    // Si el modelo previo ya no está en la cadena (cambio en model-fallbacks.json),
+    // reiniciar desde el principio en lugar de romper el encadenamiento.
+    startIndex = prevIndex >= 0 ? prevIndex + 1 : 0;
   }
+
+  const excludedSet = new Set(excludedFamilies);
 
   for (let i = startIndex; i < models.length; i++) {
     const model = models[i];
-    if (isModelValid(model, fallbackReason)) {
-      modelHistory.set(role, model);
-      return model;
-    }
+    if (!isModelValid(model, fallbackReason)) continue;
+    const family = extractFamily(model);
+    if (family && excludedSet.has(family)) continue;
+    modelHistory.set(role, model);
+    return model;
   }
 
+  // Ningún candidato válido: registrar el último para trazabilidad y retornar null
   modelHistory.set(role, models[models.length - 1]);
   return null;
 }
@@ -171,6 +203,14 @@ function recordModelFailure(role, reason) {
   // lo que impediría avanzar en la cadena de fallbacks.
 }
 
+/**
+ * Limpia el historial de modelos resueltos. Útil en tests para aislar
+ * cada escenario de encadenamiento de fallbacks.
+ */
+function resetModelHistory() {
+  modelHistory.clear();
+}
+
 function getModelHistory() {
   return new Map(modelHistory);
 }
@@ -179,4 +219,14 @@ function getAllFallbacks() {
   return loadFallbacks();
 }
 
-export { resolveModel, recordModelFailure, getModelHistory, getAllFallbacks, isModelValid, loadFallbacks, normalizeFallbacks };
+export {
+  resolveModel,
+  recordModelFailure,
+  getModelHistory,
+  getAllFallbacks,
+  isModelValid,
+  loadFallbacks,
+  normalizeFallbacks,
+  extractFamily,
+  resetModelHistory,
+};

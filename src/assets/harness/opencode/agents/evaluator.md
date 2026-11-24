@@ -36,7 +36,7 @@ Mapeo obligatorio: `APROBADO → ADOPTAR`, `CONDICIONAL → MODIFICAR`, `RECHAZA
 
 ## Modelo
 
-Usás `opencode/qwen3.8-flash#xhigh` (variante `#xhigh`, corregida: `#high` no existe — hallazgo ADV-004).
+Usás `opencode/qwen3.8-flash#xhigh` (variante de alto esfuerzo para veredictos consolidados).
 
 ## Salida esperada
 

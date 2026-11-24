@@ -71,6 +71,8 @@ Si no hay hallazgos, reporta:
 ```markdown
 ## Hallazgos del Revisor
 ✅ Sin hallazgos. Los cambios son limpios y mantenedores.
+
+**Nota:** Un diff limpio es señlal de buena calidad; no forces hallazgos menores para cumplir un requisito.
 ```
 
 ## Prohibido
