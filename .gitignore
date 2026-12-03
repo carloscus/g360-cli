@@ -31,3 +31,16 @@ v2-test-output.txt
 run-tests.*
 test-results*.json
 test-results*.txt
+
+# Residuos temporales de depuracion
+diff-*.txt
+*diff.txt
+evaluator-test-*.txt
+test-proj-*/
+*-output.txt
+*-result.txt
+node-version.txt
+syntax-check.txt
+files.txt
+proposals.json
+test-*.mjs

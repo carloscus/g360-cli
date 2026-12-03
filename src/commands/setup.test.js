@@ -299,8 +299,8 @@ describe('coherencia de 9 roles (proposer, evaluator, adversary)', () => {
   });
 
   it('model-fallbacks.json tiene entrada para cada rol y resolveModel !== null', async () => {
-    const fallbacks = JSON.parse(fs.readFileSync(FALLBACKS_PATH, 'utf8'));
-    const { resolveModel } = await import('../lib/model-resolver.js');
+    const { getAllFallbacks, resolveModel } = await import('../lib/model-resolver.js');
+    const fallbacks = getAllFallbacks();
     for (const rol of rolesEsperados) {
       expect(fallbacks).toHaveProperty(rol);
       expect(Array.isArray(fallbacks[rol])).toBe(true);

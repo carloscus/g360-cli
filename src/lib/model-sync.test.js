@@ -9,6 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs-extra';
 import path from 'path';
+import { getAllFallbacks } from './model-resolver.js';
 
 const AGENTS_DIR = path.resolve(
   __dirname,
@@ -36,7 +37,7 @@ function extraerModeloFrontmatter(contenido) {
 }
 
 describe('model-sync — frontmatter de agentes vs model-fallbacks.json', () => {
-  const fallbacks = fs.readJsonSync(FALLBACKS_PATH);
+  const fallbacks = getAllFallbacks();
   const archivos = fs.readdirSync(AGENTS_DIR).filter((f) => f.endsWith('.md'));
 
   it('cada agente tiene un archivo .md correspondiente', () => {

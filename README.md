@@ -231,9 +231,6 @@ g360 init mi-herramienta --template solid-web --skill moderno-movil
 # Proyecto SvelteKit minimalista
 g360 init mi-script --template svelte-web --skill minimalista
 
-# Preview sin crear
-g360 init mi-proyecto --dry-run
-
 # Crear proyecto con marca G360 aplicada automáticamente
 g360 init mi-proyecto --brand
 ```
