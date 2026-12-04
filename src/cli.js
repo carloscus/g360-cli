@@ -310,7 +310,8 @@ program
   .command('registry')
   .description('Muestra el catalogo de repositorios, consumers y cross-API del ecosistema')
   .option('--schema <repo>', 'Show schema info for a repo')
-  .option('--external [--all]', 'List external consumers registered in catalog')
+  .option('--external', 'List external consumers registered in catalog')
+  .option('--all', 'Show all external consumers (requires --external)')
   .option('--cross <apis...>', 'Show which consumers use given APIs')
   .action(registry);
 
