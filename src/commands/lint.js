@@ -27,9 +27,20 @@ const PYTHON_NAMING_RULES = {
 
 const GENERIC_NAMES = ['result', 'data', 'info', 'val', 'obj', 'tmp', 'aux', 'value', 'x', 'y', 'z', 'item', 'elem', 'entry', 'output', 'input', 'res', 'dt'];
 
-export async function lint(targetPath, options) {
-  const { level = 'all', project } = options;
-  const targetDir = project ? path.resolve(project) : path.resolve(targetPath || '.');
+export async function lint(firstArg, options = {}) {
+  const VALID_LEVELS = ['naming', 'duplicates', 'syntax', 'structure', 'all'];
+  const isLevel = typeof firstArg === 'string' && VALID_LEVELS.includes(firstArg);
+  const opts = (options && typeof options === 'object' && !Array.isArray(options)) ? options : {};
+  const level = isLevel ? firstArg : (typeof opts.level === 'string' && VALID_LEVELS.includes(opts.level) ? opts.level : 'all');
+  const targetPath = isLevel ? (typeof opts.targetPath === 'string' ? opts.targetPath : '.') : (typeof firstArg === 'string' ? firstArg : '.');
+  const { project } = opts;
+  const targetDir = (typeof project === 'string') ? path.resolve(project) : path.resolve(targetPath || '.');
+
+
+  if (typeof targetDir !== 'string') {
+    console.error(chalk.red(`❌ targetDir debe ser una cadena de texto`));
+    return;
+  }
 
   if (!fs.existsSync(targetDir)) {
     console.error(chalk.red(`❌ Directorio no encontrado: ${targetDir}`));

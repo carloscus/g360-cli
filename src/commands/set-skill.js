@@ -85,15 +85,16 @@ export async function setSkill(skillName, options = {}) {
       if (written.length > 0) {
         console.log(chalk.gray(`  Tokens: ${written.map((item) => item.file).join(', ')}`));
       }
+    }
 
-      if (verbose) {
-        console.log(chalk.gray('\nColores:'));
+    if (verbose) {
+      console.log(chalk.gray('\nColores:'));
+      if (skill.colors) {
         Object.entries(skill.colors).forEach(([key, value]) => {
           console.log(`  ${key}: ${value}`);
         });
       }
     }
-    
   } catch (error) {
     console.error(chalk.red(`\n❌ Error al guardar skill: ${error.message}`));
   }

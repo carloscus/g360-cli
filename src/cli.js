@@ -28,6 +28,7 @@ const validate = lazy('./commands/validate.js', 'validate');
 const ingest = lazy('./commands/ingest.js', 'ingest');
 const addon = lazy('./commands/addon.js', 'addon');
 const docs = lazy('./commands/docs.js', 'docs');
+const evaluator = lazy('./commands/evaluator.js', 'evaluator');
 const lint = lazy('./commands/lint.js', 'lint');
 const review = lazy('./commands/review.js', 'review');
 const pptx = lazy('./commands/pptx.js', 'pptx');
@@ -83,19 +84,6 @@ program
   .name('g360')
   .description('CLI tool for bootstrapping G360 ecosystem projects')
   .version(pkg.version);
-
-program
-  .command('init')
-  .argument('<name>', 'Project name')
-    .option('-t, --template <type>', 'Project template type (default: auto segun skill — python-flet-polished para Flet)', 'auto')
-    .option('-s, --skill <skill>', 'Skill to use (corporativo, corporativo-movil, moderno, moderno-movil, minimalista, custom, flet-desktop, flet-desktop-corporativo, flet-desktop-polished, cipsa, cipsa-movil)', 'corporativo-movil')
-  .option('-d, --dir <path>', 'Target directory', '.')
-  .option('--dry-run', 'Preview without creating files')
-  .option('--force', 'Overwrite existing files')
-  .option('--portable', 'Create portable version (for python-flet, python-cli)')
-  .option('--no-portable', 'Skip portable version creation')
-  .option('--brand', 'Apply G360 branding (logo, colors, signature) after init')
-  .action(init);
 
 program
   .command('set-skill')
@@ -253,6 +241,15 @@ program
   .action(docs);
 
 program
+  .command('evaluator')
+  .description('Evalúa propuestas técnicas y sugiere el mejor modelo')
+  .option('--proposals <path>', 'Ruta al archivo JSON con propuestas')
+  .option('--dry-run', 'Modo preview sin escribir archivos')
+  .option('--use-model-resolver', 'Usar resolutor de modelos', false)
+  .action(evaluator);
+
+
+program
   .command('lint')
   .argument('[level]', 'Lint level: naming, duplicates, syntax, structure, all', 'all')
   .option('--project <path>', 'Project path', '.')
@@ -297,6 +294,21 @@ program
   .option('--print', 'Print plan to stdout')
   .action(planUi);
 
+program
+  .command('init')
+  .description('Crear un nuevo proyecto G360')
+  .argument('<name>', 'Nombre del proyecto')
+  .option('-t, --template <template>', 'Template a utilizar')
+  .option('-s, --skill <skill>', 'Skill del proyecto', 'corporativo-movil')
+  .option('-d, --dir <directorio>', 'Directorio destino', '.')
+  .option('-f, --force', 'Forzar sobrescritura')
+  .option('-p, --portable', 'Crear versión portable')
+  .option('--dry-run', 'Preview without creating files')
+  .option('--no-portable', 'Disable portable version')
+  .option('-b, --brand', 'Aplicar marca G360')
+  .option('--verbose', 'Show detailed output (skill colors)')
+  .option('--use-model-resolver', 'Use model resolver for skill selection', false)
+  .action(init);
 program
   .command('setup')
   .description('Instala la configuración global del sistema multiagente G360')

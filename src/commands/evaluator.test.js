@@ -6,11 +6,22 @@
 import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+import { resolveModel } from '../lib/model-resolver.js';
+
+vi.mock('../lib/model-resolver.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    resolveModel: vi.fn(actual.resolveModel),
+  };
+});
 
 let dir;
 
 beforeEach(() => {
+  vi.clearAllMocks();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'evaluator-test-'));
 });
 
@@ -328,4 +339,60 @@ describe('Evaluator contradictions - multiple high risk', () => {
       fs.removeSync(testProposalsPath('test-multiple-high-risk.json'));
     }
   });
+
+describe('A evaluator --use-model-resolver', () => {
+  it('evaluator() with no args does not throw TypeError for undefined options', async () => {
+    const { evaluator } = await import('../commands/evaluator.js');
+    const originalCwd = process.cwd();
+    try {
+      process.chdir(dir);
+      const result = await evaluator();
+      expect(result).toBeDefined();
+      expect(result.status).toBe('INSUFFICIENT_DATA');
+      expect(result.totalProposals).toBe(0);
+    } finally {
+      process.chdir(originalCwd);
+    }
+  });
+
+  it('activates resolver when useModelResolver is true and includes modelResolution', async () => {
+    const { evaluator } = await import('../commands/evaluator.js');
+    const testProposals = [
+      { role: 'architect', model: 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none', confidence: 0.9, riskLevel: 'medium' },
+      { role: 'reviewer', model: 'opencode-go/beam-free#max', confidence: 0.8, riskLevel: 'low' },
+    ];
+    fs.writeJsonSync(testProposalsPath('test-h3-resolver.json'), testProposals);
+    try {
+      const result = await evaluator({
+        proposals: testProposalsPath('test-h3-resolver.json'),
+        dryRun: true,
+        useModelResolver: true,
+      });
+
+      expect(resolveModel).toHaveBeenCalledWith('architect');
+      expect(resolveModel).toHaveBeenCalledWith('reviewer');
+      expect(result.modelResolution).toBeDefined();
+      expect(result.modelResolution.architect).toBeDefined();
+      expect(typeof result.modelResolution.architect).toBe('string');
+      expect(result.modelResolution.reviewer).toBeDefined();
+      expect(typeof result.modelResolution.reviewer).toBe('string');
+    } finally {
+      fs.removeSync(testProposalsPath('test-h3-resolver.json'));
+    }
+  });
+
+  it('does not activate resolver by default (modelResolution absent)', async () => {
+    const { evaluator } = await import('../commands/evaluator.js');
+    const testProposals = [{ role: 'architect', model: 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none', confidence: 0.9, riskLevel: 'medium' }];
+    fs.writeJsonSync(testProposalsPath('test-h3-default.json'), testProposals);
+    try {
+      const result = await evaluator({ proposals: testProposalsPath('test-h3-default.json'), dryRun: true });
+
+      expect(resolveModel).not.toHaveBeenCalled();
+      expect(result.modelResolution).toBeUndefined();
+    } finally {
+      fs.removeSync(testProposalsPath('test-h3-default.json'));
+    }
+  });
+});
 });

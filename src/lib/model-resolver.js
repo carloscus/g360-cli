@@ -73,7 +73,7 @@ function extractFamily(model) {
  * 1. Si el rol ya fue resuelto antes, avanza al modelo siguiente al último usado (evita reintentar el mismo modelo agotado).
  * 2. Aplica `isModelValid(model, fallbackReason)` para saltar automáticamente modelos incompatibles con la razón de fallo (quota, expirado, credencial).
  * 3. Aplica `excludedFamilies` para saltar familias bloqueadas.
- * 4. Si ningún candidato es válido, retorna `null` y registra el último modelo de la cadena en el historial (para trazabilidad).
+ * 4. Si ningún candidato es válido, retorna `null` sin registrar nada en el historial (no se marca un modelo que nunca fue retornado).
  *
  * @param {string} role - Nombre del rol (architect, reviewer, data-specialist, etc.)
  * @param {string} [fallbackReason] - Motivo del fallo previo: 'quota', 'expirado', 'credencial' o undefined
@@ -109,8 +109,8 @@ function resolveModel(role, fallbackReason, excludedFamilies = []) {
     return model;
   }
 
-  // Ningún candidato válido: registrar el último para trazabilidad y retornar null
-  modelHistory.set(role, models[models.length - 1]);
+  // Ningún candidato válido: no registrar nada. No se marca un modelo
+  // que nunca fue retornado como "último usado".
   return null;
 }
 

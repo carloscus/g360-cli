@@ -7,6 +7,7 @@ import { progress } from '../lib/progress.js';
 import { setSkill } from './set-skill.js';
 import { bring } from './bring.js';
 import inquirer from 'inquirer';
+import { resolveModel } from '../lib/model-resolver.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -57,7 +58,21 @@ export async function init(name, options) {
     force = false,
     portable = null,
     brand = false,
+    useModelResolver = false,
   } = options;
+
+  // --- Integración opt-in de Model Resilience & Failover ---
+  // Si el usuario activó el resolver, obtener el modelo inicial para el skill
+  let resolvedModel = null;
+  if (useModelResolver) {
+    resolvedModel = resolveModel('architect');
+    if (resolvedModel) {
+      console.log(chalk.cyan(`🧠 Modelo resuelto para role 'architect': ${resolvedModel}`));
+    } else {
+      console.log(chalk.yellow(`⚠️  No hay modelos configurados para el role 'architect'. Se usará comportamiento normal.`));
+    }
+  }
+  // --------------------------------------------------------
 
   // Resolver template: usar default segun skill si no se especifico
   let template = rawTemplate || TEMPLATE_DEFAULTS[skill] || 'web-pwa';
@@ -155,6 +170,21 @@ export async function init(name, options) {
     await setSkill(skill, { force: true, verbose: options.verbose, cwd: targetDir });
 
     await createG360Structure(targetDir, templatesPath);
+
+    // Persistir el modelo resuelto en skill.json (integración end-to-end).
+    if (useModelResolver && resolvedModel) {
+      const skillJsonPath = path.join(targetDir, 'skill.json');
+      if (fs.existsSync(skillJsonPath)) {
+        try {
+          const skillJson = fs.readJsonSync(skillJsonPath);
+          skillJson.model = resolvedModel;
+          fs.writeJsonSync(skillJsonPath, skillJson, { spaces: 2 });
+          console.log(chalk.gray(`📝 Modelo guardado en skill.json: ${resolvedModel}`));
+        } catch (error) {
+          console.log(chalk.yellow(`⚠️  No se pudo guardar el modelo en skill.json: ${error.message}`));
+        }
+      }
+    }
 
     progressBar.stop();
 

@@ -47,8 +47,24 @@ const ADDON_REGISTRY = {
   }
 };
 
-export async function addon(command, options) {
-  const { package: pkg, path: targetPath = '.', dryRun = false, force = false } = options;
+export async function addon(command, pkgOrOptions, options = {}) {
+  let resolvedPkg;
+  let resolvedOptions;
+  if (pkgOrOptions === null || typeof pkgOrOptions === "string" || pkgOrOptions === undefined) {
+    resolvedPkg = pkgOrOptions ?? null;
+    resolvedOptions = (options && typeof options === "object" && !Array.isArray(options)) ? options : {};
+  } else if (typeof pkgOrOptions === "object" && !Array.isArray(pkgOrOptions)) {
+    resolvedPkg = pkgOrOptions.package || pkgOrOptions.pkg || null;
+    resolvedOptions = pkgOrOptions;
+  } else {
+    resolvedPkg = null;
+    resolvedOptions = (options && typeof options === "object" && !Array.isArray(options)) ? options : {};
+  }
+  if (resolvedOptions === null || typeof resolvedOptions !== "object" || Array.isArray(resolvedOptions)) {
+    resolvedOptions = {};
+  }
+  const { path: targetPath = '.', dryRun = false, force = false } = resolvedOptions;
+
 
   // Security: prevent path traversal — target must stay within cwd
   const cwdResolved = path.resolve(process.cwd());
@@ -62,7 +78,7 @@ export async function addon(command, options) {
   console.log(chalk.bold.cyan('\n📦 G360 Addon Manager\n'));
 
   if (command === 'install' || command === 'add') {
-    return installAddon(pkg, targetDir, dryRun, force);
+    return installAddon(resolvedPkg, targetDir, dryRun, force);
   }
 
   if (command === 'list') {
@@ -70,7 +86,7 @@ export async function addon(command, options) {
   }
 
   if (command === 'remove' || command === 'uninstall') {
-    return removeAddon(pkg, targetDir, force);
+    return removeAddon(resolvedPkg, targetDir, force);
   }
   
   console.log(chalk.yellow('Usage:'));
@@ -79,8 +95,8 @@ export async function addon(command, options) {
   console.log(chalk.gray('  g360 addon remove <package>'));
 }
 
-async function installAddon(pkg, targetDir, dryRun, force) {
-  if (!pkg) {
+async function installAddon(resolvedPkg, targetDir, dryRun, force) {
+  if (!resolvedPkg) {
     console.error(chalk.red('❌ Package name required'));
     console.log(chalk.gray('\nAvailable addons:'));
     Object.entries(ADDON_REGISTRY).forEach(([key, value]) => {
@@ -89,22 +105,22 @@ async function installAddon(pkg, targetDir, dryRun, force) {
     return;
   }
   
-  const addonDir = path.join(targetDir, 'g360', 'addons', pkg.replace('@', '').replace('/', '-'));
+  const addonDir = path.join(targetDir, 'g360', 'addons', resolvedPkg.replace('@', '').replace('/', '-'));
   
   if (fs.existsSync(addonDir) && !force) {
-    console.error(chalk.red(`❌ Addon "${pkg}" already installed`));
+    console.error(chalk.red(`❌ Addon "${resolvedPkg}" already installed`));
     console.log(chalk.gray('Use --force to reinstall'));
     return;
   }
   
   if (dryRun) {
     console.log(chalk.yellow('📋 DRY RUN - Would install:'));
-    console.log(chalk.gray(`  Package: ${pkg}`));
+    console.log(chalk.gray(`  Package: ${resolvedPkg}`));
     console.log(chalk.gray(`  Target: ${addonDir}`));
     return;
   }
   
-  const registryEntry = ADDON_REGISTRY[pkg];
+  const registryEntry = ADDON_REGISTRY[resolvedPkg];
   
   try {
     fs.mkdirpSync(addonDir);
@@ -113,8 +129,8 @@ async function installAddon(pkg, targetDir, dryRun, force) {
       await registryEntry.install(targetDir);
     } else {
       fs.writeJsonSync(path.join(addonDir, 'addon.json'), {
-        name: pkg,
-        source: pkg,
+        name: resolvedPkg,
+        source: resolvedPkg,
         installedAt: new Date().toISOString(),
         type: 'external'
       }, { spaces: 2 });
@@ -124,11 +140,11 @@ async function installAddon(pkg, targetDir, dryRun, force) {
     if (fs.existsSync(manifestPath)) {
       const manifest = fs.readJsonSync(manifestPath);
       if (!manifest.addons) manifest.addons = [];
-      manifest.addons.push({ name: pkg, installedAt: new Date().toISOString() });
+      manifest.addons.push({ name: resolvedPkg, installedAt: new Date().toISOString() });
       fs.writeJsonSync(manifestPath, manifest, { spaces: 2 });
     }
     
-    console.log(chalk.green(`\n✅ Addon "${pkg}" installed successfully`));
+    console.log(chalk.green(`\n✅ Addon "${resolvedPkg}" installed successfully`));
     console.log(chalk.gray(`   Location: ${addonDir}`));
   } catch (error) {
     console.error(chalk.red(`\n❌ Error installing addon: ${error.message}`));
@@ -162,16 +178,16 @@ async function listAddons(targetDir) {
   }
 }
 
-async function removeAddon(pkg, targetDir, force) {
-  if (!pkg) {
+async function removeAddon(resolvedPkg, targetDir, force) {
+  if (!resolvedPkg) {
     console.error(chalk.red('❌ Package name required'));
     return;
   }
   
-  const addonDir = path.join(targetDir, 'g360', 'addons', pkg.replace('@', '').replace('/', '-'));
+  const addonDir = path.join(targetDir, 'g360', 'addons', resolvedPkg.replace('@', '').replace('/', '-'));
   
   if (!fs.existsSync(addonDir)) {
-    console.error(chalk.red(`❌ Addon "${pkg}" not found`));
+    console.error(chalk.red(`❌ Addon "${resolvedPkg}" not found`));
     return;
   }
   
@@ -182,12 +198,12 @@ async function removeAddon(pkg, targetDir, force) {
     if (fs.existsSync(manifestPath)) {
       const manifest = fs.readJsonSync(manifestPath);
       if (manifest.addons) {
-        manifest.addons = manifest.addons.filter(a => a.name !== pkg);
+        manifest.addons = manifest.addons.filter(a => a.name !== resolvedPkg);
         fs.writeJsonSync(manifestPath, manifest, { spaces: 2 });
       }
     }
     
-    console.log(chalk.green(`\n✅ Addon "${pkg}" removed successfully`));
+    console.log(chalk.green(`\n✅ Addon "${resolvedPkg}" removed successfully`));
   } catch (error) {
     console.error(chalk.red(`\n❌ Error removing addon: ${error.message}`));
   }

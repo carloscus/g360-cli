@@ -132,7 +132,7 @@ describe('Adaptador JSON v1/v2 (P2.4)', () => {
   });
 
   describe('loadFallbacks con archivo real', () => {
-    it('carga el archivo model-fallbacks.json actual (formato v1)', () => {
+    it('carga el archivo model-fallbacks.json actual (normalizado a formato v1 interno)', () => {
       const result = loadFallbacks();
       expect(result).toHaveProperty('reviewer');
       expect(result).toHaveProperty('architect');

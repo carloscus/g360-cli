@@ -3,6 +3,7 @@ import path from 'path';
 import chalk from 'chalk';
 import { fileURLToPath } from 'url';
 import { normalizeFallbacks } from '../lib/model-config.js';
+import { resolveModel } from '../lib/model-resolver.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -480,8 +481,10 @@ function loadProposals(proposalsPath) {
 }
 
 async function evaluator(options) {
-  const { proposals: proposalsPath, dryRun = false } = options || {};
-  const useModelResolver = options['use-model-resolver'] === true;
+  const opts = options || {};
+  const { proposals: proposalsPath, dryRun = false } = opts;
+  const useModelResolver =
+    opts['use-model-resolver'] === true || opts.useModelResolver === true;
 
   const envelope = {
     contradictions: [],
@@ -510,10 +513,24 @@ async function evaluator(options) {
       useModelResolver
     );
 
+    let modelResolution;
+    if (useModelResolver) {
+      modelResolution = {};
+      for (const prop of validProposals) {
+        if (prop && prop.role && !(prop.role in modelResolution)) {
+          modelResolution[prop.role] = resolveModel(prop.role);
+        }
+      }
+    }
+
     Object.assign(envelope, report, {
       contradictions,
       validationErrors,
     });
+
+    if (useModelResolver) {
+      envelope.modelResolution = modelResolution;
+    }
 
     if (dryRun) {
       console.log(chalk.cyan('\n🔍 DRY-RUN MODE — Preview only\n'));

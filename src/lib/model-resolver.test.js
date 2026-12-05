@@ -254,3 +254,69 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
     expect(modelo).toBe(null);
   });
 });
+
+describe('model-resolver — historial tras resultado null (Change 1)', () => {
+  beforeEach(() => {
+    resetModelHistory();
+  });
+
+  it('architect con quota retorna null y no registra nada en el historial', () => {
+    const modelo = resolveModel('architect', 'quota');
+    expect(modelo).toBe(null);
+    const historial = getModelHistory();
+    expect(historial.has('architect')).toBe(false);
+    expect(historial.size).toBe(0);
+  });
+
+  it('reviewer con todas las familias excluidas retorna null y no registra nada en el historial', () => {
+    const modelo = resolveModel('reviewer', 'quota', ['beam-free', 'minimax-m3.1-flash-free', 'agnes-3.0-flash']);
+    expect(modelo).toBe(null);
+    const historial = getModelHistory();
+    expect(historial.has('reviewer')).toBe(false);
+    expect(historial.size).toBe(0);
+  });
+
+  it('rol desconocido retorna null y no registra nada en el historial', () => {
+    const modelo = resolveModel('rol-inexistente');
+    expect(modelo).toBe(null);
+    const historial = getModelHistory();
+    expect(historial.size).toBe(0);
+  });
+
+  it('primera selección de reviewer registra el modelo en el historial', () => {
+    const modelo = resolveModel('reviewer');
+    expect(modelo).toBe('opencode-go/beam-free#max');
+    const historial = getModelHistory();
+    expect(historial.get('reviewer')).toBe('opencode-go/beam-free#max');
+  });
+
+  it('segunda selección de reviewer avanza y actualiza el historial', () => {
+    resolveModel('reviewer');
+    const segundo = resolveModel('reviewer');
+    expect(segundo).toBe('opencode/minimax-m3.1-flash-free#max');
+    const historial = getModelHistory();
+    expect(historial.get('reviewer')).toBe('opencode/minimax-m3.1-flash-free#max');
+  });
+
+  it('resolveModel con fallbackReason vacía acepta cualquier modelo y registra en historial', () => {
+    const modelo = resolveModel('reviewer', '');
+    expect(modelo).toBe('opencode-go/beam-free#max');
+    const historial = getModelHistory();
+    expect(historial.get('reviewer')).toBe('opencode-go/beam-free#max');
+  });
+
+  it('resolveModel con razón desconocida acepta cualquier modelo y registra en historial', () => {
+    const modelo = resolveModel('reviewer', 'timeout');
+    expect(modelo).toBe('opencode-go/beam-free#max');
+    const historial = getModelHistory();
+    expect(historial.get('reviewer')).toBe('opencode-go/beam-free#max');
+  });
+
+  it('después de un null, una nueva resolución válida comienza desde el principio', () => {
+    resolveModel('architect', 'quota'); // null, no registra nada
+    const modelo = resolveModel('architect'); // sin razón, retorna primero
+    expect(modelo).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+    const historial = getModelHistory();
+    expect(historial.get('architect')).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+  });
+});
