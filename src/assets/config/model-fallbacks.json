@@ -1,41 +1,80 @@
 {
-  "orchestrator": [
-    "opencode/glm-5.3-flash#high",
-    "opencode/minimax-m3.1-flash-free#high",
-    "agnes/agnes-3.0-flash#high"
-  ],
-  "architect": [
-    "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none",
-    "nvidia/minimaxai/minimax-m3.1-flash#none",
-    "agnes/agnes-3.0-flash#none"
-  ],
-  "reviewer": [
-    "opencode-go/beam-free#max",
-    "opencode/minimax-m3.1-flash-free#max",
-    "agnes/agnes-3.0-flash#max"
-  ],
-  "security-auditor": [
-    "opencode/glm-5.3-flash#low",
-    "opencode/minimax-m3.1-flash-free#low"
-  ],
-  "data-specialist": [
-    "opencode/glm-5.3-flash#low",
-    "agnes/agnes-3.0-flash#low"
-  ],
-  "qa-specialist": [
-    "nvidia/minimaxai/minimax-m3.1-flash#none",
-    "opencode/glm-5.3-flash#none"
-  ],
-  "adversary": [
-    "nvidia/minimaxai/minimax-m3.1-flash#none",
-    "opencode/glm-5.3-flash#low"
-  ],
-  "proposer": [
-    "nvidia/stepfun-ai/step-5-preview#medium",
-    "opencode/glm-5.3-flash#none"
-  ],
-  "evaluator": [
-    "opencode/qwen3.8-flash#xhigh",
-    "opencode/glm-5.3-flash#max"
-  ]
+  "version": 2,
+  "roles": {
+    "orchestrator": {
+      "primary": "opencode/glm-5.3-flash#high",
+      "fallbacks": [
+        "opencode/minimax-m3.1-flash-free#high",
+        "agnes/agnes-3.0-flash#high"
+      ],
+      "costo": "alto",
+      "proveedor_verificado": "opencode"
+    },
+    "architect": {
+      "primary": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none",
+      "fallbacks": [
+        "nvidia/minimaxai/minimax-m3.1-flash#none",
+        "agnes/agnes-3.0-flash#none"
+      ],
+      "costo": "muy-alto",
+      "proveedor_verificado": "nvidia"
+    },
+    "reviewer": {
+      "primary": "opencode-go/beam-free#max",
+      "fallbacks": [
+        "opencode/minimax-m3.1-flash-free#max",
+        "agnes/agnes-3.0-flash#max"
+      ],
+      "costo": "medio",
+      "proveedor_verificado": "opencode-go"
+    },
+    "security-auditor": {
+      "primary": "opencode/glm-5.3-flash#low",
+      "fallbacks": [
+        "opencode/minimax-m3.1-flash-free#low"
+      ],
+      "costo": "medio",
+      "proveedor_verificado": "opencode"
+    },
+    "data-specialist": {
+      "primary": "opencode/glm-5.3-flash#low",
+      "fallbacks": [
+        "agnes/agnes-3.0-flash#low"
+      ],
+      "costo": "medio",
+      "proveedor_verificado": "opencode"
+    },
+    "qa-specialist": {
+      "primary": "nvidia/minimaxai/minimax-m3.1-flash#none",
+      "fallbacks": [
+        "opencode/glm-5.3-flash#none"
+      ],
+      "costo": "alto",
+      "proveedor_verificado": "nvidia"
+    },
+    "adversary": {
+      "primary": "nvidia/minimaxai/minimax-m3.1-flash#none",
+      "fallbacks": [
+        "opencode/glm-5.3-flash#low"
+      ],
+      "costo": "alto",
+      "proveedor_verificado": "nvidia"
+    },
+    "proposer": {
+      "primary": "nvidia/stepfun-ai/step-5-preview#medium",
+      "fallbacks": [
+        "opencode/glm-5.3-flash#none"
+      ],
+      "costo": "muy-alto",
+      "proveedor_verificado": "nvidia"
+    },
+    "evaluator": {
+      "primary": "opencode/qwen3.8-flash#xhigh",
+      "fallbacks": [
+        "opencode/glm-5.3-flash#xhigh"
+      ],
+      "costo": "alto",
+      "proveedor_verificado": "opencode"
+    }
+  }
 }
