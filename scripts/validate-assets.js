@@ -6,6 +6,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { assetValidator } from '../src/lib/asset-validator.js';
+import { normalizeFallbacks } from '../src/lib/model-config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -36,7 +37,41 @@ if (fs.existsSync(snippetsPath)) {
   else fail(`snippets-schema: ${r2.errors.join('; ')}`);
 }
 
-// 3. Archivos declarados en `files` existen en disco
+// 3. model-fallbacks.json contra schema ajv + normalizeFallbacks (gate P2).
+//    D-7: el schema se publica con el paquete (src/schemas/), este script no;
+//    por eso el gate corre aquí y no se empaqueta como consumidor import-time.
+const fallbacksPath = path.join(ROOT, 'src/assets/config/model-fallbacks.json');
+const schemaPath = path.join(ROOT, 'src/schemas/model-fallbacks-schema.json');
+const schemaName = 'model-fallbacks-schema';
+try {
+  const fallbacks = fs.readJsonSync(fallbacksPath);
+  const schema = fs.readJsonSync(schemaPath);
+  const compiled = assetValidator.ajv.compile(schema);
+  const validSchema = compiled(fallbacks);
+  if (!validSchema) {
+    const detalle = compiled.errors
+      .map((err) => `${err.instancePath || '(raíz)'} ${err.message}`)
+      .join('; ');
+    fail(
+      `model-fallbacks-schema: "${fallbacksPath}" no cumple el schema "${schemaPath}". ${detalle}. Acción: revisar el JSON de fallbacks contra src/schemas/model-fallbacks-schema.json (version 2, roles sin whitespace, primary/fallbacks obligatorios).`
+    );
+  } else {
+    try {
+      normalizeFallbacks(fallbacks);
+      ok(`model-fallbacks-schema: "${fallbacksPath}" valido (ajv + normalizeFallbacks), ${Object.keys(fallbacks.roles || {}).length} roles.`);
+    } catch (err) {
+      fail(
+        `model-fallbacks-normalizador: "${fallbacksPath}" pasa el schema pero falla normalizeFallbacks: ${err.message}. Acción: el JSON es aceptado por el schema pero no por el normalizador puro (src/lib/model-config.js); revisar primary/fallbacks de los roles.`
+      );
+    }
+  }
+} catch (err) {
+  fail(
+    `model-fallbacks-schema: no se pudo leer "${fallbacksPath}" o el schema "${schemaPath}": ${err.message}. Acción: verificar que ambos archivos existen y son JSON válido.`
+  );
+}
+
+// 4. Archivos declarados en `files` existen en disco
 const positives = (pkg.files || []).filter((f) => !f.startsWith('!'));
 for (const f of positives) {
   const p = path.join(ROOT, f);
@@ -44,7 +79,7 @@ for (const f of positives) {
 }
 if (!failed) ok(`files: ${positives.length} entradas verificadas en disco`);
 
-// 4. Version sincronizada (package.json <-> opencode-config.json)
+// 5. Version sincronizada (package.json <-> opencode-config.json)
 const ocPath = path.join(ROOT, 'opencode-config.json');
 if (fs.existsSync(ocPath)) {
   const oc = fs.readJsonSync(ocPath);

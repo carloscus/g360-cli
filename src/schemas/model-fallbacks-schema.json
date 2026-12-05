@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Model Fallbacks Configuration v2",
+  "description": "Esquema del archivo src/assets/config/model-fallbacks.json (contrato v2: version 2, 9 roles, 21 IDs).",
+  "type": "object",
+  "required": ["version", "roles"],
+  "properties": {
+    "version": {
+      "const": 2,
+      "description": "Versión del contrato. AD-5/V-5: solo se acepta version 2 en objeto no vacío."
+    },
+    "roles": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Mapa rol -> configuración de modelo. Al menos un rol obligatorio.",
+      "patternProperties": {
+        "^[^\\s]+$": {
+          "type": "object",
+          "required": ["primary", "fallbacks"],
+          "properties": {
+            "primary": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "description": "ID de modelo primario. Sin whitespace (P2: no se exige '/')."
+            },
+            "fallbacks": {
+              "type": "array",
+              "description": "Lista de IDs de fallback.",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^\\S+$",
+                "description": "ID de fallback. Sin whitespace (P2: no se exige '/')."
+              }
+            },
+            "costo": {
+              "type": "string",
+              "description": "Costo del rol (opcional, F-2)."
+            },
+            "proveedor_verificado": {
+              "type": "string",
+              "description": "Proveedor verificado del rol (opcional, F-2)."
+            }
+          },
+          "additionalProperties": false,
+          "description": "AD-4: no se permiten propiedades adicionales por rol."
+        }
+      },
+      "additionalProperties": false,
+      "description": "AD-4: claves de rol solo sin whitespace; sin propiedades adicionales fuera del pattern."
+    }
+  },
+  "additionalProperties": false,
+  "description": "AD-4: no se permiten propiedades adicionales en la raíz más allá de version y roles."
+}
