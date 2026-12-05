@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import chalk from 'chalk';
 import { fileURLToPath } from 'url';
+import { normalizeFallbacks } from '../lib/model-config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,22 +28,10 @@ const FALLBACKS_PATH = path.resolve(
 // Acepta: nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none, opencode/qwen3.8-flash#xhigh, etc.
 const MODEL_REGEX = /^[a-z0-9._-]+(\/[a-z0-9._-]+)+(\#[a-z0-9._-]+)?$/i;
 
-function loadConfigRoles() {
-  try {
-    const raw = fs.readJsonSync(FALLBACKS_PATH);
-    const roles = raw && raw.version === 2 ? raw.roles : raw;
-    if (!roles || typeof roles !== 'object' || Array.isArray(roles)) {
-      return null;
-    }
-    return new Set(Object.keys(roles));
-  } catch (error) {
-    console.warn(
-      chalk.yellow(
-        '⚠️ No se pudo cargar model-fallbacks.json; validación de rol deshabilitada'
-      )
-    );
-    return null;
-  }
+function loadConfigRoles(configPath = FALLBACKS_PATH) {
+  const raw = fs.readJsonSync(configPath);
+  const normalizado = normalizeFallbacks(raw);
+  return new Set(Object.keys(normalizado));
 }
 
 function isValidModelFormat(modelName) {
@@ -492,7 +481,6 @@ function loadProposals(proposalsPath) {
 
 async function evaluator(options) {
   const { proposals: proposalsPath, dryRun = false } = options || {};
-  const configRoles = loadConfigRoles();
   const useModelResolver = options['use-model-resolver'] === true;
 
   const envelope = {
@@ -501,6 +489,7 @@ async function evaluator(options) {
   };
 
   try {
+    const configRoles = loadConfigRoles();
     const proposals = loadProposals(proposalsPath);
 
     const validProposals = [];
@@ -570,4 +559,4 @@ async function evaluator(options) {
   }
 }
 
-export { evaluator };
+export { evaluator, loadConfigRoles };
