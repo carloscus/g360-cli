@@ -19,9 +19,9 @@ function normalizeFallbacks(data) {
     return normalizeV2(data.roles);
   }
 
-  // Versión declarada que no es 2
-  if (data.version && data.version !== 2) {
-    throw new Error(`Versión de configuración no soportada: ${data.version}`);
+  // Versión declarada que no es 2 (AD-5 con precisión V-5)
+  if (data.version !== undefined && data.version !== 2) {
+    throw new Error(`Versión de configuración no soportada: ${JSON.stringify(data.version)}`);
   }
 
   // v1: objeto raíz con roles cuyos valores son arreglos
@@ -47,8 +47,14 @@ function normalizeV1(data) {
       throw new Error(`Rol '${role}' debe tener un arreglo de modelos no vacío`);
     }
     for (const m of models) {
-      if (typeof m !== 'string' || m.trim() === '') {
+      if (typeof m !== 'string') {
         throw new Error(`Rol '${role}': modelo inválido '${m}'`);
+      }
+      if (m === '') {
+        throw new Error(`Rol '${role}': modelo inválido '${m}'`);
+      }
+      if (m !== m.trim()) {
+        throw new Error(`Rol '${role}': modelo inválido (con espacios) '${m}'`);
       }
     }
     result[role] = [...models];
@@ -57,16 +63,27 @@ function normalizeV1(data) {
 }
 
 function normalizeV2(roles) {
+  const entries = Object.entries(roles);
+  if (entries.length === 0) {
+    throw new Error('al menos un rol');
+  }
+
   const result = {};
-  for (const [role, config] of Object.entries(roles)) {
+  for (const [role, config] of entries) {
     if (typeof config !== 'object' || config === null || Array.isArray(config)) {
       throw new Error(`Rol '${role}' en v2 debe ser un objeto con primary y fallbacks`);
     }
 
     const { primary, fallbacks } = config;
 
-    if (typeof primary !== 'string' || primary.trim() === '') {
+    if (typeof primary !== 'string') {
       throw new Error(`Rol '${role}' v2: primary debe ser string no vacío`);
+    }
+    if (primary === '') {
+      throw new Error(`Rol '${role}' v2: primary debe ser string no vacío`);
+    }
+    if (primary !== primary.trim()) {
+      throw new Error(`Rol '${role}' v2: modelo inválido (con espacios) '${primary}'`);
     }
 
     if (!Array.isArray(fallbacks)) {
@@ -79,8 +96,14 @@ function normalizeV2(roles) {
     }
 
     for (const fb of fallbacks) {
-      if (typeof fb !== 'string' || fb.trim() === '') {
+      if (typeof fb !== 'string') {
         throw new Error(`Rol '${role}' v2: fallback inválido '${fb}'`);
+      }
+      if (fb === '') {
+        throw new Error(`Rol '${role}' v2: fallback inválido '${fb}'`);
+      }
+      if (fb !== fb.trim()) {
+        throw new Error(`Rol '${role}' v2: modelo inválido (con espacios) '${fb}'`);
       }
     }
 
