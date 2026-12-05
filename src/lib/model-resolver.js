@@ -2,6 +2,8 @@ import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { normalizeFallbacks } from './model-config.js';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const FALLBACKS_PATH = path.resolve(
@@ -20,92 +22,12 @@ function loadFallbacks() {
 }
 
 /**
- * Normaliza la configuración de modelos a formato v1 interno (arreglos bajo nombre de rol).
- * Soporta v1 (arreglos en raíz) y v2 (roles con primary/fallbacks).
- * Lanza error si la estructura es inválida o ambigua.
+ * Shim D-5: re-exporta normalizeFallbacks desde model-config.js para
+ * compatibilidad con model-resolver.v2.test.js y consumidores import-time.
+ * model-config.js es el normalizador puro (0 imports); este módulo conserva
+ * la API pública histórica de model-resolver.js sin Change-1 (E-2).
  */
-function normalizeFallbacks(data) {
-  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
-    throw new Error('Estructura de configuración de modelos no reconocida');
-  }
-
-  // v2: objeto raíz con version: 2 y propiedad roles
-  if (data.version === 2) {
-    if (!data.roles || typeof data.roles !== 'object' || Array.isArray(data.roles)) {
-      throw new Error('Estructura de configuración de modelos no reconocida');
-    }
-    return normalizeV2(data.roles);
-  }
-
-  // Versión declarada que no es 2
-  if (data.version && data.version !== 2) {
-    throw new Error(`Versión de configuración no soportada: ${data.version}`);
-  }
-
-  // v1: objeto raíz con roles cuyos valores son arreglos
-  const entries = Object.entries(data);
-  if (entries.length === 0) {
-    throw new Error('Estructura de configuración de modelos no reconocida');
-  }
-
-  // Validar que todos los valores sean arreglos antes de normalizar
-  for (const [role, models] of entries) {
-    if (!Array.isArray(models)) {
-      throw new Error(`Rol '${role}' debe tener un arreglo de modelos no vacío`);
-    }
-  }
-
-  return normalizeV1(data);
-}
-
-function normalizeV1(data) {
-  const result = {};
-  for (const [role, models] of Object.entries(data)) {
-    if (!Array.isArray(models) || models.length === 0) {
-      throw new Error(`Rol '${role}' debe tener un arreglo de modelos no vacío`);
-    }
-    for (const m of models) {
-      if (typeof m !== 'string' || m.trim() === '') {
-        throw new Error(`Rol '${role}': modelo inválido '${m}'`);
-      }
-    }
-    result[role] = [...models];
-  }
-  return result;
-}
-
-function normalizeV2(roles) {
-  const result = {};
-  for (const [role, config] of Object.entries(roles)) {
-    if (typeof config !== 'object' || config === null || Array.isArray(config)) {
-      throw new Error(`Rol '${role}' en v2 debe ser un objeto con primary y fallbacks`);
-    }
-
-    const { primary, fallbacks } = config;
-
-    if (typeof primary !== 'string' || primary.trim() === '') {
-      throw new Error(`Rol '${role}' v2: primary debe ser string no vacío`);
-    }
-
-    if (!Array.isArray(fallbacks)) {
-      throw new Error(`Rol '${role}' v2: fallbacks debe ser un arreglo`);
-    }
-
-    // No duplicar primary dentro de fallbacks
-    if (fallbacks.includes(primary)) {
-      throw new Error(`Rol '${role}' v2: primary no debe repetirse en fallbacks`);
-    }
-
-    for (const fb of fallbacks) {
-      if (typeof fb !== 'string' || fb.trim() === '') {
-        throw new Error(`Rol '${role}' v2: fallback inválido '${fb}'`);
-      }
-    }
-
-    result[role] = [primary, ...fallbacks];
-  }
-  return result;
-}
+export { normalizeFallbacks } from './model-config.js';
 
 function isModelValid(model, fallbackReason) {
   if (!fallbackReason) return true;
@@ -226,7 +148,6 @@ export {
   getAllFallbacks,
   isModelValid,
   loadFallbacks,
-  normalizeFallbacks,
   extractFamily,
   resetModelHistory,
 };
