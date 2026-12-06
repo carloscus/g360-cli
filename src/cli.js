@@ -37,6 +37,8 @@ const planUi = lazy('./commands/plan-ui.js', 'planUi');
 const setAccent = lazy('./commands/set-accent.js', 'setAccent');
 const setup = lazy('./commands/setup.js', 'setup');
 const registry = lazy('./commands/registry.js', 'registry');
+const evaluator = lazy('./commands/evaluator.js', 'evaluator');
+const guardian = lazy('./commands/guardian.js', 'guardian');
 
 // Comando config (no requiere archivo separado)
 function configAction(options) {
@@ -120,6 +122,8 @@ program
   .option('--ecosystem', 'Auditar todos los repos bajo <path>/projects y mostrar un resumen')
   .option('--agents', 'Verificar integridad de los prompts de agentes instalados (manifest)')
   .option('--json', 'Output results as JSON')
+  .option('--context', 'Incluir context_manifest en la salida JSON')
+  .option('--mode <modo>', 'Modo de gate: informativo (default) o bloqueante', 'informativo')
   .action(audit);
 
 program
@@ -326,5 +330,30 @@ program
   .option('--all', 'Show all external consumers (requires --external)')
   .option('--cross <apis...>', 'Show which consumers use given APIs')
   .action(registry);
+
+program
+  .command('evaluator')
+  .description('Evalua propuestas de modelo (G360 Evaluator)')
+  .argument('[proposals]', 'Archivo JSON con propuestas a evaluar')
+  .option('--proposals <path>', 'Ruta al archivo de propuestas')
+  .option('--dry-run', 'Solo preview sin aplicar decisiones')
+  .action(evaluator);
+
+program
+  .command('guardian')
+  .description('Ejecuta el write-gate del agente guardian (auditor de contexto)')
+  .option('--mode <modo>', 'Modo de gate: informativo (default) o bloqueante', 'informativo')
+  .option('--json', 'Output result as JSON')
+  .option('--context', 'Incluir context_manifest en la salida')
+  .option('--aprobado-por <nombre>', 'Quien aprobo la aplicacion (requerido)')
+  .option('--aplicado', 'Marca la regla como aplicada')
+  .option('--artefacto-destino <ruta>', 'Ruta del artefacto destino')
+  .option('--destino-raiz <ruta>', 'Raiz para validar contencion del artefacto')
+  .option('--aprobado-en <iso>', 'Timestamp ISO de aprobacion (inyectable)')
+  .option('--generado-en <iso>', 'Timestamp de generacion (inyectable)')
+  .action(async (options) => {
+    const code = await guardian(options);
+    process.exitCode = code;
+  });
 
 program.parse();

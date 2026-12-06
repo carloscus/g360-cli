@@ -480,6 +480,8 @@ g360 audit [ruta] [opciones]
 # Opciones:
 # --verbose    Salida detallada
 # --no-autonomy    Omitir los checks de autosuficiencia
+# --context    Incluir context_manifest en la salida JSON
+# --mode <modo>    Modo de gate: informativo (default) o bloqueante
 
 # Check de stack:
 # - desktop-flet: detecta imports de customtkinter/ctkinter (mezcla de toolkits)
@@ -497,6 +499,26 @@ g360 clean [ruta] [opciones]
 # --orphans        Eliminar archivos huérfanos
 # --organize       Mostrar archivos descolocados
 # --all            Ejecutar todas las verificaciones
+```
+
+### Guardian (write-gate del agente guardian)
+
+```bash
+# Ejecutar el write-gate del agente guardian (auditor de contexto)
+g360 guardian [opciones]
+
+# Opciones:
+# --mode <modo>        informativo (default) o bloqueante
+# --json               Salida resultado como JSON
+# --context            Incluir context_manifest en la salida
+# --aprobado-por <nombre>  Quien aprobo la aplicacion (requerido)
+# --aplicado           Marca la regla como aplicada
+# --artefacto-destino <ruta>  Ruta del artefacto destino
+# --destino-raiz <ruta>  Raiz para validar contencion
+# --aprobado-en <iso>  Timestamp ISO de aprobacion (inyectable)
+# --generado-en <iso>  Timestamp de generacion (inyectable)
+
+# Exit codes: 0 (informativo) / 1 (bloqueante con fallo)
 ```
 
 ### Conversión de Proyectos

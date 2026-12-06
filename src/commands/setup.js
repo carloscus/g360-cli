@@ -699,6 +699,7 @@ async function installSharedDocs(options) {
     console.log(chalk.gray('    .agents/AGENTS.md (copy from canónico)'));
     console.log(chalk.gray('    .agents/MIGRACIONES.md'));
     console.log(chalk.gray('    .agents/GLOSARIO.md'));
+    console.log(chalk.gray('    .agents/GUARDIAN.md'));
     return;
   }
 
@@ -710,6 +711,7 @@ async function installSharedDocs(options) {
     { src: 'AGENTS.md', dst: 'AGENTS.md' },
     { src: 'MIGRACIONES.md', dst: 'MIGRACIONES.md' },
     { src: 'GLOSARIO.md', dst: 'GLOSARIO.md' },
+    { src: 'GUARDIAN.md', dst: 'GUARDIAN.md' },
   ];
 
   for (const doc of docs) {

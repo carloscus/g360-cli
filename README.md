@@ -54,6 +54,7 @@ flowchart TD
 - [Ecosistema G360](#ecosistema-g360)
 - [Integración con OpenCode](#integración-con-opencode)
 - [Sistema Multiagente](#sistema-multiagente)
+- [Guardian](#guardian)
 
 ---
 
@@ -630,6 +631,8 @@ g360 audit [ruta] [opciones]
 | `--no-autonomy` | Omitir los checks de autosuficiencia |
 | `--ecosystem` | Auditar todos los repos bajo `<ruta>/projects` y mostrar un resumen |
 | `--agents` | Verificar integridad de los prompts de agentes instalados (ver abajo) |
+| `--context` | Incluir `context_manifest` en la salida JSON |
+| `--mode <modo>` | Modo de gate: `informativo` (default) o `bloqueante` |
 
 **Verificación de integridad de agentes (`--agents`):**
 
@@ -681,6 +684,52 @@ Proyecto                     STACK   AGENTS  VERIF   README  LOCK    ENV     TES
 g360-price-audit             node    âœ“       âœ“       âœ“       âœ“       âœ“       âœ“       ok
 g360-ventas-pulse            python  âœ—       !       âœ“       âœ“       âœ“       âœ“       fail
 ```
+
+---
+
+### `g360 guardian`
+
+Ejecuta el write-gate del agente guardian (auditor de contexto). Evalúa y
+registra la aplicación de reglas guardian. Cuando se pasa `--aplicado`,
+persiste el write-gate en `.g360/guardian/writes.json` (sidecar de filesystem
+real). `--aprobado-por` es requerido cuando `--aplicado` se pasa.
+
+```bash
+g360 guardian [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--mode <modo>` | Modo de gate: `informativo` o `bloqueante` | `informativo` |
+| `--json` | Salida resultado como JSON | `false` |
+| `--context` | Incluir `context_manifest` en la salida | `false` |
+| `--aprobado-por <nombre>` | Quién aprobó la aplicación (requerido con --aplicado) | — |
+| `--aplicado` | Marca la regla como aplicada y persiste el sidecar | `false` |
+| `--artefacto-destino <ruta>` | Ruta del artefacto destino | — |
+| `--destino-raiz <ruta>` | Raíz para validar contención del artefacto | — |
+| `--aprobado-en <iso>` | Timestamp ISO de aprobación (inyectable) | ahora |
+| `--generado-en <iso>` | Timestamp de generación (inyectable) | ahora |
+
+**Exit codes:** `0` (informativo) / `1` (bloqueante con fallo).
+
+**Ejemplos:**
+
+```bash
+# Modo informativo (default), salida de texto y persiste el sidecar
+g360 guardian --aprobado-por ana --aplicado
+
+# Salida JSON con contexto y persiste el sidecar
+g360 guardian --json --context --aprobado-por ana --aplicado
+
+# Modo bloqueante (exit code 1 si hay regla critica fallando)
+g360 guardian --mode bloqueante --aprobado-por ana --aplicado
+```
+
+La documentación versionada del guardian/write-gate vive en
+`src/assets/harness/shared/GUARDIAN.md` e se instala con
+`g360 setup` en `~/.agents/GUARDIAN.md`.
 
 ---
 

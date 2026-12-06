@@ -5,6 +5,7 @@ import { auditor } from '../lib/auditor.js';
 import { autonomyAuditor } from '../lib/autonomy-auditor.js';
 import { verifyManifest } from '../lib/setup-manifest.js';
 import { readJsonSafe } from '../lib/json-io.js';
+import { buildContextManifest } from '../lib/guardian.js';
 import { fileURLToPath } from 'url';
 
 
@@ -205,7 +206,15 @@ export async function auditAgents(baseDir) {
  * @returns {Promise<void>}
  */
 export async function audit(projectPath, options) {
-  const { verbose = false, autonomy = true, ecosystem = false, agents = false, json = false } = options;
+  const {
+    verbose = false,
+    autonomy = true,
+    ecosystem = false,
+    agents = false,
+    json = false,
+    context = false,
+    mode = 'informativo',
+  } = options;
   const targetDir = path.resolve(process.cwd(), projectPath);
 
   if (agents) {
@@ -232,6 +241,7 @@ export async function audit(projectPath, options) {
       warnings: results.warnings,
       total: results.total,
       issues: results.issues,
+      ...(context ? buildContextManifest({ contexto: { targetDir, mode } }) : null),
     };
     console.log(JSON.stringify(result, null, 2));
     return;
