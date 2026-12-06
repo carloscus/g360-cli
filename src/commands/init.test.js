@@ -9,12 +9,12 @@ import path from 'path';
 import os from 'os';
 
 vi.mock('inquirer', () => ({ default: { prompt: vi.fn().mockResolvedValue({ applyBrand: false, portable: false }) } }));
-vi.mock('../lib/model-resolver.js', () => ({ resolveModel: vi.fn() }));
+vi.mock('../lib/model-resolver.js', () => ({ resolveModel: vi.fn(), resolveModelForTui: vi.fn() }));
 
-import { resolveModel } from '../lib/model-resolver.js';
+import { resolveModel, resolveModelForTui } from '../lib/model-resolver.js';
 
 describe('init command', () => {
-  beforeEach(() => vi.mocked(resolveModel).mockReset());
+  beforeEach(() => { vi.mocked(resolveModel).mockReset(); vi.mocked(resolveModelForTui).mockReset(); vi.mocked(resolveModelForTui).mockReturnValue('test/model#none'); });
 
   it('should export init function', async () => {
     const mod = await import('../commands/init.js');
