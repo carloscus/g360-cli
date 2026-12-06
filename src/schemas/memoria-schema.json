@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "G360 Memoria Nota — Frontmatter y notas del vault",
+  "type": "object",
+  "required": ["id", "updated_at", "titulo", "resumen"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+      "minLength": 36,
+      "maxLength": 36
+    },
+    "tipo": {
+      "type": "string",
+      "enum": ["bug", "decision", "postmortem", "seguridad", "nota"],
+      "default": "nota"
+    },
+    "estado": {
+      "type": "string",
+      "enum": ["abierto", "resuelto", "riesgo-identificado", "desplegado-pendiente-de-push", "pendiente-de-push"],
+      "default": "abierto"
+    },
+    "titulo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resumen": {
+      "type": "string",
+      "minLength": 1
+    },
+    "vault": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "autor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "etiquetas": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": true
+}

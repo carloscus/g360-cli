@@ -6,6 +6,7 @@ implementan el mecanismo, no redefinen el método.
 
 - Reglas personales: `~/.agents/AGENTS.md`
 - Contrato de implementación OpenCode: `~/.config/opencode/skills/orchestrate/SKILL.md`
+- Convención del vault de memoria compartida: `~/.agents/MEMORIA.md` (`g360 memory`)
 
 ## Idea central
 

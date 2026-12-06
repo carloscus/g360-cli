@@ -38,6 +38,7 @@ const setAccent = lazy('./commands/set-accent.js', 'setAccent');
 const setup = lazy('./commands/setup.js', 'setup');
 const registry = lazy('./commands/registry.js', 'registry');
 const guardian = lazy('./commands/guardian.js', 'guardian');
+const memory = lazy('./commands/memory.js', 'memory');
 
 // Comando config (no requiere archivo separado)
 function configAction(options) {
@@ -123,6 +124,7 @@ program
   .option('--json', 'Output results as JSON')
   .option('--context', 'Incluir context_manifest en la salida JSON')
   .option('--mode <modo>', 'Modo de gate: informativo (default) o bloqueante', 'informativo')
+  .option('--memoria', 'Auditar el vault de memoria compartida del proyecto (G360_MEMORIA_VAULT o <cwd>/.memoria)')
   .action(audit);
 
 program
@@ -345,5 +347,21 @@ program
     const code = await guardian(options);
     process.exitCode = code;
   });
+
+program
+  .command('memory')
+  .description('Gestiona el vault de memoria compartida (notas, INDEX, export/import)')
+  .argument('<subcommand>', 'Subcomando: init | new | validate | export | import | sync')
+  .argument('[titulo]', 'Título de la nota (para `new`)')
+  .argument('[vault]', 'Ruta del vault (default: G360_MEMORIA_VAULT o <cwd>/.memoria)')
+  .option('--tipo <tipo>', 'Tipo de nota: bug, decision, postmortem, seguridad, nota (default: nota)', 'nota')
+  .option('--estado <estado>', 'Estado: abierto, resuelto, riesgo-identificado, desplegado-pendiente-de-push, pendiente-de-push (default: abierto)', 'abierto')
+  .option('--resumen <texto>', 'Resumen de la nota (para `new`)', '')
+  .option('--autor <nombre>', 'Autor de la nota (default: agente)', 'agente')
+  .option('--archivo <ruta>', 'Archivo JSON de origen/destino (para `import`/`export`)')
+  .option('--out <ruta>', 'Archivo de salida para `export` (default: memoria-export.json)')
+  .option('--dry-run', 'Previsualizar sin escribir archivos')
+  .option('--force', 'Sobrescribir / importar aunque exista id duplicado')
+  .action(memory);
 
 program.parse();

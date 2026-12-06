@@ -5,6 +5,24 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
+/**
+ * Captura las llamadas a console.log ejecutando `fn`.
+ * Devuelve el array de mensajes (cada argumento unido con espacio).
+ * @param {Function} fn - Función asíncrona a ejecutar
+ * @returns {Promise<Array<string>>}
+ */
+async function captureLogs(fn) {
+  const logs = [];
+  const originalLog = console.log;
+  console.log = (...args) => logs.push(args.join(' '));
+  try {
+    await fn();
+  } finally {
+    console.log = originalLog;
+  }
+  return logs;
+}
+
 describe('audit command', () => {
   describe('validation', () => {
     it('should have audit function exported', async () => {
@@ -43,18 +61,6 @@ describe('audit command', () => {
       const fs = await import('fs-extra');
       await fs.remove(home);
     });
-
-    async function captureLogs(fn) {
-      const logs = [];
-      const originalLog = console.log;
-      console.log = (...args) => logs.push(args.join(' '));
-      try {
-        await fn();
-      } finally {
-        console.log = originalLog;
-      }
-      return logs;
-    }
 
     it('admite auditAgents exportado', async () => {
       const { auditAgents } = await import('../commands/audit.js');
@@ -103,6 +109,37 @@ describe('audit command', () => {
       const { audit } = await import('../commands/audit.js');
       const logs = await captureLogs(() => audit('.', { agents: true }));
       expect(logs.some((l) => l.includes('G360 Project Audit'))).toBe(false);
+    });
+  });
+
+  describe('--memoria', () => {
+    let vaultDir;
+    let originalVaultEnv;
+
+    beforeEach(async () => {
+      const fs = await import('fs-extra');
+      const path = await import('path');
+      vaultDir = await fs.mkdtemp(path.join(require('os').tmpdir(), 'g360-audit-memoria-'));
+      await fs.ensureDir(path.join(vaultDir, 'notas'));
+      await fs.writeFile(
+        path.join(vaultDir, 'INDEX.md'),
+        ['# Índice de memoria compartida (G360)', '', '## Notas', '', ''].join('\n'),
+      );
+      originalVaultEnv = process.env.G360_MEMORIA_VAULT;
+      process.env.G360_MEMORIA_VAULT = vaultDir;
+    });
+
+    afterEach(async () => {
+      const fs = await import('fs-extra');
+      process.env.G360_MEMORIA_VAULT = originalVaultEnv;
+      await fs.remove(vaultDir);
+    });
+
+    it('audit --memoria valida un vault vacío como ok', async () => {
+      const { audit } = await import('../commands/audit.js');
+      const logs = await captureLogs(() => audit('.', { memoria: true }));
+      expect(logs.some((l) => l.includes('Auditoría de memoria compartida'))).toBe(true);
+      expect(logs.some((l) => l.includes('vault válido'))).toBe(true);
     });
   });
 });

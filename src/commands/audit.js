@@ -6,6 +6,7 @@ import { autonomyAuditor } from '../lib/autonomy-auditor.js';
 import { verifyManifest } from '../lib/setup-manifest.js';
 import { readJsonSafe } from '../lib/json-io.js';
 import { buildContextManifest } from '../lib/guardian.js';
+import { cmdValidate as memoriaValidate } from './memory.js';
 import { fileURLToPath } from 'url';
 
 
@@ -214,6 +215,7 @@ export async function audit(projectPath, options) {
     json = false,
     context = false,
     mode = 'informativo',
+    memoria = false,
   } = options;
   const targetDir = path.resolve(process.cwd(), projectPath);
 
@@ -268,6 +270,23 @@ export async function audit(projectPath, options) {
     console.log(chalk.green('✅ Project is G360 compliant!\n'));
   } else {
     console.log(chalk.yellow('⚠️  Some issues need attention.\n'));
+  }
+
+  // Auditoría del vault de memoria compartida (--memoria)
+  if (memoria) {
+    console.log(chalk.bold.cyan('\n🧠 Auditoría de memoria compartida\n'));
+    const vaultDir = path.resolve(
+      process.env.G360_MEMORIA_VAULT ?? path.join(targetDir, '.memoria'),
+    );
+    console.log(chalk.gray(`Vault: ${vaultDir}\n`));
+    const r = await memoriaValidate({ vault: vaultDir });
+    if (r.status === 'error') {
+      console.log(chalk.red(`❌ Memoria: ${r.error}\n`));
+    } else if (r.status === 'ok' || r.status === 'empty') {
+      console.log(chalk.green(`✅ Memoria: vault válido (${r.notas} nota(s))\n`));
+    } else {
+      console.log(chalk.red(`❌ Memoria: ${r.errores} error(es) en ${r.notas} nota(s)\n`));
+    }
   }
 
   if (autonomy) {

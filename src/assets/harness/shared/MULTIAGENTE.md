@@ -207,8 +207,18 @@ El orquestador:
 
 - `~/.agents/AGENTS.md` — reglas personales + metodología multiagente
 - `~/.agents/HANDOFF.md` — metodología completa (niveles, contrato, esquema salida)
+- `~/.agents/MEMORIA.md` — convención del vault de memoria compartida (g360 memory)
 - `~/.config/opencode/opencode.json` — configuración OpenCode
 - `~/.config/opencode/agents/*.md` — definiciones de agentes
 - `~/.config/opencode/skills/orchestrate/SKILL.md` — guía de operación
 - `~/.config/kilo/kilo.jsonc` — configuración Kilo
 - `~/.agents/goldfish.ps1` — revisor emulado para Cline
+
+## Memoria compartida como producto
+
+La memoria compartida no es contexto del asistente: es un **producto del equipo** gestionado con `g360 memory`. Cada nota (decisión, bug, postmortem, riesgo, nota) vive en el vault con frontmatter YAML validable y un `INDEX.md` derivado.
+
+- Ruta del vault: `--vault` > `G360_MEMORIA_VAULT` > `<cwd>/.memoria`.
+- Comandos: `init`, `new`, `validate`, `export`, `import`, `sync` (todos con `--dry-run`).
+- El `INDEX.md` es derivado: nunca se edita a mano (`g360 memory sync` lo regenera).
+- Referencia completa: `src/assets/MEMORIA.md` e `src/schemas/memoria-schema.json`.

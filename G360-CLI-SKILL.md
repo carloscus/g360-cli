@@ -521,6 +521,43 @@ g360 guardian [opciones]
 # Exit codes: 0 (informativo) / 1 (bloqueante con fallo)
 ```
 
+### Memoria compartida (vault de memoria como producto)
+
+```bash
+# Gestionar el vault de memoria compartida (notas, INDEX, export/import)
+g360 memory <subcomando> [vault] [opciones]
+
+# Subcomandos:
+# init [vault]          Crea notas/ y INDEX.md vacío en el vault
+# new <titulo>          Crea una nota con frontmatter y la registra en INDEX
+# validate [vault]      Valida frontmatter y concordancia con INDEX
+# export [vault] --out  Exporta notas a JSON
+# import <archivo>      Importa notas desde JSON (usa --dry-run para prever)
+# sync [vault]          Regenera INDEX.md desde las notas existentes
+
+# Opciones:
+# --tipo <tipo>         bug, decision, postmortem, seguridad, nota (default: nota)
+# --estado <estado>     abierto, resuelto, ... (default: abierto)
+# --resumen <texto>     Resumen de la nota (para new)
+# --autor <nombre>      Autor de la nota (default: agente)
+# --archivo <ruta>      Archivo JSON de origen/destino (import/export)
+# --out <ruta>          Archivo de salida para export (default: memoria-export.json)
+# --dry-run             Previsualizar sin escribir archivos
+# --force               Sobrescribir / importar aunque exista id duplicado
+
+# Ruta del vault:
+# 1. Argumento [vault] del comando
+# 2. Variable de entorno G360_MEMORIA_VAULT
+# 3. Default: <cwd>/.memoria
+
+# Ejemplos:
+g360 memory init
+g360 memory new "Decisión de arquitectura" --tipo decision --estado abierto
+g360 memory validate
+g360 memory export --out memoria-backup.json
+g360 memory import memoria-backup.json --dry-run
+```
+
 ### Conversión de Proyectos
 
 ```bash

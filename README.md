@@ -591,6 +591,73 @@ g360 list --json
 
 ---
 
+### `g360 memory`
+
+Gestiona el **vault de memoria compartida como producto**: un directorio de notas en Markdown (una por decisión, bug, postmortem, riesgo o nota) con frontmatter YAML validable y un `INDEX.md` derivado que las indexa todas. El vault es el producto de memoria: lo genera y lo mantiene el equipo, no el asistente.
+
+```bash
+g360 memory <subcomando> [vault] [opciones]
+```
+
+**Subcomandos:**
+
+| Subcomando | Qué hace |
+|---|---|
+| `init [vault]` | Crea `notas/` y `INDEX.md` vacío en el vault |
+| `new <titulo>` | Crea una nota con frontmatter y la registra en INDEX |
+| `validate [vault]` | Valida frontmatter y concordancia con INDEX |
+| `export [vault] --out <archivo>` | Exporta notas a JSON |
+| `import <archivo> [vault]` | Importa notas desde JSON (usa `--dry-run` para prever) |
+| `sync [vault]` | Regenera `INDEX.md` desde las notas existentes |
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--tipo <tipo>` | Tipo de nota: bug, decision, postmortem, seguridad, nota | `nota` |
+| `--estado <estado>` | Estado: abierto, resuelto, riesgo-identificado, desplegado-pendiente-de-push, pendiente-de-push | `abierto` |
+| `--resumen <texto>` | Resumen de la nota (para `new`) | `` |
+| `--autor <nombre>` | Autor de la nota | `agente` |
+| `--archivo <ruta>` | Archivo JSON de origen/destino (para `import`/`export`) | `` |
+| `--out <ruta>` | Archivo de salida para `export` | `memoria-export.json` |
+| `--dry-run` | Previsualizar sin escribir archivos | `false` |
+| `--force` | Sobrescribir / importar aunque exista id duplicado | `false` |
+
+**Ruta del vault** (se resuelve en este orden):
+
+1. Argumento `[vault]` del comando.
+2. Variable de entorno `G360_MEMORIA_VAULT`.
+3. Default: `<cwd>/.memoria` (directorio oculto dentro del proyecto actual).
+
+**Ejemplos:**
+
+```bash
+# Inicializar vault en <cwd>/.memoria
+g360 memory init
+
+# Crear una nota de decisión
+g360 memory new "Decisión de arquitectura" --tipo decision --estado abierto --resumen "Usar Flet para el escritorio"
+
+# Validar todas las notas del vault
+g360 memory validate
+
+# Exportar notas a JSON
+g360 memory export --out memoria-backup.json
+
+# Importar notas (previsualizar sin escribir)
+g360 memory import memoria-backup.json --dry-run
+
+# Vault explícito
+g360 memory init C:\proyectos\mi-repo\.memoria
+g360 memory validate C:\proyectos\mi-repo\.memoria
+```
+
+Cada nota tiene frontmatter obligatorio (`id` UUID v4, `updated_at`, `titulo`, `resumen`) y `tipo`/`estado` con vocabulario controlado (ver `src/schemas/memoria-schema.json`). El `INDEX.md` es derivado: nunca se edita a mano; se regenera con `g360 memory sync`.
+
+Todos los subcomandos aceptan `--dry-run` para previsualizar sin escribir.
+
+---
+
 ### `g360 present`
 
 Presenta la estructura del proyecto.

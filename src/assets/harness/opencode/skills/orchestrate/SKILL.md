@@ -151,3 +151,19 @@ campo declarado, el silencio se vuelve explícito.
 4. **Cada cambio va en branch propio.** Si hay worktree existente, úsalo.
 5. **Si el reviewer marca un hallazgo CRÍTICO, el architect debe revisar antes de continuar.**
 6. **El comando de verificación declarado en `AGENTS.md` es la fuente de verdad** para validar que el repo sigue funcionando.
+
+## Memoria compartida (producto del equipo)
+
+La memoria compartida no es contexto del asistente entre invocaciones: cada
+subagente arranca vacío. Se gestiona como producto con `g360 memory`:
+
+- `g360 memory init [vault]` — crea `notas/` y `INDEX.md`
+- `g360 memory new <titulo>` — crea una nota con frontmatter y la registra en INDEX
+- `g360 memory validate [vault]` — valida frontmatter y concordancia con INDEX
+- `g360 memory export [vault] --out <archivo>` — exporta notas a JSON
+- `g360 memory import <archivo> [vault]` — importa notas desde JSON (`--dry-run` para prever)
+- `g360 memory sync [vault]` — regenera INDEX.md desde las notas
+
+La ruta del vault se resuelve con `--vault` > `G360_MEMORIA_VAULT` > `<cwd>/.memoria`.
+El `INDEX.md` es derivado: nunca se edita a mano. Véase `src/assets/MEMORIA.md` y
+`src/schemas/memoria-schema.json`.

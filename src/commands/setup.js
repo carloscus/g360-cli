@@ -700,6 +700,7 @@ async function installSharedDocs(options) {
     console.log(chalk.gray('    .agents/MIGRACIONES.md'));
     console.log(chalk.gray('    .agents/GLOSARIO.md'));
     console.log(chalk.gray('    .agents/GUARDIAN.md'));
+    console.log(chalk.gray('    .agents/MEMORIA.md (vault de memoria compartida)'));
     return;
   }
 
@@ -712,10 +713,15 @@ async function installSharedDocs(options) {
     { src: 'MIGRACIONES.md', dst: 'MIGRACIONES.md' },
     { src: 'GLOSARIO.md', dst: 'GLOSARIO.md' },
     { src: 'GUARDIAN.md', dst: 'GUARDIAN.md' },
+    // MEMORIA.md vive en src/assets/ (raíz de assets), no en shared/
+    { src: path.resolve(ASSETS_DIR, '../MEMORIA.md'), dst: 'MEMORIA.md' },
   ];
 
   for (const doc of docs) {
-    const src = path.join(ASSETS_DIR, 'shared', doc.src);
+    // src puede ser una ruta absoluta (MEMORIA.md) o relativa a shared/
+    const src = path.isAbsolute(doc.src)
+      ? doc.src
+      : path.join(ASSETS_DIR, 'shared', doc.src);
     const dst = path.join(destDir, doc.dst);
     // Preservar AGENTS.md del usuario: no sobrescribir si ya existe
     const shouldOverwrite = doc.dst !== 'AGENTS.md' || !fs.existsSync(dst);
