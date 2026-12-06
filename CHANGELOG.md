@@ -12,14 +12,30 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 ### Added
 - **Guardian (context-auditor)**: comando g360 guardian con write-gate, taxonomía de 4 estados, manifest JSON, sidecar de persistencia.
 - **Memoria compartida como producto**: comando g360 memory (init, new, validate, export, import, sync) con schema de notas, validación de frontmatter, INDEX canónico.
-- **M1 (prompts canónicos)**: catálogo de equivalencias de modelos por TUI, resolver por TUI (esolveModelForTui), prompts canónicos en src/assets/contract/prompts/.
+- **M1 (prompts canónicos)**: catálogo de equivalencias de modelos por TUI, resolver por TUI (
+esolveModelForTui), prompts canónicos en src/assets/contract/prompts/.
 - **Shared docs**: GUARDIAN.md y MEMORIA.md instalados por g360 setup en ~/.agents/.
 
 ### Fixed
 - **CLI duplicado**: eliminado duplicado de valuator en src/cli.js (SyntaxError).
 - **CLI parseo**: corregido parseo de argumentos posicionales en g360 memory (vault como positional).
 - **Guardian export**: eliminado export duplicado de GATE_MODE en src/lib/guardian.js.
-- **Tests**: migrado init.test.js a esolveModelForTui (mock actualizado).
+- **Tests**: migrado init.test.js a 
+esolveModelForTui (mock actualizado).
+
+## [2.4.0] - 2026-12-06
+
+### Added
+- **Guardian (context-auditor)**: comando g360 guardian con write-gate, taxonomía de 4 estados, manifest JSON, sidecar de persistencia.
+- **Memoria compartida como producto**: comando g360 memory (init, new, validate, export, import, sync) con schema de notas, validación de frontmatter, INDEX canónico.
+- **M1 (prompts canónicos)**: catálogo de equivalencias de modelos por TUI, resolver por TUI (resolveModelForTui), prompts canónicos en src/assets/contract/prompts/.
+- **Shared docs**: GUARDIAN.md y MEMORIA.md instalados por g360 setup en ~/.agents/.
+
+### Fixed
+- **CLI duplicado**: eliminado duplicado de evaluator en src/cli.js (SyntaxError).
+- **CLI parseo**: corregido parseo de argumentos posicionales en g360 memory (vault como positional).
+- **Guardian export**: eliminado export duplicado de GATE_MODE en src/lib/guardian.js.
+- **Tests**: migrado init.test.js a resolveModelForTui (mock actualizado).
 
 ## [2.3.0] - 2026-11-20
 
