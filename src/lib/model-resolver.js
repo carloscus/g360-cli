@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import { normalizeFallbacks } from './model-config.js';
+import { loadEquivalences, VALID_TUIS } from './model-equivalences.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -15,6 +16,7 @@ const FALLBACKS_PATH = path.resolve(
 );
 
 const modelHistory = new Map();
+const tuiModelHistory = new Map();
 
 function loadFallbacks() {
   const raw = fs.readJsonSync(FALLBACKS_PATH);
@@ -114,6 +116,63 @@ function resolveModel(role, fallbackReason, excludedFamilies = []) {
   return null;
 }
 
+/**
+ * Resuelve el siguiente ID de modelo para un rol y un TUI dado (opencode | kilo),
+ * iterando la lista de modelos equivalentes de ese rol para ese TUI.
+ *
+ * Mantiene un historial separado por par (rol, TUI) para no reintentar el mismo
+ * ID de modelo dos veces (encadenamiento de equivalentes). Lanza si el TUI no es
+ * soportado.
+ *
+ * @param {string} role - Nombre del rol (architect, reviewer, etc.)
+ * @param {'opencode'|'kilo'} tui - TUI destino
+ * @returns {string|null} ID del modelo para ese TUI, o null si no hay candidato
+ * @throws {Error} si tui no es 'opencode' ni 'kilo'
+ */
+function resolveModelForTui(role, tui) {
+  if (!VALID_TUIS.has(tui)) {
+    throw new Error(
+      `model-resolver: TUI '${tui}' no soportado. Use uno de: ${[...VALID_TUIS].join(', ')}.`
+    );
+  }
+
+  let catalog;
+  try {
+    catalog = loadEquivalences();
+  } catch {
+    return null;
+  }
+
+  const models = catalog.roles[role];
+  if (!Array.isArray(models) || models.length === 0) {
+    return null;
+  }
+
+  const ids = models.map((m) => m.tui_ids[tui]).filter(Boolean);
+  if (ids.length === 0) {
+    return null;
+  }
+
+  const key = `${role}|${tui}`;
+  let startIndex = 0;
+
+  if (tuiModelHistory.has(key)) {
+    const previous = tuiModelHistory.get(key);
+    const prevIndex = ids.indexOf(previous);
+    startIndex = prevIndex >= 0 ? prevIndex + 1 : 0;
+  }
+
+  for (let i = startIndex; i < ids.length; i++) {
+    const id = ids[i];
+    tuiModelHistory.set(key, id);
+    return id;
+  }
+
+  // Ningún candidato disponible: registrar el último para trazabilidad y retornar null
+  tuiModelHistory.set(key, ids[ids.length - 1]);
+  return null;
+}
+
 function recordModelFailure(role, reason) {
   if (modelHistory.has(role)) {
     const current = modelHistory.get(role);
@@ -137,12 +196,28 @@ function getModelHistory() {
   return new Map(modelHistory);
 }
 
+/**
+ * Limpia el historial de modelos resueltos por TUI. Útil en tests para aislar
+ * cada escenario de encadenamiento de equivalentes por TUI.
+ */
+function resetTuiModelHistory() {
+  tuiModelHistory.clear();
+}
+
+/**
+ * Retorna una copia del historial de modelos resueltos por TUI.
+ */
+function getTuiModelHistory() {
+  return new Map(tuiModelHistory);
+}
+
 function getAllFallbacks() {
   return loadFallbacks();
 }
 
 export {
   resolveModel,
+  resolveModelForTui,
   recordModelFailure,
   getModelHistory,
   getAllFallbacks,
@@ -150,4 +225,6 @@ export {
   loadFallbacks,
   extractFamily,
   resetModelHistory,
+  resetTuiModelHistory,
+  getTuiModelHistory,
 };

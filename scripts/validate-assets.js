@@ -7,6 +7,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { assetValidator } from '../src/lib/asset-validator.js';
 import { normalizeFallbacks } from '../src/lib/model-config.js';
+import { loadEquivalences } from '../src/lib/model-equivalences.js';
+import { listPromptRoles, loadPromptBody, PROMPTS_DIR } from '../src/lib/prompt-catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -71,7 +73,62 @@ try {
   );
 }
 
-// 4. Archivos declarados en `files` existen en disco
+// 4. model-equivalences.json contra schema ajv + normalizeEquivalences (gate).
+const equivalencesPath = path.join(ROOT, 'src/assets/config/model-equivalences.json');
+const equivalencesSchemaPath = path.join(ROOT, 'src/schemas/model-equivalences-schema.json');
+try {
+  const equivalences = fs.readJsonSync(equivalencesPath);
+  const schema = fs.readJsonSync(equivalencesSchemaPath);
+  const compiled = assetValidator.ajv.compile(schema);
+  const validSchema = compiled(equivalences);
+  if (!validSchema) {
+    const detalle = compiled.errors
+      .map((err) => `${err.instancePath || '(raíz)'} ${err.message}`)
+      .join('; ');
+    fail(`model-equivalences-schema: "${equivalencesPath}" no cumple el schema "${equivalencesSchemaPath}". ${detalle}.`);
+  } else {
+    try {
+      const normalized = loadEquivalences(equivalences);
+      const roleCount = Object.keys(normalized.roles || {}).length;
+      ok(`model-equivalences-schema: "${equivalencesPath}" valido (ajv + normalizeEquivalences), ${roleCount} roles.`);
+    } catch (err) {
+      fail(`model-equivalences-normalizador: "${equivalencesPath}" pasa el schema pero falla normalizeEquivalences: ${err.message}.`);
+    }
+  }
+} catch (err) {
+  fail(`model-equivalences-schema: no se pudo leer "${equivalencesPath}" o el schema "${equivalencesSchemaPath}": ${err.message}.`);
+}
+
+// 5. Prompt bodies: exactamente 9 roles, archivos no vacíos y sin frontmatter YAML.
+const promptRoles = listPromptRoles();
+if (promptRoles.length !== 9) {
+  fail(`prompt-bodies: se esperaban 9 roles, se encontraron ${promptRoles.length}: ${promptRoles.join(', ')}.`);
+} else {
+  let promptsOk = true;
+  for (const role of promptRoles) {
+    const filePath = path.join(PROMPTS_DIR, `${role}.body.md`);
+    let body;
+    try {
+      body = fs.readFileSync(filePath, 'utf8');
+    } catch (err) {
+      fail(`prompt-bodies: no se pudo leer "${filePath}": ${err.message}`);
+      promptsOk = false;
+      continue;
+    }
+    if (body.trim() === '') {
+      fail(`prompt-bodies: "${filePath}" esta vacio.`);
+      promptsOk = false;
+    }
+    const firstLine = body.split('\n')[0] || '';
+    if (/^---\s*$/.test(firstLine)) {
+      fail(`prompt-bodies: "${filePath}" contiene frontmatter YAML (comienza con ---).`);
+      promptsOk = false;
+    }
+  }
+  if (promptsOk) ok(`prompt-bodies: 9 roles validos, no vacios y sin frontmatter (${promptRoles.join(', ')}).`);
+}
+
+// 6. Archivos declarados en `files` existen en disco
 const positives = (pkg.files || []).filter((f) => !f.startsWith('!'));
 for (const f of positives) {
   const p = path.join(ROOT, f);

@@ -4,6 +4,7 @@ import chalk from 'chalk';
 import { fileURLToPath } from 'url';
 import { normalizeFallbacks } from '../lib/model-config.js';
 import { resolveModel } from '../lib/model-resolver.js';
+import { resolveModelForTui } from '../lib/model-resolver.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,6 +25,10 @@ const FALLBACKS_PATH = path.resolve(
   'config',
   'model-fallbacks.json'
 );
+
+// Modelo default para el rol evaluator, resuelto via model-resolver + equivalencias opencode.
+// Se usa como referencia cuando no se provee un modelo explícito en la propuesta.
+const DEFAULT_EVALUATOR_MODEL = resolveModelForTui('evaluator', 'opencode') || 'opencode/qwen3.8-flash#xhigh';
 
 // Regex de modelo: requiere al menos un '/', #variante opcional.
 // Acepta: nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none, opencode/qwen3.8-flash#xhigh, etc.

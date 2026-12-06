@@ -6,12 +6,17 @@ import { manifest } from '../lib/manifest.js';
 import { progress } from '../lib/progress.js';
 import { setSkill } from './set-skill.js';
 import { bring } from './bring.js';
+import { resolveModelForTui } from '../lib/model-resolver.js';
 import inquirer from 'inquirer';
 import { resolveModel } from '../lib/model-resolver.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PORTABLE_TEMPLATES = ['python-flet', 'python-flet-migrate', 'python-flet-polished', 'python-cli', 'python-customtkinter'];
+
+// Modelo default para el rol architect (este comando) resuelto via model-resolver + equivalencias opencode.
+// Si el catalogo de equivalencias no esta disponible, se usa el fallback hardcodeado.
+const DEFAULT_MODEL = resolveModelForTui('architect', 'opencode') || 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none';
 
 // Templates por defecto segun skill (mapeo automatico)
 const TEMPLATE_DEFAULTS = {

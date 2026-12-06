@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "roles": {
+    "orchestrator": {
+      "models": [
+        {
+          "canonical": "opencode/glm-5.3-flash#high",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#high", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "opencode/minimax-m3.1-flash-free#high",
+          "family": "minimax-m3.1-flash-free",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/minimax-m3.1-flash-free#high", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "agnes/agnes-3.0-flash#high",
+          "family": "agnes-3.0-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "agnes/agnes-3.0-flash#high", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "architect": {
+      "models": [
+        {
+          "canonical": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none",
+          "family": "nemotron-3.5-super-vl-120b-a12b",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none", "kilo": "kilo/nvidia/nemotron-3.5-lightning:free" }
+        },
+        {
+          "canonical": "nvidia/minimaxai/minimax-m3.1-flash#none",
+          "family": "minimax-m3.1-flash",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "nvidia/minimaxai/minimax-m3.1-flash#none", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "agnes/agnes-3.0-flash#none",
+          "family": "agnes-3.0-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "agnes/agnes-3.0-flash#none", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "reviewer": {
+      "models": [
+        {
+          "canonical": "opencode-go/beam-free#max",
+          "family": "beam-free",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode-go/beam-free#max", "kilo": "kilo/opencode-go/beam-free:free" }
+        },
+        {
+          "canonical": "opencode/minimax-m3.1-flash-free#max",
+          "family": "minimax-m3.1-flash-free",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/minimax-m3.1-flash-free#max", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "agnes/agnes-3.0-flash#max",
+          "family": "agnes-3.0-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "agnes/agnes-3.0-flash#max", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "security-auditor": {
+      "models": [
+        {
+          "canonical": "opencode/glm-5.3-flash#low",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#low", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "opencode/minimax-m3.1-flash-free#low",
+          "family": "minimax-m3.1-flash-free",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/minimax-m3.1-flash-free#low", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "data-specialist": {
+      "models": [
+        {
+          "canonical": "opencode/glm-5.3-flash#low",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#low", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "agnes/agnes-3.0-flash#low",
+          "family": "agnes-3.0-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "agnes/agnes-3.0-flash#low", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "qa-specialist": {
+      "models": [
+        {
+          "canonical": "nvidia/minimaxai/minimax-m3.1-flash#none",
+          "family": "minimax-m3.1-flash",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "nvidia/minimaxai/minimax-m3.1-flash#none", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "opencode/glm-5.3-flash#none",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#none", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "adversary": {
+      "models": [
+        {
+          "canonical": "nvidia/minimaxai/minimax-m3.1-flash#none",
+          "family": "minimax-m3.1-flash",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "nvidia/minimaxai/minimax-m3.1-flash#none", "kilo": "kilo/nvidia/minimaxai/minimax-m3.1-flash:free" }
+        },
+        {
+          "canonical": "opencode/glm-5.3-flash#low",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#low", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "proposer": {
+      "models": [
+        {
+          "canonical": "nvidia/stepfun-ai/step-5-preview#medium",
+          "family": "step-5-preview",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "nvidia/stepfun-ai/step-5-preview#medium", "kilo": "kilo/nvidia/stepfun-ai/step-5-preview:free" }
+        },
+        {
+          "canonical": "opencode/glm-5.3-flash#none",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#none", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    },
+    "evaluator": {
+      "models": [
+        {
+          "canonical": "opencode/qwen3.8-flash#xhigh",
+          "family": "qwen3.8-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/qwen3.8-flash#xhigh", "kilo": "kilo/opencode/qwen3.8-flash:free" }
+        },
+        {
+          "canonical": "opencode/glm-5.3-flash#xhigh",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#xhigh", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
+    }
+  }
+}

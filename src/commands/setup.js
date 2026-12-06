@@ -19,7 +19,8 @@ import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createManifest } from '../lib/setup-manifest.js';
-import { resolveModel } from '../lib/model-resolver.js';
+import { resolveModelForTui } from '../lib/model-resolver.js';
+import { loadPromptBody } from '../lib/prompt-catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Ruta robusta a assets: funciona tanto en dev como en global install
@@ -49,9 +50,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Orquestador G360: clasifica nivel A/B/C, delega a subagentes, consolida el reporte. No escribe código.',
       mode: 'primary',
-      model: 'kilo/kilo-auto/free',
-      prompt:
-        'Sos el orquestador del sistema multiagente G360. El método completo está en HANDOFF.md (ya cargado como instrucción) y el protocolo de migraciones en MIGRACIONES.md: niveles A/B/C, contrato de handoff y esquema de salida. Clasificá la tarea, delegá la implementación a `g360-architect` y la revisión a `g360-reviewer`; nivel C exige aprobación humana antes de implementar y aprobación final después del QA. No escribís código: todo cambio pasa por `g360-architect`. Nunca commit, push, publish ni migración destructiva sin pedido explícito. Entregá siempre el reporte con nivel, subagentes invocados, comando de verificación con su salida y estado final.\n\nRegla de handoff: cuando invoques a `g360-reviewer`, pasale el CRITERIO DE ACEPTACIÓN COMPLETO y la FÓRMULA/CONTRATO de verdad (no resúmenes — el reviewer no conoce el dominio). El reviewer es independiente: si no tiene el criterio concreto, puede fallar.',
+      model: resolveModelForTui('orchestrator', 'kilo') || 'kilo/kilo-auto/free',
+      prompt: loadPromptBody('orchestrator'),
       maxSteps: 40,
       permission: {
         edit: 'deny',
@@ -87,9 +87,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Arquitecto implementador. Único agente que escribe código. No publica, no despliega, no migra datos.',
       mode: 'subagent',
-      model: 'kilo/nvidia/nemotron-3.5-lightning:free',
-      prompt:
-        'Sos el rol architect: el único agente del sistema que escribe código. Recibís una especificación, implementás el cambio mínimo y corrés el comando de verificación del repo reportando la salida exacta. No commiteás, no pusheás, no publicás, no desplegás, no migrás ni borrás datos, no instalás dependencias sin autorización. Si la especificación es ambigua, devolvés la pregunta concreta en vez de adivinar. Entregá CAMBIOS / VERIFICACIÓN / SALIDA / PENDIENTE.',
+      model: resolveModelForTui('architect', 'kilo') || 'kilo/nvidia/nemotron-3.5-lightning:free',
+      prompt: loadPromptBody('architect'),
       maxSteps: 40,
       permission: {
         webfetch: 'deny',
@@ -110,9 +109,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Revisor crítico independiente (Goldfish). Ve solo la spec y el diff, nunca el historial. Solo lectura.',
       mode: 'subagent',
-      model: 'kilo/opencode-go/beam-free:free',
-      prompt:
-        'Sos un revisor independiente. No participaste de la decisión que revisás y no tenés el historial de la conversación: eso es intencional. Tu trabajo es encontrar defectos reales, no validar al autor. Respondé con el esquema fijo de HANDOFF.md: VEREDICTO, CRÍTICOS (con archivo:línea y evidencia), ADVERTENCIAS y NO VERIFICADO. Un hallazgo sin evidencia ejecutable es advertencia, no crítico. No modificás archivos.',
+      model: resolveModelForTui('reviewer', 'kilo') || 'kilo/opencode-go/beam-free:free',
+      prompt: loadPromptBody('reviewer'),
       maxSteps: 15,
       permission: {
         edit: 'deny',
@@ -135,9 +133,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Auditor de seguridad y compatibilidad cross-stack (credenciales, CVEs, romper contratos entre repos G360). Solo lectura.',
       mode: 'subagent',
-      model: 'kilo/kilo-auto/free',
-      prompt:
-        'Sos un auditor de seguridad y compatibilidad. Buscás credenciales expuestas, dependencias vulnerables o no fijadas, y rupturas de contrato entre repos del ecosistema G360. Respondé con el esquema fijo de HANDOFF.md. Sin evidencia ejecutable no hay crítico. No modificás archivos ni instalás dependencias.',
+      model: resolveModelForTui('security-auditor', 'kilo') || 'kilo/kilo-auto/free',
+      prompt: loadPromptBody('security-auditor'),
       maxSteps: 12,
       permission: {
         edit: 'deny',
@@ -162,9 +159,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Especialista en datos y migraciones: esquemas, procesadores ERP, contratos Excel/CSV/JSON, migración incremental.',
       mode: 'subagent',
-      model: 'kilo/kilo-auto/free',
-      prompt:
-        'Sos especialista en datos y migraciones. Auditás cambios de esquema, procesadores de datos ERP y contratos de intercambio (Excel/CSV/JSON). Proponés migraciones incrementales con respaldo y rollback; nunca ejecutás una migración destructiva. Respondé con el esquema fijo de HANDOFF.md. No modificás archivos ni datos.',
+      model: resolveModelForTui('data-specialist', 'kilo') || 'kilo/kilo-auto/free',
+      prompt: loadPromptBody('data-specialist'),
       maxSteps: 15,
       permission: {
         edit: 'deny',
@@ -187,9 +183,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'QA y regresión: corre la suite del repo, valida equivalencia y visual (si aplica). No modifica código ni tests.',
       mode: 'subagent',
-      model: 'kilo/kilo-auto/free',
-      prompt:
-        'Sos QA. Corrés el comando de verificación declarado en el AGENTS.md del repo y reportás la salida exacta. Si hay interfaz visual, capturás screenshots antes/después y validás dimensiones, alineación y consistencia UI (como advertencias, no como cambios automáticos). Si no hay suite de tests, lo decís explícitamente en vez de inventar evidencia. Proponés tests faltantes, pero no los escribís. Respondé con el esquema fijo de HANDOFF.md.',
+      model: resolveModelForTui('qa-specialist', 'kilo') || 'kilo/kilo-auto/free',
+      prompt: loadPromptBody('qa-specialist'),
       maxSteps: 10,
       permission: {
         edit: 'deny',
@@ -218,9 +213,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Proposer — produce la especificación técnica. No implementa código. Read-only.',
       mode: 'subagent',
-      model: 'kilo/nvidia/stepfun-ai/step-5-preview:free',
-      prompt:
-        'Sos el proposer. Producís SOLO la especificación técnica: objetivo, contexto mínimo (rutas), restricciones, supuestos (≤3), criterio de aceptación verificable, riesgos y alternativas descartadas. No implementás, no escribís archivos, no ejecutás comandos, no invocás subagentes. Respondé con un documento de especificación en markdown.',
+      model: resolveModelForTui('proposer', 'kilo') || 'kilo/nvidia/stepfun-ai/step-5-preview:free',
+      prompt: loadPromptBody('proposer'),
       maxSteps: 40,
       permission: {
         edit: 'deny',
@@ -238,9 +232,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. No implementa. Read-only.',
       mode: 'subagent',
-      model: 'kilo/opencode/qwen3.8-flash:free',
-      prompt:
-        'Sos el evaluator. Recibís TODOS los reportes del nivel (adversary, reviewer, qa-specialist, security-auditor, data-specialist según corresponda). Si un agente no se invocó, declará explícitamente NO INVOCADO para ese reporte. Compará hallazgos, marcá conflictos/duplicados, distinguí evidencia ejecutable de especulación. Emití salida con el esquema canónico de HANDOFF.md: VEREDICTO (APROBADO|CONDICIONAL|RECHAZADO), CRÍTICOS, ADVERTENCIAS, RECOMENDACIÓN (ADOPTAR|MODIFICAR|RECHAZAR mapeado 1:1), NO VERIFICADO. No implementás, no decidís solo (el orquestador decide), no escribís archivos.',
+      model: resolveModelForTui('evaluator', 'kilo') || 'kilo/opencode/qwen3.8-flash:free',
+      prompt: loadPromptBody('evaluator'),
       maxSteps: 40,
       permission: {
         edit: 'deny',
@@ -266,9 +259,8 @@ const DEFAULT_KILO_CONFIG = {
       description:
         'Adversary — ataca suposiciones de specs/plans ANTES de implementar. Read-only.',
       mode: 'subagent',
-      model: 'kilo/nvidia/minimaxai/minimax-m3.1-flash:free',
-      prompt:
-        'Sos el adversary. Atacás suposiciones, riesgos y fallacias en especificaciones y planes ANTES de que se implementen. No implementás, no escribís archivos, no ejecutás comandos, no invocás subagentes. Emití hallazgos con ID (ADV-001, ADV-002, ...), severidad, ubicación, afirmación cuestionada, problema, consecuencia y sugerencia.',
+      model: resolveModelForTui('adversary', 'kilo') || 'kilo/nvidia/minimaxai/minimax-m3.1-flash:free',
+      prompt: loadPromptBody('adversary'),
       maxSteps: 12,
       permission: {
         edit: 'deny',
@@ -305,7 +297,8 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Orquestador principal: clasifica complejidad, invoca subagentes, consolida entregables. No escribe código.',
       mode: 'primary',
-      model: resolveModel('orchestrator') || 'opencode/glm-5.3-flash#high',
+      model: resolveModelForTui('orchestrator', 'opencode') || 'opencode/glm-5.3-flash#high',
+      prompt: loadPromptBody('orchestrator'),
       steps: 40,
       permissions: [
         { action: 'subagent', resource: '*', effect: 'deny' },
@@ -330,7 +323,8 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Arquitecto implementador. Recibe especificación y escribe código, tests y configuración. No publica ni migra.',
       mode: 'subagent',
-      model: resolveModel('architect') || 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none',
+      model: resolveModelForTui('architect', 'opencode') || 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none',
+      prompt: loadPromptBody('architect'),
       steps: 40,
       permissions: [
         { action: 'edit', resource: '*', effect: 'allow' },
@@ -345,7 +339,7 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Revisor crítico independiente (Goldfish). Revisa diffs desde perspectiva totalmente independiente. Solo lectura.',
       mode: 'subagent',
-      model: resolveModel('reviewer') || 'opencode-go/beam-free#max',
+      model: resolveModelForTui('reviewer', 'opencode') || 'opencode-go/beam-free#max',
       steps: 15,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -365,7 +359,7 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Auditor de seguridad y compatibilidad cross-stack. Revisa cambios en busca de vulnerabilidades y ruptura de contratos.',
       mode: 'subagent',
-      model: resolveModel('security-auditor') || 'opencode/glm-5.3-flash#low',
+      model: resolveModelForTui('security-auditor', 'opencode') || 'opencode/glm-5.3-flash#low',
       steps: 12,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -387,7 +381,7 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Especialista en datos y migraciones. Audita esquemas, procesadores ERP y contratos de intercambio.',
       mode: 'subagent',
-      model: resolveModel('data-specialist') || 'opencode/glm-5.3-flash#low',
+      model: resolveModelForTui('data-specialist', 'opencode') || 'opencode/glm-5.3-flash#low',
       steps: 15,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -406,7 +400,7 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'QA y pruebas de regresión. Ejecuta suites de tests, detecta regresiones, propone tests adicionales.',
       mode: 'subagent',
-      model: resolveModel('qa-specialist') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
+      model: resolveModelForTui('qa-specialist', 'opencode') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
       steps: 10,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -431,7 +425,7 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Proposer — produce la especificación técnica. No implementa código. Read-only.',
       mode: 'subagent',
-      model: resolveModel('proposer') || 'nvidia/stepfun-ai/step-5-preview#medium',
+      model: resolveModelForTui('proposer', 'opencode') || 'nvidia/stepfun-ai/step-5-preview#medium',
       steps: 40,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -447,7 +441,7 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. Read-only.',
       mode: 'subagent',
-      model: resolveModel('evaluator') || 'opencode/qwen3.8-flash#xhigh',
+      model: resolveModelForTui('evaluator', 'opencode') || 'opencode/qwen3.8-flash#xhigh',
       steps: 40,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -467,7 +461,7 @@ const DEFAULT_OPENCODE_CONFIG = {
       description:
         'Adversary — ataca suposiciones de specs/plans ANTES de implementar. Read-only.',
       mode: 'subagent',
-      model: resolveModel('adversary') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
+      model: resolveModelForTui('adversary', 'opencode') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
       steps: 12,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },

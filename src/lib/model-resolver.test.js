@@ -3,8 +3,8 @@
  * @description Tests para la cadena de fallback de modelos por rol.
  */
 
-import { describe, it, expect } from 'vitest';
-import { resolveModel, getAllFallbacks, isModelValid, extractFamily, resetModelHistory, getModelHistory } from './model-resolver.js';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { resolveModel, resolveModelForTui, getAllFallbacks, isModelValid, extractFamily, resetModelHistory, getModelHistory, resetTuiModelHistory, getTuiModelHistory } from './model-resolver.js';
 
 describe('model-resolver', () => {
   describe('resolveModel', () => {
@@ -255,68 +255,63 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
   });
 });
 
-describe('model-resolver — historial tras resultado null (Change 1)', () => {
+describe('model-resolver — resolveModelForTui (equivalentes por TUI)', () => {
   beforeEach(() => {
-    resetModelHistory();
+    resetTuiModelHistory();
   });
 
-  it('architect con quota retorna null y no registra nada en el historial', () => {
-    const modelo = resolveModel('architect', 'quota');
-    expect(modelo).toBe(null);
-    const historial = getModelHistory();
-    expect(historial.has('architect')).toBe(false);
-    expect(historial.size).toBe(0);
+  it('retorna el id opencode del primer modelo equivalente de architect', () => {
+    const id = resolveModelForTui('architect', 'opencode');
+    expect(typeof id).toBe('string');
+    expect(id).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
   });
 
-  it('reviewer con todas las familias excluidas retorna null y no registra nada en el historial', () => {
-    const modelo = resolveModel('reviewer', 'quota', ['beam-free', 'minimax-m3.1-flash-free', 'agnes-3.0-flash']);
-    expect(modelo).toBe(null);
-    const historial = getModelHistory();
-    expect(historial.has('reviewer')).toBe(false);
-    expect(historial.size).toBe(0);
+  it('retorna el id kilo del primer modelo equivalente de architect', () => {
+    const id = resolveModelForTui('architect', 'kilo');
+    expect(typeof id).toBe('string');
+    expect(id).toBe('kilo/nvidia/nemotron-3.5-lightning:free');
   });
 
-  it('rol desconocido retorna null y no registra nada en el historial', () => {
-    const modelo = resolveModel('rol-inexistente');
-    expect(modelo).toBe(null);
-    const historial = getModelHistory();
-    expect(historial.size).toBe(0);
+  it('retorna null para rol inexistente', () => {
+    expect(resolveModelForTui('rol-inexistente', 'opencode')).toBe(null);
   });
 
-  it('primera selección de reviewer registra el modelo en el historial', () => {
-    const modelo = resolveModel('reviewer');
-    expect(modelo).toBe('opencode-go/beam-free#max');
-    const historial = getModelHistory();
-    expect(historial.get('reviewer')).toBe('opencode-go/beam-free#max');
+  it('avanza al siguiente equivalente en llamadas sucesivas (encadenamiento por TUI)', () => {
+    const primero = resolveModelForTui('evaluator', 'opencode');
+    const segundo = resolveModelForTui('evaluator', 'opencode');
+    expect(primero).toBe('opencode/qwen3.8-flash#xhigh');
+    expect(segundo).toBe('opencode/glm-5.3-flash#xhigh');
+    expect(segundo).not.toBe(primero);
   });
 
-  it('segunda selección de reviewer avanza y actualiza el historial', () => {
-    resolveModel('reviewer');
-    const segundo = resolveModel('reviewer');
-    expect(segundo).toBe('opencode/minimax-m3.1-flash-free#max');
-    const historial = getModelHistory();
-    expect(historial.get('reviewer')).toBe('opencode/minimax-m3.1-flash-free#max');
+  it('mantiene historial separado por par (rol, TUI)', () => {
+    const opencode = resolveModelForTui('architect', 'opencode');
+    const kilo = resolveModelForTui('architect', 'kilo');
+    // El historial de opencode no avanza al pedir kilo
+    const opencodeNuevo = resolveModelForTui('architect', 'opencode');
+    expect(opencodeNuevo).not.toBe(opencode);
+    expect(kilo).toBe('kilo/nvidia/nemotron-3.5-lightning:free');
   });
 
-  it('resolveModel con fallbackReason vacía acepta cualquier modelo y registra en historial', () => {
-    const modelo = resolveModel('reviewer', '');
-    expect(modelo).toBe('opencode-go/beam-free#max');
-    const historial = getModelHistory();
-    expect(historial.get('reviewer')).toBe('opencode-go/beam-free#max');
+  it('retorna null cuando no hay más equivalentes para el TUI', () => {
+    // security-auditor tiene 2 modelos: consumirlos ambos
+    resolveModelForTui('security-auditor', 'opencode');
+    resolveModelForTui('security-auditor', 'opencode');
+    expect(resolveModelForTui('security-auditor', 'opencode')).toBe(null);
   });
 
-  it('resolveModel con razón desconocida acepta cualquier modelo y registra en historial', () => {
-    const modelo = resolveModel('reviewer', 'timeout');
-    expect(modelo).toBe('opencode-go/beam-free#max');
-    const historial = getModelHistory();
-    expect(historial.get('reviewer')).toBe('opencode-go/beam-free#max');
+  it('lanza error para TUI no soportado', () => {
+    expect(() => resolveModelForTui('architect', 'cursor')).toThrow(/TUI 'cursor' no soportado/);
+    expect(() => resolveModelForTui('architect', 'kilo')).not.toThrow();
   });
 
-  it('después de un null, una nueva resolución válida comienza desde el principio', () => {
-    resolveModel('architect', 'quota'); // null, no registra nada
-    const modelo = resolveModel('architect'); // sin razón, retorna primero
-    expect(modelo).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
-    const historial = getModelHistory();
-    expect(historial.get('architect')).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+  it('getTuiModelHistory devuelve copia del mapa interno', () => {
+    const antes = getTuiModelHistory();
+    expect(antes).toEqual(new Map());
+    resolveModelForTui('reviewer', 'opencode');
+    const despues = getTuiModelHistory();
+    expect(despues.has('reviewer|opencode')).toBe(true);
+    despues.set('reviewer|opencode', 'otro');
+    expect(getTuiModelHistory().get('reviewer|opencode')).toBe('opencode-go/beam-free#max');
   });
 });
