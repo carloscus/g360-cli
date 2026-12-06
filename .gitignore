@@ -44,3 +44,6 @@ syntax-check.txt
 files.txt
 proposals.json
 test-*.mjs
+
+.g360/
+g360/

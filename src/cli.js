@@ -37,7 +37,6 @@ const planUi = lazy('./commands/plan-ui.js', 'planUi');
 const setAccent = lazy('./commands/set-accent.js', 'setAccent');
 const setup = lazy('./commands/setup.js', 'setup');
 const registry = lazy('./commands/registry.js', 'registry');
-const evaluator = lazy('./commands/evaluator.js', 'evaluator');
 const guardian = lazy('./commands/guardian.js', 'guardian');
 
 // Comando config (no requiere archivo separado)
@@ -330,15 +329,6 @@ program
   .option('--all', 'Show all external consumers (requires --external)')
   .option('--cross <apis...>', 'Show which consumers use given APIs')
   .action(registry);
-
-program
-  .command('evaluator')
-  .description('Evalua propuestas de modelo (G360 Evaluator)')
-  .argument('[proposals]', 'Archivo JSON con propuestas a evaluar')
-  .option('--proposals <path>', 'Ruta al archivo de propuestas')
-  .option('--dry-run', 'Solo preview sin aplicar decisiones')
-  .action(evaluator);
-
 program
   .command('guardian')
   .description('Ejecuta el write-gate del agente guardian (auditor de contexto)')
