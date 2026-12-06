@@ -451,4 +451,3 @@ export function validarDescriptor(descriptor, validate) {
   return validate(descriptor) === true;
 }
 
-export { GATE_MODE };
