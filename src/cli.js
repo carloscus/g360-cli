@@ -362,6 +362,6 @@ program
   .option('--out <ruta>', 'Archivo de salida para `export` (default: memoria-export.json)')
   .option('--dry-run', 'Previsualizar sin escribir archivos')
   .option('--force', 'Sobrescribir / importar aunque exista id duplicado')
-  .action(memory);
+  .action(async (subcommand, titulo, vault, options) => { if (subcommand !== 'new' && titulo && !vault) { vault = titulo; titulo = undefined; } const r = await memory({ subcommand, titulo, vault, ...(options||{}) }); process.exitCode = r && r.status === 'error' ? 1 : 0; });
 
 program.parse();
