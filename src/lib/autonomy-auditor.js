@@ -45,7 +45,11 @@ const VERIFICATION_PATTERNS = [
   /\bgo\s+(test|build)\b/i,
   /\bcargo\s+(test|clippy|build)\b/i,
   /\bmvn\s+test\b/i,
-  /\bgradle\s+test\b/i
+  /\bgradle\s+test\b/i,
+  /\bmake\s+tests?\b/i,
+  /\bctest\b/i,
+  /\bcmake\s+--build\b/i,
+  /(?:\.\\|.\/)?\bbuild\.ps1\b/i
 ];
 
 /**
@@ -76,7 +80,8 @@ const ENV_ACCESS = [
 
 const TEST_FILE_PATTERNS = [
   /\.(test|spec)\.(js|mjs|cjs|jsx|ts|tsx)$/i,
-  /(^test_.+|.+_test)\.py$/i
+  /(^test_.+|.+_test)\.py$/i,
+  /(^test_.+|.+_test|\.test)\.(c|cc|cpp|cxx)$/i
 ];
 
 const MAX_TEST_FILES = 300;

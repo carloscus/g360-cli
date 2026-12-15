@@ -185,6 +185,39 @@ describe('agentsGenerator', () => {
       expect(analysis.stack).toBe('rust');
       expect(analysis.verify).toBe('cargo build && cargo test');
     });
+
+    it('should detect C projects with a Makefile', () => {
+      write('Makefile', 'all:\n\tgcc -o app src/foo.c\n\ntest:\n\t./app\n');
+      write('src/foo.c', '#include <stdio.h>\nint main(void) { return 0; }\n');
+
+      const analysis = agentsGenerator.analyze(tmpDir);
+
+      expect(analysis.stack).toBe('c');
+      expect(analysis.packageManager).toBe('make');
+      expect(analysis.verify).toBe('make test');
+      expect(analysis.runner).toBe('make test');
+    });
+
+    it('should detect C projects with CMakeLists.txt', () => {
+      write('CMakeLists.txt', 'cmake_minimum_required(VERSION 3.10)\nproject(demo C)\nadd_executable(app src/foo.c)\n');
+      write('src/foo.c', '#include <stdio.h>\nint main(void) { return 0; }\n');
+
+      const analysis = agentsGenerator.analyze(tmpDir);
+
+      expect(analysis.stack).toBe('c');
+      expect(analysis.packageManager).toBe('cmake');
+      expect(analysis.verify).toBe('cmake --build . && ctest');
+      expect(analysis.runner).toBe('ctest');
+    });
+
+    it('should not mistake a node project with a stray .c file for C', () => {
+      write('package.json', JSON.stringify({ name: 'demo', scripts: { test: 'vitest', build: 'vite build' } }));
+      write('src/foo.c', '#include <stdio.h>\nint main(void) { return 0; }\n');
+
+      const analysis = agentsGenerator.analyze(tmpDir);
+
+      expect(analysis.stack).toBe('node');
+    });
   });
 
   describe('variables de entorno', () => {
@@ -306,6 +339,27 @@ describe('agentsGenerator', () => {
 
       expect(result.envExample).toBeNull();
       expect(fs.existsSync(path.join(tmpDir, '.env.example'))).toBe(false);
+    });
+
+    it('should generate a C conventions section and a verification command', () => {
+      // Reemplazar el setup de node del beforeEach por un proyecto C.
+      fs.removeSync(path.join(tmpDir, 'package.json'));
+      fs.removeSync(path.join(tmpDir, 'package-lock.json'));
+      write('Makefile', 'all:\n\tgcc -o app src/foo.c\n\ntest:\n\t./app\n');
+      write('src/foo.c', '#include <stdio.h>\nint main(void) { return 0; }\n');
+      write('README.md', '# Demo C\n\n> Gestor de escritorios virtuales\n');
+
+      const result = agentsGenerator.apply(tmpDir);
+
+      expect(result.status).toBe('created');
+      expect(result.verify).toBe('make test');
+
+      const content = fs.readFileSync(path.join(tmpDir, 'AGENTS.md'), 'utf8');
+      expect(content).toContain('# AGENTS.md —');
+      expect(content).toContain('Stack: c (make)');
+      expect(content).toContain('make test');
+      expect(content).toContain('## Convenciones');
+      expect(content).toContain('Compilá con `make`');
     });
   });
 });

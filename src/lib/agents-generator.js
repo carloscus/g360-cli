@@ -36,7 +36,8 @@ const ENTRYPOINT_CANDIDATES = [
 
 const TEST_FILE_PATTERNS = [
   /\.(test|spec)\.(js|mjs|cjs|jsx|ts|tsx)$/i,
-  /(^test_.+|.+_test)\.py$/i
+  /(^test_.+|.+_test)\.py$/i,
+  /(^test_.+|.+_test|\.test)\.(c|cc|cpp|cxx)$/i
 ];
 
 const RELEVANT_SECTIONS = [
@@ -219,8 +220,21 @@ function analyze(projectDir) {
     walkFiles(projectDir, { maxFiles: 200, maxDepth: 3 })
       .some((file) => path.extname(file).toLowerCase() === '.py');
 
-  // Node solo manda si tiene scripts reales de build/test/lint: hay repos con
-  // un package.json de tooling (build de ejecutable) que en realidad son Python.
+  // Evidencia de C: Makefile/CMakeLists.txt en raíz o fuentes .c/.h fuera de
+  // node_modules/.git (walkFiles ya los ignora). Conservador: no declara C si
+  // hay un stack más específico con scripts reales (go/rust ya están arriba;
+  // node manda si tiene scripts reales de build/test/lint; python si hay .py).
+  const cSourceFiles = walkFiles(projectDir, {
+    maxFiles: 200,
+    maxDepth: 4,
+    filter: (file) => {
+      const ext = path.extname(file).toLowerCase();
+      return ['.c', '.h', '.cc', '.cpp', '.cxx', '.hpp'].includes(ext);
+    }
+  }).length > 0;
+  const cEvidence = has('Makefile') || has('CMakeLists.txt') || cSourceFiles;
+
+  // Node solo manda si tiene scripts reales de build/test/lint...
   const nodeScripts = pkg?.scripts ?? {};
   const nodeHasRealScripts = Object.entries(nodeScripts).some(([name, command]) => {
     if (['build', 'lint', 'check', 'typecheck'].includes(name)) return true;
@@ -242,6 +256,18 @@ function analyze(projectDir) {
     analysis.install = null;
     analysis.verify = 'cargo build && cargo test';
     analysis.runner = 'cargo test';
+    analysis.hasTests = anyTests;
+    analysis.testPath = hasTestsDir ? 'tests/' : null;
+  } else if (cEvidence && !nodeHasRealScripts && !pythonEvidence) {
+    // C: Makefile/CMakeLists.txt + fuentes .c/.h. Gana sobre node solo cuando
+    // node no tiene scripts reales de build/test/lint y no hay código Python.
+    analysis.stack = 'c';
+    analysis.packageManager = has('CMakeLists.txt') ? 'cmake' : 'make';
+    analysis.install = null;
+    analysis.verify = has('CMakeLists.txt')
+      ? 'cmake --build . && ctest'
+      : 'make test';
+    analysis.runner = analysis.packageManager === 'cmake' ? 'ctest' : 'make test';
     analysis.hasTests = anyTests;
     analysis.testPath = hasTestsDir ? 'tests/' : null;
   } else if (pkg && (nodeHasRealScripts || !pythonEvidence)) {
@@ -389,6 +415,10 @@ function renderSections(analysis) {
     lines.push('- `gofmt` antes de commitear; `go test ./...` antes de entregar.');
   } else if (analysis.stack === 'rust') {
     lines.push('- `cargo fmt` y `cargo clippy` antes de commitear; `cargo test` antes de entregar.');
+  } else if (analysis.stack === 'c') {
+    lines.push('- Compilá con `make` (Makefile) o `cmake` (CMakeLists.txt).');
+    lines.push('- Tests en `tests/test_*.c` (o `*_test.c` / `*.test.c`).');
+    lines.push('- Ejecutá `make test` o `ctest` antes de entregar.');
   }
   lines.push('- Comentarios que expliquen el *por qué*, no el *qué*.');
   lines.push('');

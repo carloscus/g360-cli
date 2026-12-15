@@ -219,4 +219,73 @@ describe('autonomyAuditor', () => {
       expect(byId(findings, 'skipped-tests').status).toBe('pass');
     });
   });
+
+  describe('detección de comandos de verificación C/C++', () => {
+    it('should pass when AGENTS.md declares `make test`', () => {
+      write('AGENTS.md', '# Repo C\n\n## Verificación\n\n```bash\nmake test\n```\n');
+
+      const { findings } = autonomyAuditor.check(tmpDir);
+
+      expect(byId(findings, 'verification').status).toBe('pass');
+    });
+
+    it('should pass when AGENTS.md declares `make tests`', () => {
+      write('AGENTS.md', '# Repo C\n\n## Verificación\n\n```bash\nmake tests\n```\n');
+
+      const { findings } = autonomyAuditor.check(tmpDir);
+
+      expect(byId(findings, 'verification').status).toBe('pass');
+    });
+
+    it('should pass when AGENTS.md declares `ctest`', () => {
+      write('AGENTS.md', '# Repo C\n\n## Verificación\n\nctest\n');
+
+      const { findings } = autonomyAuditor.check(tmpDir);
+
+      expect(byId(findings, 'verification').status).toBe('pass');
+    });
+
+    it('should pass when AGENTS.md declares `cmake --build`', () => {
+      write('AGENTS.md', '# Repo C\n\n## Verificación\n\ncmake --build . && ctest\n');
+
+      const { findings } = autonomyAuditor.check(tmpDir);
+
+      expect(byId(findings, 'verification').status).toBe('pass');
+    });
+
+    it('should pass when AGENTS.md declares `build.ps1` or `./build.ps1`', () => {
+      write('AGENTS.md', '# Repo C\n\n## Verificación\n\n.\\build.ps1\n');
+
+      let { findings } = autonomyAuditor.check(tmpDir);
+      expect(byId(findings, 'verification').status).toBe('pass');
+
+      write('AGENTS.md', '# Repo C\n\n## Verificación\n\n./build.ps1\n');
+      ({ findings } = autonomyAuditor.check(tmpDir));
+      expect(byId(findings, 'verification').status).toBe('pass');
+    });
+
+    it('should fail when AGENTS.md has only prose and no verification command', () => {
+      write('AGENTS.md', '# Repo C\n\nEste repo se compila ejecutando el build y luego se prueban los binarios.\n');
+
+      const { findings } = autonomyAuditor.check(tmpDir);
+
+      expect(byId(findings, 'verification').status).toBe('fail');
+    });
+
+    it('should not treat a C test file with a skip-like comment as a JS skip', () => {
+      write('AGENTS.md', '# Repo C\n\n## Verificación\n\nmake test\n');
+      write('tests/test_desktop.c', [
+        '#include <stdio.h>',
+        '',
+        '// TODO: revisar este test cuando haya hardware',
+        'int test_desktop(void) { return 0; }',
+        ''
+      ].join('\n'));
+
+      const { findings } = autonomyAuditor.check(tmpDir);
+
+      expect(byId(findings, 'verification').status).toBe('pass');
+      expect(byId(findings, 'skipped-tests').status).toBe('pass');
+    });
+  });
 });
