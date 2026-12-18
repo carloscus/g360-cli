@@ -705,6 +705,22 @@ El dialecto B de outlook-extractor (`# Slide N - ...`, YAML anidado) está **fue
 
 **Ver detalle completo:** [`docs/slides-format.md`](./docs/slides-format.md).
 
+### `g360 report` — CSV/JSON tabular a HTML vivo autocontenido
+
+Convierte un CSV (RFC-4180) o JSON tabular en **UN archivo HTML autocontenido, interactivo en cliente y offline** (CSS/JS inline, payload JSON embebido, sin CDN/eval/fetch), con filtros automáticos, búsqueda, orden, paginación, export CSV cliente e impresión limitada.
+
+```bash
+g360 report <input> [opciones]
+```
+
+**Opciones clave:** `<input>` (obligatorio), `--out <ruta|->` (default `<dir>/<base>.report.html`), `--title`, `--kpi <col>` (repetible), `--sort <col[:asc|desc]>`, `--page-size <N>` (5..200, default 25), `--delimiter <,|;|tab>`, `--encoding <utf8|latin1>`, `--strict`, `--json`, `--dry-run`.
+
+**Exit codes:** `0` ok · `1` datos (CSV/JSON inválido, sin filas, columna de KPI/sort inexistente o no numérica, `--strict` con avisos) · `2` uso, input inexistente/ilegible, límites (50 000 filas / 8 MB payload) o escritura. Errores a stderr `error: ...`; avisos a stderr `aviso: <code>: <detalle>` (`irregular_rows`, `mixed_column`, `unsafe_number`).
+
+**No-objetivos v2:** XLSX directo (ruta: `g360 ingest` → CSV), manifiesto `.report.json`, gráficos, moneda/marca, virtualización, folding de acentos, `--filter` CLI, range.
+
+**Ver detalle completo:** [`docs/report-format.md`](./docs/report-format.md).
+
 ### Memoria compartida (vault de memoria como producto)
 
 ```bash

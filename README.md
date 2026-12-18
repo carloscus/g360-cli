@@ -16,7 +16,7 @@
 ```mermaid
 flowchart TD
     CLI["g360 CLI<br/>cli.js"]
-    CMD["Comandos<br/>init · bring · audit · lint · review · tokens · ui · contracts · mcp · clean · convert · docs · pptx · slides · ingest · scan · validate · setup"]
+    CMD["Comandos<br/>init · bring · audit · lint · review · tokens · ui · contracts · mcp · clean · convert · docs · pptx · slides · report · ingest · scan · validate · setup"]
     LIB["Librerías<br/>manifest · auditor · validator · logger"]
     ASSETS["Assets<br/>templates · brand · signature · ingestion · harness"]
     PY["g360-core (PyPI)<br/>commercial_engine · pipeline · batch_processor"]
@@ -2196,6 +2196,53 @@ g360 slides mi-deck.deck.md --dry-run --json
 ```
 
 > Seguridad: las imágenes se confinan al directorio del deck (se rechazan rutas absolutas, `..` y symlinks que escapen), el MIME se detecta por magic bytes, SVG no se embebe en v1 y los límites son 2 MB por imagen / 6 MB totales. Todo el contenido del deck se escapa (sin `<a>`, sin `eval`, sin URLs ejecutables).
+
+### `g360 report` — CSV/JSON tabular a HTML vivo autocontenido
+
+Convierte un archivo CSV (RFC-4180) o JSON tabular en **UN archivo HTML autocontenido, interactivo en cliente y offline** (CSS y JS inline, payload JSON embebido, sin CDN, sin `fetch`, sin `eval`/`new Function`), con filtros automáticos, búsqueda global, orden por clic en encabezados, paginación, export CSV cliente, impresión limitada a 1000 filas y firma G360. Tokens v2 light/dark con contraste AA.
+
+```bash
+g360 report <input> [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `<input>` | Archivo CSV/JSON tabular (obligatorio) | — |
+| `-o, --out <ruta\|->` | Ruta de salida HTML; `-` = stdout | `<dir input>/<base>.report.html` |
+| `--title <texto>` | Título del reporte | base sin extensión |
+| `--kpi <col>` | Columna KPI numérica (repetible; reemplaza selección default) | primeras 4 numéricas |
+| `--sort <col[:asc\|desc]>` | Columna y dirección de orden inicial | null |
+| `--page-size <N>` | Filas por página (5..200) | 25 |
+| `--delimiter <,\|;\|tab>` | Delimitador CSV | detección automática |
+| `--encoding <utf8\|latin1>` | Codificación de entrada | utf8 |
+| `--strict` | Cualquier aviso → exit 1 | false |
+| `--json` | Resumen JSON en stdout | false |
+| `--dry-run` | Parsear y reportar sin escribir | false |
+
+**Ejemplos:**
+
+```bash
+# Reporte por defecto: genera ventas.report.html junto al CSV
+g360 report ventas.csv
+
+# Resumen JSON (el archivo se escribe igual)
+g360 report ventas.csv --json --out reporte.html
+
+# Orden inicial descendente por la columna "monto"
+g360 report ventas.csv --sort monto:desc --out reporte.html
+
+# Modo estricto: falla si hay avisos de calidad (irregular_rows, mixed_column, unsafe_number)
+g360 report ventas.csv --strict
+
+# HTML completo a stdout (sin escribir archivo)
+g360 report ventas.csv --out -
+```
+
+**Límites y exit codes:** `0` ok · `1` datos (CSV/JSON inválido, sin filas, columna de KPI/sort inexistente o no numérica, `--strict` con avisos) · `2` uso, input inexistente/ilegible, límites (50 000 filas / 8 MB payload embebido) o escritura. Errores a stderr `error: ...`; avisos a stderr `aviso: <code>: <detalle>`. XLSX no es entrada directa: usa `g360 ingest` → CSV y luego `g360 report`.
+
+> Ver detalle completo: [`docs/report-format.md`](./docs/report-format.md).
 
 ---
 
