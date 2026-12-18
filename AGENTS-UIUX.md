@@ -514,7 +514,7 @@ customElements.define('g360-kpi-card', G360KpiCard);
 
 ---
 
-## 13. Contrato de Design Tokens v2
+## 12. Contrato de Design Tokens v2
 
 Fuente única: `g360-skills.json` + `accent-families.json` + `token-defaults.json` (niveles de precedencia: flags CLI > overrides del proyecto > skill del catálogo > familia > defaults neutros). `TOKEN_SCHEMA_VERSION = '2.0'`.
 

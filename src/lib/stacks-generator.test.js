@@ -38,7 +38,7 @@ describe('stacks-generator', () => {
         name: 'Flet Desktop',
         status: 'maintained',
         domain: 'desktop',
-        targetVersions: { python: '>=3.11', flet: '1.0.5' },
+        targetVersions: { python: '>=3.11', flet: '1.1.4' },
         whenToUse: 'App de escritorio Python',
         whenNotToUse: 'Web app',
         visualVerification: 'Playwright + screenshot',

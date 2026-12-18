@@ -32,11 +32,11 @@ describe('auditor stack/version detection', () => {
         name: 'mi-app',
         g360: { stack: 'desktop-flet' }
       }));
-      write('pyproject.toml', 'flet = "1.0.5"\n');
+      write('pyproject.toml', 'flet = "1.1.4"\n');
       write('src/main.py', 'import flet as ft\nft.app(main)\n');
     });
 
-    it('no emite hallazgos para stack desktop-flet con flet 1.0.5 y sin customtkinter', async () => {
+    it('no emite hallazgos para stack desktop-flet con flet 1.1.4 y sin customtkinter', async () => {
       const result = await auditor.checkStack(tmpDir);
       expect(result.status).toBe('pass');
     });
@@ -48,7 +48,7 @@ describe('auditor stack/version detection', () => {
         name: 'mi-app',
         g360: { stack: 'desktop-flet' }
       }));
-      write('pyproject.toml', 'flet = "1.0.5"\n');
+      write('pyproject.toml', 'flet = "1.1.4"\n');
       write('src/main.py', 'import customtkinter as ctk\nctk.CTk()\n');
     });
 
@@ -70,7 +70,7 @@ describe('auditor stack/version detection', () => {
         name: 'mi-app',
         g360: { stack: 'desktop-flet' }
       }));
-      write('pyproject.toml', 'flet = "1.0.5"\n');
+      write('pyproject.toml', 'flet = "1.1.4"\n');
       write('src/main.py', 'from ctkinter import CTk\nCTk()\n');
     });
 
@@ -95,7 +95,7 @@ describe('auditor stack/version detection', () => {
     });
   });
 
-  describe('desktop-flet con versión de Flet distinta a 1.0.5', () => {
+  describe('desktop-flet con versión de Flet distinta a 1.1.4', () => {
     beforeEach(() => {
       write('package.json', JSON.stringify({
         name: 'mi-app',
@@ -111,7 +111,7 @@ describe('auditor stack/version detection', () => {
       const finding = result.findings.find((f) => f.message.includes('Flet versión'));
       expect(finding).toBeDefined();
       expect(finding.message).toContain('0.21.0');
-      expect(finding.message).toContain('1.0.5');
+      expect(finding.message).toContain('1.1.4');
       expect(finding.message).toContain('stacks.json');
     });
   });
@@ -133,7 +133,7 @@ describe('auditor stack/version detection', () => {
       const sources = result.findings.map((f) => f.message).join(' | ');
       expect(sources).toContain('customtkinter');
       expect(sources).toContain('0.21.0');
-      expect(sources).toContain('1.0.5');
+      expect(sources).toContain('1.1.4');
     });
   });
 
@@ -197,21 +197,21 @@ describe('auditor stack/version detection', () => {
       write('src/main.py', 'import flet as ft\n');
     });
 
-    it('no emite hallazgo cuando flet es ^1.0.5 (rango compatible con target)', async () => {
-      write('pyproject.toml', 'flet = "^1.0.5"\n');
+    it('no emite hallazgo cuando flet es ^1.1.4 (rango compatible con target)', async () => {
+      write('pyproject.toml', 'flet = "^1.1.4"\n');
       const result = await auditor.checkStack(tmpDir);
       const fletFindings = result.findings?.filter((f) => f.message.includes('Flet')) ?? [];
       expect(fletFindings).toHaveLength(0);
     });
 
-    it('emite hallazgo cuando flet es >=0.28.3 (piso por debajo del target 1.0.5)', async () => {
+    it('emite hallazgo cuando flet es >=0.28.3 (piso por debajo del target 1.1.4)', async () => {
       write('pyproject.toml', 'flet = ">=0.28.3"\n');
       const result = await auditor.checkStack(tmpDir);
       expect(result.status).toBe('warn');
       const finding = result.findings.find((f) => f.message.includes('Flet'));
       expect(finding).toBeDefined();
       expect(finding.message).toContain('0.28.3');
-      expect(finding.message).toContain('1.0.5');
+      expect(finding.message).toContain('1.1.4');
     });
 
     it('emite hallazgo cuando flet es pin exacto viejo 0.21.0', async () => {
@@ -221,7 +221,7 @@ describe('auditor stack/version detection', () => {
       const finding = result.findings.find((f) => f.message.includes('Flet'));
       expect(finding).toBeDefined();
       expect(finding.message).toContain('0.21.0');
-      expect(finding.message).toContain('1.0.5');
+      expect(finding.message).toContain('1.1.4');
     });
   });
 
@@ -231,7 +231,7 @@ describe('auditor stack/version detection', () => {
         name: 'mi-app',
         g360: { stack: 'desktop-flet' }
       }));
-      write('pyproject.toml', 'flet = "1.0.5"\n');
+      write('pyproject.toml', 'flet = "1.1.4"\n');
     });
 
     it('no emite hallazgo cuando customtkinter solo aparece en un comentario', async () => {

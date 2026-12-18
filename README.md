@@ -127,7 +127,7 @@ npm install -g g360-cli
 
 ```bash
 g360 --version
-# â†’ 1.22.0
+# â†’ 2.6.0
 
 g360 health
 ```
@@ -632,9 +632,9 @@ g360 bring harness [opciones]
 
 | Destino | Contenido |
 |---------|-----------|
-| `.opencode/skills/g360-design/SKILL.md` | Skill orquestador de diseño (politica Less is More + tokens dinamicos) |
-| `.opencode/commands/g360-review.md` | Slash command de revision UI |
-| `.opencode/commands/g360-ship.md` | Slash command del pipeline completo |
+| `src/assets/harness/opencode/skills/g360-design/SKILL.md` | Skill orquestador de diseño (politica Less is More + tokens dinamicos) |
+| `src/assets/harness/opencode/commands/g360-review.md` | Slash command de revision UI |
+| `src/assets/harness/opencode/commands/g360-ship.md` | Slash command del pipeline completo |
 | `.kilo/rules/g360-*.md` | Rules de politica + naming (Kilo Code) |
 | `.kilo/commands/g360-*.md` | Workflows de revision y ship |
 | `.kilocode/rules/` | Copia legacy para compatibilidad |
@@ -820,7 +820,7 @@ Todos los subcomandos aceptan `--dry-run` para previsualizar sin escribir.
 
 ### `g360 present`
 
-Presenta la estructura del proyecto.
+Imprime el árbol de estructura del proyecto y, si existe, su `g360-manifest.json` (nombre, plantilla, versión). **No genera presentaciones.** Para presentaciones usar `g360 slides` (HTML desde `.deck.md`) o `g360 pptx` (PowerPoint).
 
 ```bash
 g360 present [ruta] [opciones]
@@ -889,7 +889,7 @@ intencional, regenerá el manifest con `g360 setup --platform all`.
 
 El check `stack` verifica que el proyecto use el toolkit correcto para su stack declarado, citando `stacks.json` y `project-types.json`:
 
-- `desktop-flet`: detecta imports de `customtkinter`/`ctkinter` (mezcla de toolkits) y la versión de Flet declarada en `pyproject.toml`/`requirements.txt` contra el target del catálogo (Flet 1.0.5).
+- `desktop-flet`: detecta imports de `customtkinter`/`ctkinter` (mezcla de toolkits) y la versión de Flet declarada en `pyproject.toml`/`requirements.txt` contra el target del catálogo (Flet 1.1.4).
 - Los hallazgos se emiten como `warning` y **no cambian el código de salida** (exit code); son informativos por defecto.
 
 Criterio: `git clone <repo>` + un comando â‡’ la app levanta y los tests pasan,
@@ -1809,7 +1809,7 @@ npm run test:ui     # UI interactiva
 npm run test:coverage
 ```
 
-**Cobertura actual (v1.22.0):**
+**Cobertura actual (v2.6.0):**
 - `commands/`: init, bring, list, audit, set-skill, addon
 - `lib/`: manifest, validator, asset-validator, python_runner, ui-review, version-sync
 - ****258 passing****
@@ -2377,7 +2377,7 @@ El orquestador clasifica el nivel, invoca los agentes correspondientes y present
 
 ### Protocolo de migraciones
 
-Para actualizaciones de frameworks (Flet, React, Svelte, etc.) con breaking changes, consultar `~/.agents/MIGRACIONES.md`. Este archivo existe en `src/assets/shared/` pero **no es copiado automáticamente por `g360 setup`** (solo se instalan `HANDOFF.md` y `MULTIAGENTE.md`). El protocolo cubre: diagnóstico de breaking changes, estrategia de compatibilidad (sin shims automáticos), migración incremental por componentes, y rollback plan.
+Para actualizaciones de frameworks (Flet, React, Svelte, etc.) con breaking changes, consultar `~/.agents/MIGRACIONES.md`. Este archivo existe en `src/assets/harness/shared/` pero **no es copiado automáticamente por `g360 setup`** (solo se instalan `HANDOFF.md` y `MULTIAGENTE.md`). El protocolo cubre: diagnóstico de breaking changes, estrategia de compatibilidad (sin shims automáticos), migración incremental por componentes, y rollback plan.
 
 ### Verificación
 

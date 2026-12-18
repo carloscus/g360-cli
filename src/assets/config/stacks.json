@@ -70,7 +70,7 @@
       "domain": "desktop",
       "targetVersions": {
         "python": ">=3.11",
-        "flet": "1.0.5",
+        "flet": "1.1.4",
         "pip": ">=24.0"
       },
       "whenToUse": "App de escritorio Python con UI rica, procesamiento de archivos locales, integración ERP",
