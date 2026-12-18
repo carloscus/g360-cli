@@ -77,7 +77,7 @@ def _radius(role: str = 'radius') -> float:
 # 1. AppShell — nav lateral colapsable, brand, contenido, firma
 # ---------------------------------------------------------------------------
 
-class AppShell(ft.Column):
+class AppShell(ft.Container):
     """
     Maqueton de app: sidebar colapsable (< bpLg), brand, contenido por
     activeId y firma de pie siempre visible.
@@ -98,7 +98,7 @@ class AppShell(ft.Column):
         active_id: str = '',
         footer_signature: str = '',
     ):
-        super().__init__()
+        super().__init__(expand=True)
         self._page = page
         self.nav = nav or []
         self.brand = brand
@@ -139,8 +139,8 @@ class AppShell(ft.Column):
                     padding=_padding_hv('md', 'md'),
                     border=ft.Border(bottom=ft.BorderSide(1, color('border'))),
                 ),
-                self.nav_rail,
-            ], spacing=0),
+                ft.Container(content=self.nav_rail, expand=True),
+            ], spacing=0, expand=True),
             width=260,
             bgcolor=color('surface'),
             border=ft.Border(right=ft.BorderSide(1, color('border'))),
@@ -155,14 +155,22 @@ class AppShell(ft.Column):
             bgcolor=color('surface'),
         )
 
-        self.controls = [
-            ft.Row(
-                controls=[self.sidebar, self._content_area],
-                expand=True,
-                spacing=0,
-            ),
-            self.footer,
-        ]
+        self.content = ft.Column(
+            controls=[
+                ft.Container(
+                    content=ft.Row(
+                        controls=[self.sidebar, self._content_area],
+                        expand=True,
+                        spacing=0,
+                        vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+                    ),
+                    expand=True,
+                ),
+                self.footer,
+            ],
+            spacing=0,
+            expand=True,
+        )
         self.expand = True
 
     def _on_nav_change(self, e: ft.ControlEvent):
@@ -310,7 +318,7 @@ class DataTable(ft.Column):
                     padding=ft.Padding.symmetric(horizontal=8, vertical=6),
                     border_radius=_radius(),
                     bgcolor=color('surfaceAlt'),
-                    border=ft.border.all(1, color('border')),
+                    border=ft.Border.all(1, color('border')),
                 )
             )
 
