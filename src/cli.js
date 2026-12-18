@@ -32,6 +32,7 @@ const evaluator = lazy('./commands/evaluator.js', 'evaluator');
 const lint = lazy('./commands/lint.js', 'lint');
 const review = lazy('./commands/review.js', 'review');
 const pptx = lazy('./commands/pptx.js', 'pptx');
+const slides = lazy('./commands/slides.js', 'slides');
 const capture = lazy('./commands/capture.js', 'capture');
 const planUi = lazy('./commands/plan-ui.js', 'planUi');
 const setAccent = lazy('./commands/set-accent.js', 'setAccent');
@@ -335,6 +336,42 @@ program
   .option('--dry-run', 'Preview outline without generating')
   .option('--screenshots <dir>', 'Custom screenshots directory', 'assets/screenshots')
   .action(pptx);
+
+program
+  .command('slides')
+  .argument('<deck.md>', 'Ruta al archivo .deck.md')
+  .option('-o, --out <ruta>', 'Ruta del HTML de salida (default: <dir>/<base>.slides.html)', null)
+  .option('--title <texto>', 'Titulo del documento (sobreescribe frontmatter)', null)
+  .option('--theme <nombre>', 'Tema: g360 | nombre de g360-skills.json | cipsa', null)
+  .option('--no-brand', 'Sin firma/logo ni paleta de marca (solo tokens base)')
+  .option('--no-inline-images', 'Imagenes por ruta relativa en vez de base64')
+  .option('--json', 'Resumen JSON en stdout ({out, slides, warnings})')
+  .option('--strict', 'Cualquier warning => exit 1')
+  .option('--dry-run', 'Parsea y reporta sin escribir')
+  .action(async (deck, options) => {
+    const code = await slides(deck, {
+      out: options.out,
+      title: options.title,
+      theme: options.theme,
+      noBrand: !!options.noBrand,
+      noInlineImages: !!options.noInlineImages,
+      json: !!options.json,
+      strict: !!options.strict,
+      dryRun: !!options.dryRun,
+    });
+    if (typeof code === 'number') process.exitCode = code;
+    else if (code && typeof code.exitCode === 'number') process.exitCode = code.exitCode;
+    else if (code && typeof code.code === 'number') process.exitCode = code.code;
+    if (options.json) {
+      // E3: stdout solo JSON (errores tambien van como JSON, nunca texto humano)
+      console.log(JSON.stringify(code && code.json ? code.json : { code: code && typeof code.code === 'number' ? code.code : 1, error: String(code && code.out ? code.out : '') }));
+    } else if (options.out === '-' && code.out) {
+      console.log(code.out);
+    } else if (code && typeof code.code === 'number' && code.code !== 0 && code.out && !options.json && options.out !== '-') {
+      // errores de uso/forma: el hint va a stderr para que se vea (p.ej. outlook dialecto B)
+      console.error(code.out);
+    }
+  });
 
 program
   .command('capture')

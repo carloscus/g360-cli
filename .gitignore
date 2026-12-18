@@ -16,6 +16,7 @@ AUDITOR-RESUMEN.md
 
 # Test artifacts
 src/commands/__tmp_out.csv
+*.slides.html
 
 .tmp-test-home/
 .tmp-test-home-oc/
