@@ -369,6 +369,8 @@ g360 plan-ui <layout> --app "Nombre pantalla" --sections "KPIs,Grafico,Tabla" --
 
 # 3. VER (captura screenshot de la app Flet corriendo)
 g360 capture --project <ruta> [--wait 3] [--timeout 45]
+# Nota: para el gate/loop visual (goldens + Flet web/Playwright) usar `g360 ui check`;
+# `capture` queda para captura ad-hoc (legacy/desktop).
 
 # 4. El agente LEE el PNG, compara contra UI-PLAN.md y corrige desviaciones
 
@@ -379,6 +381,9 @@ g360 review --project <ruta>
 **Regla**: UI nueva nunca empieza en codigo. Primero plan-ui (aprobacion),
 despues codigo, despues capture + comparacion, despues review. Repetir
 hasta que captura == plan y review >= 90.
+
+`g360 evaluator`: evalúa propuestas de modelo/rol (confidence, riesgo, campos requeridos) y sugiere el modelo a usar.
+No confundir con el rol `evaluator` del método multiagente.
 
 ### Inicialización de Proyectos
 
