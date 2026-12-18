@@ -32,6 +32,7 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 - `G360-CLI-SKILL.md`: comandos `g360 tokens --check`, `g360 lint --level design`, `g360 ui check/init/update`, exit codes 0/1/2, kit y manifest.
 - `README.md`: secciones de `ui`, `tokens --check` y `lint design`; `ui` agregado a la lista de comandos del header; enlaces a AGENTS-UIUX/SKILL en vez de repetir tablas.
 - `src/assets/harness/**` (skill `g360-design` + `reference/tokens.md`): referencias v1→v2 (roles nuevos, reglas, helper `g360_ui_theme`).
+- **Limpieza 2.6**: basura trackeada eliminada (9 dirs + 33 archivos, ~15 MB), docs históricos archivados en docs/archive/, wrappers pptx legacy retirados, target Flet 1.1.4 (ver docs/limpieza-2.6.md).
 
 ### Notes
 - Los repos con artefactos de tokens v1 darán **drift en `g360 tokens --check`** hasta migrar a v2 (documentado; es el comportamiento esperado).
