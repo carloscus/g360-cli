@@ -39,6 +39,7 @@ const setup = lazy('./commands/setup.js', 'setup');
 const registry = lazy('./commands/registry.js', 'registry');
 const guardian = lazy('./commands/guardian.js', 'guardian');
 const memory = lazy('./commands/memory.js', 'memory');
+const pushApi = lazy('./commands/push-api.js', 'pushApi');
 
 // Comando config (no requiere archivo separado)
 function configAction(options) {
@@ -363,5 +364,26 @@ program
   .option('--dry-run', 'Previsualizar sin escribir archivos')
   .option('--force', 'Sobrescribir / importar aunque exista id duplicado')
   .action(async (subcommand, titulo, vault, options) => { if (subcommand !== 'new' && titulo && !vault) { vault = titulo; titulo = undefined; } const r = await memory({ subcommand, titulo, vault, ...(options||{}) }); process.exitCode = r && r.status === 'error' ? 1 : 0; });
+
+program
+  .command('push-api')
+  .description('Publica commits de una rama local (excepto main) vía GitHub REST API cuando git push está bloqueado')
+  .option('-d, --dir <ruta>', 'Repo git local', '.')
+  .option('--repo <owner/name>', 'Slug remoto (default: parsear remote origin)')
+  .option('--branch <rama>', 'Rama local a publicar (default: rama actual)')
+  .option('--base <rama>', 'Rama base a comparar (default: main)', 'main')
+  .option('--apply', 'Ejecuta la publicación; sin este flag es dry-run')
+  .option('--pr', 'Crear PR tras publicar (default)', true)
+  .option('--no-pr', 'No crear PR')
+  .option('--pr-title <texto>', 'Título del PR (default: asunto del último commit)')
+  .option('--pr-body <texto>', 'Cuerpo del PR (default: resumen determinista de commits del rango)')
+  .option('--ff', 'Permitir fast-forward de una rama remota existente')
+  .option('--verify <comando>', 'Comando de verificación del repo; debe pasar antes de publicar')
+  .option('--no-verify', 'Omitir verificación (explícito; se advierte)')
+  .option('--json', 'Salida JSON (plan o resultado)')
+  .action(async (options) => {
+    const code = await pushApi(options);
+    process.exitCode = code;
+  });
 
 program.parse();

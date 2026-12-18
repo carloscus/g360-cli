@@ -55,6 +55,7 @@ flowchart TD
 - [Integración con OpenCode](#integración-con-opencode)
 - [Sistema Multiagente](#sistema-multiagente)
 - [Guardian](#guardian)
+- [Push API](#push-api)
 
 ---
 
@@ -797,6 +798,68 @@ g360 guardian --mode bloqueante --aprobado-por ana --aplicado
 La documentación versionada del guardian/write-gate vive en
 `src/assets/harness/shared/GUARDIAN.md` e se instala con
 `g360 setup` en `~/.agents/GUARDIAN.md`.
+
+---
+
+### `g360 push-api`
+
+Disponible desde `g360-cli` **2.5.0**. Publica commits de una rama local (excepto `main`) vía GitHub REST API cuando
+`git push` está bloqueado. **Dry-run por defecto**: nada se escribe en el
+remoto a menos que se pase `--apply`.
+
+```bash
+g360 push-api [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `-d, --dir <ruta>` | Repo git local | `.` |
+| `--repo <owner/name>` | Slug remoto (default: parsear `remote origin`) | — |
+| `--branch <rama>` | Rama local a publicar (default: rama actual / HEAD) | — |
+| `--base <rama>` | Rama base a comparar | `main` |
+| `--apply` | Ejecuta la publicación; sin este flag es dry-run | `false` |
+| `--pr` | Crear PR tras publicar | `true` |
+| `--no-pr` | No crear PR | — |
+| `--pr-title <texto>` | Título del PR (default: asunto del último commit) | — |
+| `--pr-body <texto>` | Cuerpo del PR (default: resumen determinista de commits del rango) | — |
+| `--ff` | Permitir fast-forward de una rama remota existente | `false` |
+| `--verify <comando>` | Comando de verificación del repo; debe pasar antes de publicar | — |
+| `--no-verify` | Omitir verificación (explícito; se advierte) | `false` |
+| `--json` | Salida JSON (plan o resultado) | `false` |
+
+**Exit codes:** `0` ok (incl. dry-run, nada que hacer, PR ya existente) / `1` cualquier fallo, incluido error de uso (commander no usa `2`).
+
+**Ejemplos:**
+
+```bash
+# Dry-run default: solo planifica, no escribe nada remoto
+g360 push-api
+
+# Publicar rama actual (requiere --apply)
+g360 push-api --apply
+
+# Con verificación previa y PR
+g360 push-api --apply --verify "npm test"
+
+# Sin PR y sin verificación (no recomendado)
+g360 push-api --apply --no-pr --no-verify
+
+# Fast-forward sobre rama remota existente
+g360 push-api --apply --ff
+
+# Salida JSON del plan
+g360 push-api --json
+```
+
+**Notas de seguridad:**
+
+- **Bloqueo duro de `main`/`master`**: nunca se publica sobre `main` ni `master`. Solo ramas de feature.
+- **Nunca force**: la actualización de ref es no forzada (`force: false` con el SHA esperado); ante `422` se aborta y se relee el estado remoto.
+- **Assert de SHA**: se afirma que el árbol del commit iguala el contenido commiteado (sin cambios sin commitear) antes de publicar.
+- **PR opcional**: se publica la rama + PR; el merge y el deploy siguen el flujo normal. Con `--no-pr` se omite el PR.
+- **Token solo vía `gh`**: las credenciales salen del keyring de `gh` o de una variable de entorno; nunca del repo, de argv, de logs ni del chat. El token nunca se imprime (`redactToken`).
 
 ---
 

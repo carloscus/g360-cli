@@ -7,6 +7,11 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [2.5.0] - 2026-12-17
+
+### Added
+- **Comando `g360 push-api`**: publica commits de una rama local (excepto `main`) vía GitHub REST API cuando `git push` está bloqueado. Dry-run por defecto (`--apply` para ejecutar). Precondiciones: identidad vía `gh`, árbol del commit igual al contenido commiteado, rama no `main`/`master`. Assert de SHA del árbol/commit antes de publicar; actualización de ref no forzada (`force: false` con SHA esperado; ante 422 se aborta y se relee el estado remoto). PR opcional (`--pr` default / `--no-pr`), título y cuerpo personalizables. Token solo vía `gh` (keyring o variable de entorno, nunca en argv/logs/chat). Exit codes: 0 ok (incl. dry-run, nada que hacer, PR existente), 1 cualquier fallo incluido error de uso (commander no usa `2`). Tests 100% offline (mocks locales, sin red).
+
 ## [2.4.0] - 2026-12-06
 
 ### Added

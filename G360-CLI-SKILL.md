@@ -521,6 +521,45 @@ g360 guardian [opciones]
 # Exit codes: 0 (informativo) / 1 (bloqueante con fallo)
 ```
 
+### Push API (publicar rama vía GitHub REST API)
+
+Disponible desde `g360-cli` **2.5.0**. Publica commits de una rama local (excepto `main`) vía GitHub REST API cuando
+`git push` está bloqueado. Dry-run por defecto.
+
+```bash
+# Uso
+g360 push-api [opciones]
+
+# Opciones:
+# -d, --dir <ruta>    Repo git local (default: .)
+# --repo <owner/name> Slug remoto (default: parsear remote origin)
+# --branch <rama>     Rama local a publicar (default: HEAD)
+# --base <rama>       Rama base a comparar (default: main)
+# --apply             Ejecuta la publicación; sin este flag es dry-run
+# --pr                Crear PR tras publicar (default: true)
+# --no-pr             No crear PR
+# --pr-title <texto>  Título del PR (default: asunto del último commit)
+# --pr-body <texto>   Cuerpo del PR (default: resumen de commits del rango)
+# --ff                Permitir fast-forward de rama remota existente
+# --verify <comando>  Comando de verificación del repo antes de publicar
+# --no-verify         Omitir verificación (explícito, no recomendado)
+# --json              Salida JSON (plan o resultado)
+
+# Exit codes: 0 ok (incl. dry-run / nada que hacer / PR existente) /
+#               1 cualquier fallo, incluido error de uso (commander no usa 2).
+
+# Ejemplos:
+g360 push-api                              # dry-run, solo plan
+g360 push-api --apply                      # publicar rama actual
+g360 push-api --apply --verify "npm test"  # verificar antes de publicar
+g360 push-api --apply --no-pr --no-verify  # sin PR, sin verify
+g360 push-api --apply --ff                 # fast-forward sobre remoto existente
+g360 push-api --json                       # salida JSON del plan
+
+# Seguridad: nunca publicar sobre main/master, nunca force, token solo vía gh,
+# assert de SHA del árbol antes de publicar, PR opcional.
+```
+
 ### Memoria compartida (vault de memoria como producto)
 
 ```bash
