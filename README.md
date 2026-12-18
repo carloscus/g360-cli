@@ -16,7 +16,7 @@
 ```mermaid
 flowchart TD
     CLI["g360 CLI<br/>cli.js"]
-    CMD["Comandos<br/>init · bring · audit · lint · review · tokens · ui · clean · convert · docs · pptx · ingest · scan · validate · setup"]
+    CMD["Comandos<br/>init · bring · audit · lint · review · tokens · ui · contracts · mcp · clean · convert · docs · pptx · ingest · scan · validate · setup"]
     LIB["Librerías<br/>manifest · auditor · validator · logger"]
     ASSETS["Assets<br/>templates · brand · signature · ingestion · harness"]
     PY["g360-core (PyPI)<br/>commercial_engine · pipeline · batch_processor"]
@@ -353,6 +353,66 @@ g360 tokens --accent cyan --dry-run
 
 `g360 set-skill` y `g360 set-accent` reemiten los tokens automáticamente: la
 familia de acento llega a los estilos, no solo al `skill.json`.
+
+---
+
+### `g360 contracts`
+
+Descubre, valida, chequea y scaffolea **contratos de datos G360** (JSON Schema /
+AJV, offline, read-only). Los contratos viven en `contracts/<id>.json` del
+repo y se valida el envelope con `src/schemas/contract.schema.json`.
+
+```bash
+g360 contracts check [path] [--strict] [--json]
+g360 contracts list  [path] [--json]
+g360 contracts validate <archivo.json> --contract <id> [path] [--json]
+g360 contracts init  <id> [path] [--force] [--dry-run]
+```
+
+**Acciones:**
+
+| Acción | Descripción |
+|--------|-------------|
+| `check` | Gate de validación: parse, meta-schema, compilación AJV, contención de rutas, muestras, drift de versión, IDs duplicados. Exit 0 ok / 1 hallazgos de gate / 2 error de herramienta. `--strict` además falla con hallazgos importantes. |
+| `list` | Lista contratos descubiertos (id, versión, productores, consumidores, estado). |
+| `validate` | Valida un dato JSON contra un contrato en memoria. Exit 0 válido / 1 inválido / 2 error. |
+| `init` | Scaffolea `contracts/<id>.json`. Exit 2 si ya existe sin `--force`. `--dry-run` no escribe. |
+
+**Salida `--json` (pura, sin banners):**
+
+```json
+{ "schemaVersion": "1.0.0", "exitCode": 0, "project": ".",
+  "contracts": [{ "id": "...", "file": "contracts/....json", "version": "...",
+    "producers": [], "consumers": [], "status": "ok" }],
+  "findings": [{ "severity": "critical", "contract": "...", "code": "...",
+    "message": "...", "file": "...", "detail": "..." }],
+  "summary": { "contracts": 1, "critical": 0, "important": 0, "minor": 0 } }
+```
+
+---
+
+### `g360 mcp`
+
+Servidor **MCP read-only** por stdio (JSON-RPC 2.0 / NDJSON) para agentes. No
+es subcomando de `contracts`.
+
+```bash
+g360 mcp
+```
+
+**Herramientas (4, read-only):** `contracts_list`, `contract_get`,
+`contract_validate`, `contracts_check`. Cada una con `inputSchema`.
+
+**Lifecycle:** `initialize` → `notifications/initialized` → `ping` →
+`tools/list` → `tools/call`. Errores JSON-RPC: `-32700` (parse), `-32601`
+(método desconocido), `-32602` (params inválidos / contención), `-32603`
+(interno). `stdout` solo lleva frames del protocolo; los logs van a `stderr`.
+
+**Configuración OpenCode (forma verificada, `servers`):**
+
+```json
+{ "mcp": { "servers": { "g360": { "type": "local", "command": ["g360", "mcp"], "cwd": "<repo>" } } } }
+```
 
 ---
 

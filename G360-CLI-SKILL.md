@@ -587,6 +587,39 @@ g360 guardian [opciones]
 # --generado-en <iso>  Timestamp de generacion (inyectable)
 
 # Exit codes: 0 (informativo) / 1 (bloqueante con fallo)
+
+### Contratos de datos y MCP
+
+Valida contratos de datos declarados en `contracts/<id>.json` (JSON Schema /
+AJV, offline, read-only) y expónlos vía MCP a agentes.
+
+```bash
+# Gate de validación (exit 0 ok / 1 hallazgos de gate / 2 error de herramienta)
+g360 contracts check [ruta] [--strict] [--json]
+
+# Listar contratos descubiertos
+g360 contracts list [ruta] [--json]
+
+# Validar un dato contra un contrato (exit 0 válido / 1 inválido / 2 error)
+g360 contracts validate <archivo.json> --contract <id> [ruta] [--json]
+
+# Scaffolear contracts/<id>.json (exit 2 si existe sin --force)
+g360 contracts init <id> [ruta] [--force] [--dry-run]
+
+# Servidor MCP read-only por stdio (JSON-RPC 2.0 / NDJSON)
+g360 mcp
+```
+
+**MCP:** herramientas read-only `contracts_list`, `contract_get`,
+`contract_validate`, `contracts_check` con `inputSchema`. Lifecycle:
+`initialize` → `notifications/initialized` → `ping` → `tools/list` →
+`tools/call`. Errores JSON-RPC: `-32700`, `-32601`, `-32602`, `-32603`.
+`stdout` solo frames del protocolo; logs a `stderr`.
+
+**Config OpenCode (forma verificada, `servers`):**
+
+```json
+{ "mcp": { "servers": { "g360": { "type": "local", "command": ["g360", "mcp"], "cwd": "<repo>" } } } }
 ```
 
 ### Push API (publicar rama vía GitHub REST API)

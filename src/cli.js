@@ -38,6 +38,8 @@ const setAccent = lazy('./commands/set-accent.js', 'setAccent');
 const setup = lazy('./commands/setup.js', 'setup');
 const registry = lazy('./commands/registry.js', 'registry');
 const guardian = lazy('./commands/guardian.js', 'guardian');
+const contracts = lazy('./commands/contracts.js', 'contracts');
+const mcp = lazy('./commands/mcp.js', 'mcp');
 const memory = lazy('./commands/memory.js', 'memory');
 const pushApi = lazy('./commands/push-api.js', 'pushApi');
 
@@ -420,6 +422,58 @@ program
   .option('--dry-run', 'Previsualizar sin escribir archivos')
   .option('--force', 'Sobrescribir / importar aunque exista id duplicado')
   .action(async (subcommand, titulo, vault, options) => { if (subcommand !== 'new' && titulo && !vault) { vault = titulo; titulo = undefined; } const r = await memory({ subcommand, titulo, vault, ...(options||{}) }); process.exitCode = r && r.status === 'error' ? 1 : 0; });
+
+const contractsCmd = program.command('contracts').description('Contratos de datos G360: descubrir, validar, chequear y crear el scaffold de un contrato (JSON Schema / AJV, read-only)');
+
+contractsCmd
+  .command('check [path]')
+  .description('Valida contratos de contracts/ del proyecto (gate de validacion)')
+  .option('--strict', 'Falla tambien con hallazgos importantes')
+  .option('--json', 'Salida en JSON puro (sin banners)')
+  .action(async (pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.check(pathArg ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+contractsCmd
+  .command('list [path]')
+  .description('Lista contratos descubiertos en contracts/')
+  .option('--json', 'Salida en JSON puro (sin banners)')
+  .action(async (pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.list(pathArg ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+contractsCmd
+  .command('validate <archivo> [path]')
+  .description('Valida un dato JSON contra un contrato')
+  .option('--contract <id>', 'Identificador del contrato')
+  .option('--json', 'Salida en JSON puro (sin banners)')
+  .action(async (archivo, pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.validate(archivo, pathArg, options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+contractsCmd
+  .command('init <id> [path]')
+  .description('Scaffolea contracts/<id>.json')
+  .option('--force', 'Sobrescribir si ya existe')
+  .option('--dry-run', 'Previsualizar sin escribir')
+  .action(async (id, pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.init(id, pathArg ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+program
+  .command('mcp')
+  .description('Servidor MCP read-only por stdio (JSON-RPC 2.0 / NDJSON) para agentes')
+  .action(async () => {
+    await mcp();
+  });
 
 program
   .command('push-api')

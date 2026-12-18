@@ -5,6 +5,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import Ajv2020 from 'ajv/dist/2020.js';
 import { assetValidator } from '../src/lib/asset-validator.js';
 import { normalizeFallbacks } from '../src/lib/model-config.js';
 import { loadEquivalences } from '../src/lib/model-equivalences.js';
@@ -126,6 +127,44 @@ if (promptRoles.length !== 9) {
     }
   }
   if (promptsOk) ok(`prompt-bodies: 9 roles validos, no vacios y sin frontmatter (${promptRoles.join(', ')}).`);
+}
+
+// 5b. contract.schema.json: compilar el meta-schema con ajv y validar un contrato de ejemplo (gate E13).
+const contractSchemaPath = path.join(ROOT, 'src/schemas/contract.schema.json');
+try {
+  const schema = fs.readJsonSync(contractSchemaPath);
+  // contract.schema.json declara draft-2020-12; usar una instancia propia de
+  // Ajv 2020 (no compartir el ajv draft-07 de assetValidator, gate E13).
+  // Ajv2020 trae el meta-schema 2020-12 bajo https sin '#'; el schema lo
+  // referencia con http y '#', así que lo registramos bajo esa clave exacta.
+  const ajv2020 = new Ajv2020({ allErrors: true, strict: false });
+  const meta2020 = ajv2020.getSchema('https://json-schema.org/draft/2020-12/schema');
+  ajv2020.addMetaSchema(meta2020.schema, 'http://json-schema.org/draft-2020-12/schema#');
+  const compiled = ajv2020.compile(schema);
+  const contratoEjemplo = {
+    schemaVersion: '1.0.0',
+    id: 'catalogo-productos',
+    version: '3.8.0',
+    title: 'Catálogo de productos',
+    kind: 'json',
+    schemaRef: 'schemas/catalogo.schema.json',
+    samples: ['contracts/catalogo-productos.sample.json'],
+    producers: ['g360-master-data'],
+    consumers: ['g360-stock-api'],
+    dataVersionPointer: '/metadata/contract_version',
+    status: 'active',
+  };
+  const okSchema = compiled(contratoEjemplo);
+  if (!okSchema) {
+    const detalle = compiled.errors
+      .map((err) => `${err.instancePath || '(raíz)'} ${err.message}`)
+      .join('; ');
+    fail(`contract.schema.json: el contrato de ejemplo no cumple el meta-schema. ${detalle}.`);
+  } else {
+    ok(`contract.schema.json: meta-schema draft-2020-12 válido y contrato de ejemplo aceptado.`);
+  }
+} catch (err) {
+  fail(`contract.schema.json: no se pudo leer o compilar "${contractSchemaPath}": ${err.message}.`);
 }
 
 // 6. Archivos declarados en `files` existen en disco
