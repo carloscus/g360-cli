@@ -43,6 +43,7 @@ const contracts = lazy('./commands/contracts.js', 'contracts');
 const mcp = lazy('./commands/mcp.js', 'mcp');
 const memory = lazy('./commands/memory.js', 'memory');
 const pushApi = lazy('./commands/push-api.js', 'pushApi');
+const report = lazy('./commands/report.js', 'report');
 
 // Comando config (no requiere archivo separado)
 function configAction(options) {
@@ -370,6 +371,43 @@ program
     } else if (code && typeof code.code === 'number' && code.code !== 0 && code.out && !options.json && options.out !== '-') {
       // errores de uso/forma: el hint va a stderr para que se vea (p.ej. outlook dialecto B)
       console.error(code.out);
+    }
+  });
+
+program
+  .command('report')
+  .argument('<input>', 'Archivo CSV/JSON tabular')
+  .option('-o, --out <ruta|->', 'Ruta de salida HTML (default: <dir input>/<base>.report.html); "-" = stdout', null)
+  .option('--title <texto>', 'Titulo del reporte (default: base sin extension)', null)
+  .option('--kpi <col>', 'Columna KPI numerica (repetible; reemplaza seleccion default)', (val, prev) => [...(prev || []), val], [])
+  .option('--sort <col[:asc|desc]>', 'Columna y direccion de orden (default asc)', null)
+  .option('--page-size <N>', 'Filas por pagina (5..200, default 25)', '25')
+  .option('--delimiter <,|;|tab>', 'Delimitador CSV (default: deteccion automatica)', null)
+  .option('--encoding <utf8|latin1>', 'Codificacion de entrada (default: utf8)', 'utf8')
+  .option('--strict', 'Cualquier aviso => exit 1', false)
+  .option('--json', 'Resumen JSON en stdout', false)
+  .option('--dry-run', 'Parsear y reportar sin escribir', false)
+  .action(async (input, options) => {
+    const res = await report(input, {
+      out: options.out,
+      title: options.title,
+      kpi: options.kpi,
+      sort: options.sort,
+      pageSize: options.pageSize,
+      delimiter: options.delimiter,
+      encoding: options.encoding,
+      strict: !!options.strict,
+      json: !!options.json,
+      dryRun: !!options.dryRun,
+    });
+    if (typeof res.code === 'number') process.exitCode = res.code;
+    // E7: stdout solo si todo ok; los errores ya fueron a stderr (fail()).
+    if (res.code === 0) {
+      if (options.json) {
+        console.log(JSON.stringify(res.json || {}));
+      } else if (res.out) {
+        console.log(res.out);
+      }
     }
   });
 

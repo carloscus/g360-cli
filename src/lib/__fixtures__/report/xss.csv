@@ -1,0 +1,5 @@
+nombre,comentario,marca
+<script>alert(1)</script>,<img onerror="xss()">,Normal
+inofensivo,</script><script>alert(2)</script>,=CMD|' /C calc'!A0
+otra,<!-- comentario -->,-->
+
