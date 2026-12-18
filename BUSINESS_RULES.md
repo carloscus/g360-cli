@@ -82,6 +82,11 @@ Cruza `REFERENCIA` (parseada) contra el índice de facturas construido por `buil
 `PRECIO_EFECTIVO` = **precio físico** + **ajuste financiero FAE**. El recargo
 se propaga a nivel de agregación, no se suma directamente en ajustes linkeados.
 
+**Política de redondeo** (projects/CONTRATO.md): ROUND_HALF_UP (away from zero),
+5 decimales para precios unitarios (REDONDEAR_PRECIO), implementado en
+`g360_core.redondeo.redondear` vía Decimal(str(x)) para evitar ruido de punto
+flotante (p. ej. 0.00001/2 -> 0.00001, no 0.0 por banker's rounding de np.round).
+
 ---
 
 ## Funciones públicas
