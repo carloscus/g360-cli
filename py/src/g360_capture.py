@@ -1,31 +1,45 @@
 """
 g360_capture.py — Captura screenshot de una app Flet sin tocar su codigo.
 
-Lanza el entrypoint de la app, espera el primer render, captura la ventana y
-guarda un PNG. Pensado para el loop visual del agente:
+Modos:
+  - desktop (legacy): lanza la app con ft.app(view=FLET_APP) y captura la
+    ventana visible de Windows (Win32 + Pillow). Entregable desktop de flet <1.0.
+  - web (--web): orquesta un servidor local con ft.run(view=WEB_BROWSER) en un
+    proceso hijo (--serve), luego abre Chromium headless con Playwright, va a
+    http://127.0.0.1:<port>/ y hace screenshot. Entregable desktop desarrollado
+    en vista web con flet 1.x + Playwright.
+
+Lanza el entrypoint de la app, espera el primer render, captura y guarda un PNG.
+Pensado para el loop visual del agente:
 
     proponer UI -> g360 capture -> mirar captura -> iterar
 
-Compatibilidad:
-  - flet >= 0.28: la ventana visible (FLUTTER_RUNNER_WIN32_WINDOW) pertenece a
-    un proceso hijo lanzado por flet-desktop. Se localiza por arbol de procesos
-    y se captura con Win32 + Pillow, sin tocar la app.
+Compatibilidad desktop (flet >= 0.28):
+  - la ventana visible (FLUTTER_RUNNER_WIN32_WINDOW) pertenece a un proceso hijo
+    lanzado por flet-desktop. Se localiza por arbol de procesos y se captura con
+    Win32 + Pillow, sin tocar la app.
   - flet 0.85+: page.enable_screenshots = True + page.take_screenshot() (devuelve
     bytes PNG del contenido, sin chrome de ventana).
   - flet con page.screenshot_async()/screenshot(): se usa esa API (legacy).
 
-Uso:
+Uso desktop:
     python g360_capture.py <entry.py> --out salida.png [--wait 3] [--timeout 45] [--ready-timeout 0]
 
+Uso web:
+    python g360_capture.py <entry.py> --out salida.png --web [--port <p>] [--wait 1] [--ready-timeout 10] [--timeout 45]
+
 Requiere: flet (mismo entorno de la app) + Pillow (solo para la vía Win32).
+Modo web requiere: playwright==1.66.0 (misma revisión chromium del cache
+ms-playwright que @playwright/test).
 Autor: @carloscus — G360 ecosystem
 
 Protocolo de estados (ADV-010): la app imprime `G360_UI_READY` por stdout cuando
 el estado (G360_UI_STATE/THEME/VIEWPORT) esta listo. Con --ready-timeout > 0 se
 espera esa linea antes de capturar; sin ella se conserva el comportamiento viejo
 (espera --wait). La deteccion se hace envolviendo sys.stdout en un tee lector
-instalado ANTES de ft.app(), y el marcador se espera dentro de _grab (mientras la
-app ya esta corriendo), para que no falle siempre por "listo antes de arrancar".
+instalado ANTES de ft.run/ft.app(), y el marcador se espera dentro de _grab
+(mientras la app ya esta corriendo), para que no falle siempre por "listo antes
+de arrancar".
 """
 
 from __future__ import annotations
@@ -36,6 +50,7 @@ import importlib.util
 import inspect
 import io
 import os
+import socket
 import sys
 import threading
 import time
@@ -43,6 +58,13 @@ from pathlib import Path
 
 TH32CS_SNAPPROCESS = 2
 CONSOLE_CLASS = "ConsoleWindowClass"
+
+# Puertos predeterminados por viewport (desktop/mobile son solo pista; el
+# puerto real se elige libre en runtime).
+_DEFAULT_VIEWPORTS = {
+    "desktop": (1440, 900),
+    "mobile": (390, 844),
+}
 
 # ---------------------------------------------------------------- marcador listo (ADV-010)
 
@@ -91,6 +113,13 @@ def _wait_for_ready(ready_timeout: float) -> bool:
     while time.monotonic() < deadline and not _ready_found:
         time.sleep(0.05)
     return _ready_found
+
+
+def _pick_free_port() -> int:
+    """Devuelve un puerto TCP libre en 127.0.0.1 (abre y cierra un socket)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 # ---------------------------------------------------------------- process tree
@@ -359,6 +388,188 @@ async def _grab(page, out: Path, wait: float, window_wait: float = 25.0, ready_t
     await _close_page(page)
 
 
+# ------------------------------------------------------- modo web (flet 1.x)
+
+
+def _serve_web(entry: Path, port: int) -> None:
+    """Proceso hijo del modo web: carga el entry y levanta ft.run en WEB_BROWSER.
+
+    ft.run es bloqueante: este proceso vive hasta que se termina desde fuera.
+    Si la version instalada de flet no acepta algun kwarg (host/no_cdn),
+    se hace fallback a la firma mas reducida.
+    """
+    target = _load_entry(entry)
+
+    def wrapped(page):
+        try:
+            target(page)
+        except Exception as exc:
+            print(f"G360_CAPTURE_ERROR:main() fallo: {exc}", file=sys.stderr)
+            _close_page_sync(page)
+            return
+        # En modo web el marcador G360_UI_READY se imprime desde la app; el
+        # hilo lector del padre lo detecta a traves de stdout del child.
+        page.run_task(_grab, page, Path(os.environ.get("G360_CAPTURE_OUT", "")), 0.0, 25.0, 0.0)
+
+    import flet as ft
+
+    try:
+        ft.run(
+            wrapped,
+            view=ft.AppView.WEB_BROWSER,
+            host="127.0.0.1",
+            port=port,
+            no_cdn=True,
+        )
+    except TypeError:
+        ft.run(wrapped, view=ft.AppView.WEB_BROWSER, port=port)
+
+
+def _run_web(entry: Path, out: Path, port: int, wait: float, ready_timeout: float, timeout: float) -> int:
+    """Orquesta el modo web: spawn del servidor, readiness, playwright, screenshot.
+
+    Devuelve un codigo de salida (0 ok, 3 sin playwright, 6 ready timeout, 5 timeout hard).
+    """
+    import flet  # noqa: F401  (valida que flet este instalado en este entorno)
+
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print(
+            "G360_CAPTURE_ERROR:playwright no instalado (pip install playwright==1.66.0)",
+            file=sys.stderr,
+        )
+        return 3
+
+    # (4) puerto libre ya se paso como argumento; se valida que siga libre.
+    # (1) viewport de env G360_UI_VIEWPORT (desktop -> 1440x900, mobile -> 390x844, default desktop)
+    viewport_name = os.environ.get("G360_UI_VIEWPORT", "desktop").lower()
+    width, height = _DEFAULT_VIEWPORTS.get(viewport_name, _DEFAULT_VIEWPORTS["desktop"])
+
+    # (3) spawn del servidor flet (--serve) con env filtrado + marcadores.
+    child_env = dict(os.environ)
+    child_env["FLET_DISPLAY_URL_PREFIX"] = ""
+    child_env["FLET_SERVER_PORT"] = str(port)
+    child_env["PYTHONUNBUFFERED"] = "1"  # el marcador G360_UI_READY llega por el pipe sin flush
+    child_env["G360_CAPTURE_OUT"] = str(out)
+
+    proc = None
+    ready_event = threading.Event()
+    reader_stop = threading.Event()
+    stdout_chunks = []
+
+    def _reader(stream, sink):
+        for line in iter(stream.readline, b""):
+            if reader_stop.is_set():
+                break
+            try:
+                text = line.decode("utf-8", errors="replace")
+            except Exception:
+                text = ""
+            sink.append(text)
+            if "G360_UI_READY" in text:
+                ready_event.set()
+                break
+
+    try:
+        proc = __import__("subprocess").Popen(
+            [sys.executable, __file__, "--serve", str(entry), "--port", str(port)],
+            env=child_env,
+            stdout=__import__("subprocess").PIPE,
+            stderr=__import__("subprocess").PIPE,
+        )
+    except Exception as exc:
+        print(f"G360_CAPTURE_ERROR:no se pudo lanzar servidor flet: {exc}", file=sys.stderr)
+        return 2
+
+    reader_t = threading.Thread(target=_reader, args=(proc.stdout, stdout_chunks), daemon=True)
+    reader_t.start()
+
+    # (2) poll TCP connect hasta ~30s, abortando si el child muere.
+    connect_deadline = time.monotonic() + 30.0
+    connected = False
+    while time.monotonic() < connect_deadline:
+        if proc.poll() is not None:
+            break
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=1.0):
+                connected = True
+                break
+        except OSError:
+            time.sleep(0.2)
+
+    if not connected:
+        reader_stop.set()
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        err = "".join(stdout_chunks)
+        print(
+            f"G360_CAPTURE_ERROR:servidor flet no levanto en 127.0.0.1:{port}: {err or 'sin salida'}",
+            file=sys.stderr,
+        )
+        return 2
+
+    exit_code = 5  # default si el watchdog hard lo alcanza
+    try:
+        url = f"http://127.0.0.1:{port}/"
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            try:
+                ctx = browser.new_context(
+                    viewport={"width": width, "height": height}, device_scale_factor=1
+                )
+                page = ctx.new_page()
+                try:
+                    page.goto(url, wait_until="load", timeout=30000)
+                except Exception as exc:
+                    print(f"G360_CAPTURE_ERROR:goto fallo: {exc}", file=sys.stderr)
+                    return 4
+
+                # (5) Esperar el marcador G360_UI_READY (si se pidio) DESPUES de
+                # que la pagina cargo (en modo web main(page) corre al conectarse el cliente).
+                if ready_timeout > 0:
+                    if not ready_event.wait(ready_timeout):
+                        print("G360_CAPTURE_ERROR:ready timeout", file=sys.stderr)
+                        return 6
+                elif ready_timeout == 0:
+                    pass  # sin espera de marcador
+
+                time.sleep(wait)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(out))
+                print(f"G360_CAPTURE_OK:{out}")
+                exit_code = 0
+            finally:
+                try:
+                    ctx.close()
+                except Exception:
+                    pass
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+    finally:
+        reader_stop.set()
+        reader_t.join(timeout=2)
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+
+    return exit_code
+
+
 # -------------------------------------------------------------------- entrypoint
 
 
@@ -383,16 +594,89 @@ def _load_entry(entry: Path):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Captura screenshot de una app Flet")
-    parser.add_argument("entry", help="Archivo entrypoint (ej. main.py)")
-    parser.add_argument("--out", required=True, help="Ruta del PNG de salida")
+    parser.add_argument("entry", nargs="?", help="Archivo entrypoint (ej. main.py)")
+    parser.add_argument("--out", help="Ruta del PNG de salida")
     parser.add_argument("--wait", type=float, default=3.0, help="Segundos de espera tras el render")
     parser.add_argument("--timeout", type=float, default=45.0, help="Hard timeout en segundos")
     parser.add_argument("--ready-timeout", type=float, default=0.0, help="Segundos esperando G360_UI_READY antes de capturar (0 = comportamiento viejo, solo --wait)")
+    parser.add_argument("--web", action="store_true", help="Modo web: servidor local ft.run(WEB_BROWSER) + Playwright headless (entregable desktop desarrollado en web)")
+    parser.add_argument("--serve", help="[interno] ejecuta ft.run sobre este entrypoint (usado por --web); no usarlo directamente")
+    parser.add_argument("--port", type=int, help="Puerto del servidor web (opcional; si no se indica se elige uno libre)")
     args = parser.parse_args()
 
+    if args.serve:
+        entry_arg = args.serve
+        out_arg = None
+    else:
+        entry_arg = args.entry
+        out_arg = args.out
+        if not entry_arg or not out_arg:
+            parser.error("se requieren <entry> y --out (usa --serve solo internamente con --web)")
+
+    # _ready_found / _ready_tee son globales del modulo (usados por _wait_for_ready
+    # y por el tee de stdout); se declaran al inicio de main() para que Python no
+    # las trate como locales en ninguna rama de la funcion.
+    global _ready_found, _ready_tee
+
+    def force_quit():
+        print("G360_CAPTURE_ERROR:timeout alcanzado", file=sys.stderr)
+        os._exit(5)
+
+    # --- Modo interno --serve: el proceso hijo levanta ft.run y termina aqui ---
+    if args.serve:
+        entry = Path(args.serve)
+        if not entry.exists():
+            print(f"G360_CAPTURE_ERROR:entrypoint no existe: {entry}", file=sys.stderr)
+            return 2
+        try:
+            target = _load_entry(entry)
+        except Exception as exc:
+            print(f"G360_CAPTURE_ERROR:import fallo: {exc}", file=sys.stderr)
+            return 4
+
+        # Tee de stdout para propagar G360_UI_READY (el padre lo lee).
+        if os.environ.get("G360_UI_READY_TIMEOUT", "0") and float(os.environ.get("G360_UI_READY_TIMEOUT", "0")) > 0:
+            _ready_found = False
+            _ready_tee = _StdoutTee()
+            sys.stdout = _ready_tee
+
+        def wrapped(page):
+            try:
+                target(page)
+            except Exception as exc:
+                print(f"G360_CAPTURE_ERROR:main() fallo: {exc}", file=sys.stderr)
+                _close_page_sync(page)
+                return
+            # En modo web el screenshot lo hace el padre via Playwright; no hay
+            # captura interna en este proceso.
+
+        import flet as ft
+        port = args.port or int(os.environ.get("FLET_SERVER_PORT", "0"))
+        try:
+            ft.run(
+                wrapped,
+                view=ft.AppView.WEB_BROWSER,
+                host="127.0.0.1",
+                port=port,
+                no_cdn=True,
+            )
+        except TypeError:
+            ft.run(wrapped, view=ft.AppView.WEB_BROWSER, port=port)
+        return 0
+
+    # --- Modo web --web: orquestador + playwright ---
+    if args.web:
+        entry = Path(entry_arg)
+        out = Path(out_arg)
+        if not entry.exists():
+            print(f"G360_CAPTURE_ERROR:entrypoint no existe: {entry}", file=sys.stderr)
+            return 2
+        port = args.port or _pick_free_port()
+        return _run_web(entry, out, port, args.wait, args.ready_timeout, args.timeout)
+
+    # --- Camino desktop (legacy): ft.app(view=FLET_APP) ---
     entry = Path(args.entry)
     out = Path(args.out)
-
     if not entry.exists():
         print(f"G360_CAPTURE_ERROR:entrypoint no existe: {entry}", file=sys.stderr)
         return 2
@@ -409,16 +693,11 @@ def main() -> int:
         print(f"G360_CAPTURE_ERROR:import fallo: {exc}", file=sys.stderr)
         return 4
 
-    # Instalar tee de stdout ANTES de ft.app para capturar G360_UI_READY desde el arranque.
-    global _ready_found, _ready_tee
+    # Instalar tee de stdout ANTES de ft.app/ft.run para capturar G360_UI_READY desde el arranque.
     if args.ready_timeout > 0:
         _ready_found = False
         _ready_tee = _StdoutTee()
         sys.stdout = _ready_tee
-
-    def force_quit():
-        print("G360_CAPTURE_ERROR:timeout alcanzado", file=sys.stderr)
-        os._exit(5)
 
     threading.Timer(args.timeout, force_quit).start()
 
@@ -433,10 +712,17 @@ def main() -> int:
 
     import flet as ft
 
-    try:
-        ft.app(target=wrapped, view=ft.AppView.FLET_APP)
-    except TypeError:
-        ft.app(target=wrapped)
+    if hasattr(ft, "run"):
+        # flet 1.x: ft.run reemplaza a ft.app.
+        try:
+            ft.run(wrapped, view=ft.AppView.FLET_APP)
+        except TypeError:
+            ft.run(wrapped)
+    else:
+        try:
+            ft.app(target=wrapped, view=ft.AppView.FLET_APP)
+        except TypeError:
+            ft.app(target=wrapped)
     return 0
 
 

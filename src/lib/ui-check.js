@@ -348,6 +348,7 @@ export async function runFletAdapter({
   shotsDir,
   entryOverride = null,
   readyTimeout = null,
+  mode = 'desktop',
 }) {
   const results = [];
   if (typeof captureFletApp !== 'function') {
@@ -374,6 +375,7 @@ export async function runFletAdapter({
           theme,
           viewport,
           readyTimeout: readyTimeout != null ? readyTimeout : null,
+          mode,
         });
         results.push({
           state: state.name,
@@ -562,8 +564,11 @@ export function runContrast(fsLike, projectDir) {
     // Resuelve los tokens del proyecto: lee skill.json (skill/accent/colores)
     // igual que `g360 tokens`, y valida dark+light de esos tokens.
     const project = readProjectSkill(projectDir);
+    // Sin skill.json se usa el default de `g360 tokens` (igual que commands/tokens.js):
+    // el default del repo es 'moderno', para que resolveTokens({}) no tire TypeError
+    // al leer projectColors.bg (fue null cuando no hay skill).
     resolved = resolveTokens({
-      skill: project.skill ?? undefined,
+      skill: project.skill ?? 'moderno',
       accentFamily: project.accentFamily ?? undefined,
       colors: project.colors ?? undefined
     });
@@ -636,6 +641,8 @@ export async function runCheck({
         shotsDir: resolvedShotsDir,
         entryOverride: flet.entryOverride ?? null,
         readyTimeout: flet.readyTimeout ?? null,
+        // Default Flet = modo web (captura en navegador, flet 1.x + Playwright).
+        mode: flet.mode ?? 'web',
       });
     } else if (manifest.adapter === 'web') {
       const web = adapters.web || {};

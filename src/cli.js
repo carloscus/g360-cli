@@ -289,6 +289,7 @@ uiCmd
   .option('--strict', 'Falla si falta el manifiesto ui-states (exit 1)')
   .option('--json', 'Salida en JSON')
   .option('--ready-timeout <ms>', 'Espera el marcador G360_UI_READY (adaptador Flet), ms')
+  .option('--flet-mode <web|desktop>', 'Modo de captura Flet: web (default, flet 1.x + Playwright) o desktop (legacy ft.app)', 'web')
   .action(async (projectPath, options) => {
     const code = await uiCheck(projectPath ?? '.', options);
     if (typeof code === 'number') process.exitCode = code;

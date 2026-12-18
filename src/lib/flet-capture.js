@@ -131,6 +131,7 @@ function buildEnv({ uiState, theme, viewport } = {}) {
  * @param {string} [opts.theme] - valor de G360_UI_THEME
  * @param {string} [opts.viewport] - valor de G360_UI_VIEWPORT
  * @param {number} [opts.readyTimeout] - ms para esperar G360_UI_READY (0 = sin espera)
+ * @param {string} [opts.mode] - 'web'|'desktop' (default 'desktop' para llamadas directas)
  * @returns {Promise<{ok: boolean, output: string, stderr: string}>}
  */
 export function captureFletApp({
@@ -144,6 +145,7 @@ export function captureFletApp({
   theme,
   viewport,
   readyTimeout,
+  mode = 'desktop',
 }) {
   let pyExec = pythonPath || process.env.PYTHON;
   let projectAbs;
@@ -189,6 +191,11 @@ export function captureFletApp({
   ];
   if (readyTimeout && readyTimeout > 0) {
     args.push('--ready-timeout', String(Math.ceil(readyTimeout / 1000)));
+  }
+  // Modo web: agregar --web para que g360_capture.py use ft.run(WEB_BROWSER)
+  // + Playwright (entregable desktop desarrollado en vista web, flet 1.x).
+  if (mode === 'web') {
+    args.push('--web');
   }
 
   return new Promise((resolve) => {

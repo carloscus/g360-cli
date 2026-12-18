@@ -570,6 +570,18 @@ Viven en `src/assets/kit/` (`kit.json`: `kitVersion`, `tokenSchema`, `componente
 
 `g360 ui check` no integra el `verify` offline del repo; en F3 es paso separado/opt-in (`verify:ui`) con `PLAYWRIGHT_BROWSERS_PATH` poblado.
 
+**Flet: captura por defecto en modo web (flet 1.x + Playwright).**
+- `g360 ui check` con `adapter:'flet'` captura en modo **web** por defecto: levanta un servidor local con
+  `ft.run(wrapped, view=ft.AppView.WEB_BROWSER, host='127.0.0.1', port=<p>, no_cdn=True)` (proceso hijo
+  `--serve`), abre Chromium headless con Playwright (`sync_playwright`, viewport 1440x900 desktop /
+  390x844 mobile, device_scale_factor=1), hace `goto('http://127.0.0.1:<p>/')` y screenshot.
+- El repo Flet declara dev-dep `playwright==1.66.0` (misma revisión chromium-1259 del cache
+  `ms-playwright` que `@playwright/test`); no se instala nada en runtime.
+- `--flet-mode desktop` fuerza el camino legacy (`ft.app(view=FLET_APP)` / `ft.run(view=FLET_APP)` en flet 1.x)
+  para apps <1.0 o cuando no se puede usar Playwright.
+- Readiness: la app imprime `G360_UI_READY` por stdout; `--ready-timeout` (ms) espera ese marcador antes de
+  capturar (0 = comportamiento viejo, solo `--wait`). Salida: `G360_CAPTURE_OK:<ruta.png>`.
+
 ## 17. `design-lint.allow` sin wildcards
 
 Archivo de allowlist por repo (uno por línea, `#` comenta). **Solo paths literales o prefijos; wildcards (`*`, `**`) son rechazados.** Globs excluyen `node_modules|dist|build|target|.g360`. Valores allowlist: `0`, `1px`, `50%`, `100%`, `auto`, `calc(...)`. Fallback literal de `var()` cuenta como literal salvo que sea otro token o valor de allowlist.

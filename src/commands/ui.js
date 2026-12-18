@@ -45,8 +45,16 @@ export async function uiCheck(projectPath, options = {}, adapters = {}) {
     strict = false,
     json = false,
     readyTimeout,
+    fletMode,
   } = options;
   const projectDir = path.resolve(process.cwd(), projectPath ?? '.');
+
+  // fletMode: 'web' (default, flet 1.x + Playwright) o 'desktop' (legacy ft.app).
+  let fletModeResolved = fletMode ?? 'web';
+  if (fletModeResolved !== 'web' && fletModeResolved !== 'desktop') {
+    console.error(chalk.red(`❌ --flet-mode invalido: "${fletModeResolved}". Use 'web' o 'desktop'.`));
+    return EXIT_TOOL;
+  }
 
   console.log(chalk.bold.cyan('\n🖥️  G360 UI Check\n'));
   console.log(chalk.gray(`Proyecto: ${projectDir}\n`));
@@ -65,6 +73,7 @@ export async function uiCheck(projectPath, options = {}, adapters = {}) {
       captureFletApp,
       entryOverride: null,
       readyTimeout: readyTimeoutMs,
+      mode: fletModeResolved,
     },
     web: {},
   };

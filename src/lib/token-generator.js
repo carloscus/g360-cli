@@ -226,7 +226,7 @@ export function resolveTokens(options = {}) {
   const baseLight = config.bases?.light ?? { bg: '#ffffff', surface: '#f8fafc', text: '#1e293b', muted: '#64748b' };
 
   // Tema principal del skill.
-  const primaryTheme = skill?.theme ?? inferTheme((projectColors.bg ?? skillColors.bg ?? baseDark.bg));
+  const primaryTheme = skill?.theme ?? inferTheme((projectColors?.bg ?? skillColors.bg ?? baseDark.bg));
   const darkNeutral = projectColors?.dark ?? skill?.dark ?? (primaryTheme === 'dark' ? colors : baseDark);
   const lightNeutral = projectColors?.light ?? skill?.light ?? (primaryTheme === 'light' ? colors : baseLight);
 
