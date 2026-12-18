@@ -16,7 +16,7 @@
 ```mermaid
 flowchart TD
     CLI["g360 CLI<br/>cli.js"]
-    CMD["Comandos<br/>init · bring · audit · lint · review · tokens · ui · contracts · mcp · clean · convert · docs · pptx · ingest · scan · validate · setup"]
+    CMD["Comandos<br/>init · bring · audit · lint · review · tokens · ui · contracts · mcp · clean · convert · docs · pptx · slides · ingest · scan · validate · setup"]
     LIB["Librerías<br/>manifest · auditor · validator · logger"]
     ASSETS["Assets<br/>templates · brand · signature · ingestion · harness"]
     PY["g360-core (PyPI)<br/>commercial_engine · pipeline · batch_processor"]
@@ -2133,6 +2133,69 @@ Si no hay screenshots, se generan placeholders-guia ("CAPTURA PENDIENTE") que in
 - **`g360`**: Esmeralda `#10B981` sobre slate (default)
 - **`cipsa`**: Verde corporativo `#008F5D`, logo CIPSA
 - **`corporate`**: Azul marino `#1E40AF`, neutral para apps sin marca
+
+---
+
+### `g360 slides`
+
+Genera un archivo HTML autocontenido, responsive y offline (CSS + JS inline, sin CDN) a partir de un `.deck.md` del ecosistema G360.
+
+```bash
+g360 slides <deck.md> [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--out <ruta>` | Ruta del HTML de salida | `<dir>/<base>.slides.html` |
+| `--out -` | Escribe el HTML puro a stdout | - |
+| `--title <texto>` | Título del documento | frontmatter `deck`/`title` |
+| `--theme <nombre>` | Tema: `g360` | nombre de `g360-skills.json` | `cipsa` | auto-detectado |
+| `--no-brand` | Sin firma/logo ni paleta de marca | `false` |
+| `--no-inline-images` | Imágenes por ruta relativa en vez de base64 | `false` |
+| `--json` | Resumen JSON `{out, slides, warnings}` a stdout | `false` |
+| `--strict` | Cualquier warning => exit 1 | `false` |
+| `--dry-run` | Parsea y reporta sin escribir | `false` |
+
+**Códigos de salida:** `0` ok · `1` ejecución (con `--strict`) · `2` uso (archivo inexistente, extensión inválida, formato no reconocido, `--out` no escribible).
+
+**Mutex:** `--json` con `--out -` y `--dry-run` con `--out -` salen con código `2`.
+
+**Formato `.deck.md` (dialecto A v1):**
+
+| Elemento | Sintaxis |
+|----------|----------|
+| Frontmatter | `---` ... `---` con pares `clave: valor` (`deck`, `title`, `theme`, `date`, `author`, `brand`, `audience`, `register`, `structure`, `motif`) |
+| Separador de slide | `## Slide N` (el orden real es de aparición; se reenumera) |
+| Layout | `layout: title\|statement\|title-content\|section\|two-column\|composed` |
+| Canvas | `Canvas: ink\|paper\|accent` |
+| Título / subtítulo | `Title:` / `Subtitle:` |
+| Statement | `Statement:` (frase grande, layout statement) |
+| Cuerpo | `Body:` con `- ítem` (lista) o párrafo libre |
+| Brief / Notes | `Brief:` / `Notes:` (panel oculto, toggle N) |
+| Imagen | `Image: ruta\|alt` (relativa al deck) |
+| Bloques | `Block: card-grid\|process\|stat-row\|table\|comparison\|icon-list\|timeline\|freeform` |
+| Filas de bloque | `celda1 \| celda2 [\| celda3]`; `!` marca celda; `->` o `↓` = flecha vertical |
+| Dos columnas | `Left:` / `Right:` (solo `two-column`) |
+
+**Ejemplos:**
+
+```bash
+# HTML junto al deck (default)
+g360 slides mi-deck.deck.md
+
+# Salida a stdout (HTML puro)
+g360 slides mi-deck.deck.md --out -
+
+# Con tema y modo estricto
+g360 slides mi-deck.deck.md --theme cipsa --strict
+
+# Resumen JSON sin escribir archivo
+g360 slides mi-deck.deck.md --dry-run --json
+```
+
+> Seguridad: las imágenes se confinan al directorio del deck (se rechazan rutas absolutas, `..` y symlinks que escapen), el MIME se detecta por magic bytes, SVG no se embebe en v1 y los límites son 2 MB por imagen / 6 MB totales. Todo el contenido del deck se escapa (sin `<a>`, sin `eval`, sin URLs ejecutables).
 
 ---
 

@@ -661,6 +661,45 @@ g360 push-api --json                       # salida JSON del plan
 # assert de SHA del árbol antes de publicar, PR opcional.
 ```
 
+### `g360 slides` — HTML autocontenido desde `.deck.md`
+
+Convierte un archivo `.deck.md` (DSL G360 v1) en **UN archivo HTML autocontenido, responsive y offline** (CSS y JS inline, sin CDN, sin `eval`, sin red), en paralelo a `g360 present` y `g360 pptx`.
+
+```bash
+g360 slides <deck.md> [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `<deck.md>` | Ruta al archivo `.deck.md` (obligatorio) | — |
+| `-o, --out <ruta>` | Ruta del HTML de salida (default: `<dir>/<base>.slides.html`) | — |
+| `--out -` | Escribe solo HTML a stdout (logs/warnings a stderr) | — |
+| `--title <texto>` | Título del documento (sobreescribe frontmatter) | — |
+| `--theme <nombre>` | Tema: `g360` | nombre de `g360-skills.json` | `cipsa` | auto-detectado |
+| `--no-brand` | Sin firma/logo ni paleta de marca (solo tokens base) | false |
+| `--no-inline-images` | Imágenes por ruta relativa en vez de base64 | false |
+| `--json` | Resumen JSON `{out, slides, warnings}` en stdout | false |
+| `--strict` | Cualquier warning => exit 1 | false |
+| `--dry-run` | Parsea y reporta sin escribir | false |
+
+**Formato `.deck.md` (dialecto A, v1):**
+- Frontmatter opcional entre `---` ... `---` (pares `clave: valor`).
+- Separación de slides: línea `## Slide N`.
+- Claves por slide (case-insensitive): `layout`, `Canvas`, `Title`, `Subtitle`, `Statement`, `Body`, `Brief`, `Notes`, `Block`, `Image`.
+- Layouts: `title`, `statement`, `title-content`, `section`, `two-column` (con `Left:`/`Right:`), `composed`.
+- Bloques: `card-grid`, `process`, `stat-row`, `table`, `comparison`, `icon-list`, `timeline`, `freeform`; filas `a | b [| c]`, `!` marca, `->` o `↓` flecha vertical.
+- `Image: ruta|alt` (solo PNG/JPEG/GIF/WEBP, ≤2 MB/img, ≤6 MB total, SVG no embebido en v1).
+
+**Salida:** HTML UTF-8, `lang="es"`, `<title>`, navegación por teclado (flechas, Space, PageUp/Down, Home/End, F, N, ?, 1-9), hash `#N` con botón atrás, contador `N / M`, print (`@page 297mm 167mm`, notas ocultas), `prefers-color-scheme`, `prefers-reduced-motion`, contraste AA, `<section role="region" aria-label="Slide N de M">`. Determinista: sin timestamps ni rutas absolutas.
+
+**Exit codes:** `0` ok / `1` ejecución o `--strict` / `2` uso (archivo inexistente, extensión inválida, formato no reconocido, `--json` + `--out -`).
+
+El dialecto B de outlook-extractor (`# Slide N - ...`, YAML anidado) está **fuera de alcance v1**: sin `## Slide N` => error de formato (exit 2) con hint de dialecto.
+
+**Ver detalle completo:** [`docs/slides-format.md`](./docs/slides-format.md).
+
 ### Memoria compartida (vault de memoria como producto)
 
 ```bash
