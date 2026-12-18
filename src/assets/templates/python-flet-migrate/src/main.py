@@ -59,8 +59,8 @@ class MigratedApp:
             ),
             ft.Row([
                 self.theme.accent_button("Aceptar"),
-                ft.ElevatedButton("Cancelar", bgcolor=self.theme.error, color="#ffffff"),
-                ft.ElevatedButton("Guardar", bgcolor="#00796B", color="#ffffff"),
+                ft.Button("Cancelar", bgcolor=self.theme.error, color="#ffffff"),
+                ft.Button("Guardar", bgcolor="#00796B", color="#ffffff"),
             ], spacing=15),
             ft.Container(height=30),
             self.theme.styled_text(

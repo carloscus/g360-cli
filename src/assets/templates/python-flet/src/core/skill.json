@@ -34,7 +34,7 @@
     "name": "G360-App"
   },
   "dependencies": {
-    "flet": ">=0.28.3"
+    "flet": "1.1.4"
   },
   "guidelines": {
     "architecture": "src/core (logica), src/ui (componentes), src/export (reportes)",

@@ -6,7 +6,7 @@
   "brand": "g360",
   "description": "G360 Flet Polished - Plantilla base con patrones de UI avanzada",
   "framework": "flet",
-  "flet_version": "0.28.3",
+  "flet_version": "1.1.4",
   "portable": true,
   "accentFamily": "emerald",
   "theme": "dark",

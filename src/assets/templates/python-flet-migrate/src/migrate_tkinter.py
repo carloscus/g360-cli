@@ -5,7 +5,7 @@ Script de ayuda para convertir código existente
 
 MAPPING = {
     'tk.Label': 'ft.Text',
-    'tk.Button': 'ft.ElevatedButton',
+    'tk.Button': 'ft.Button',
     'tk.Entry': 'ft.TextField',
     'tk.Checkbutton': 'ft.Checkbox',
     'tk.Radiobutton': 'ft.Radio',
@@ -14,7 +14,7 @@ MAPPING = {
     'tk.LabelFrame': 'ft.Container with border',
     'tk.Canvas': 'ft.Canvas',
     'tk.Menu': 'ft.AppBar with actions',
-    'ctk.CTkButton': 'ft.ElevatedButton',
+    'ctk.CTkButton': 'ft.Button',
     'ctk.CTkLabel': 'ft.Text',
     'ctk.CTkEntry': 'ft.TextField',
     'ctk.CTkFrame': 'ft.Container',

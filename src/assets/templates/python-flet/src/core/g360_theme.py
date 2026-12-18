@@ -190,8 +190,8 @@ class G360Theme:
     def accent_button(self, text="", on_click=None, **kwargs):
         import flet as ft
 
-        return ft.ElevatedButton(
-            text=text,
+        return ft.Button(
+            text,
             on_click=on_click,
             style=ft.ButtonStyle(
                 bgcolor=self.accent,

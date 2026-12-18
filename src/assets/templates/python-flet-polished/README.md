@@ -4,7 +4,7 @@
 
 [![Version](https://img.shields.io/badge/version-1.0.0-blue)]()
 [![Python](https://img.shields.io/badge/Python-3.11+-blue)](https://python.org)
-[![Flet](https://img.shields.io/badge/Flet-0.28.3-green)](https://flet.dev)
+[![Flet](https://img.shields.io/badge/Flet-1.1.4-green)](https://flet.dev)
 
 ## Quick Start
 

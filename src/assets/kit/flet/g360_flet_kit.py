@@ -53,7 +53,7 @@ def _px(token_value: str) -> int:
 
 
 def _padding_all(role: str = 'md') -> ft.padding.Padding:
-    return ft.padding.all(_px(space(role)))
+    return ft.Padding.all(_px(space(role)))
 
 
 def _padding_hv(horizontal_role: str, vertical_role: str) -> ft.padding.Padding:
@@ -99,7 +99,7 @@ class AppShell(ft.Column):
         footer_signature: str = '',
     ):
         super().__init__()
-        self.page = page
+        self._page = page
         self.nav = nav or []
         self.brand = brand
         self.active_id = active_id
@@ -125,7 +125,7 @@ class AppShell(ft.Column):
 
         self._content_area = ft.Container(
             content=ft.Text('Selecciona una opcion del menu',
-                            color=color('text_muted')),
+                            color=color('textMuted')),
             expand=True,
             padding=_padding_all('md'),
         )
@@ -137,21 +137,21 @@ class AppShell(ft.Column):
                                     color=color('text'),
                                     size=_px(space('lg'))),
                     padding=_padding_hv('md', 'md'),
-                    border_bottom=ft.border.BorderSide(1, color('border')),
+                    border=ft.Border(bottom=ft.BorderSide(1, color('border'))),
                 ),
                 self.nav_rail,
             ], spacing=0),
             width=260,
             bgcolor=color('surface'),
-            border_right=ft.border.BorderSide(1, color('border')),
+            border=ft.Border(right=ft.BorderSide(1, color('border'))),
         )
 
         self.footer = ft.Container(
             content=ft.Text(footer_signature,
-                            color=color('text_muted'),
+                            color=color('textMuted'),
                             size=_px(space('xs'))),
             padding=_padding_hv('sm', 'md'),
-            border_top=ft.border.BorderSide(1, color('border')),
+            border=ft.Border(top=ft.BorderSide(1, color('border'))),
             bgcolor=color('surface'),
         )
 
@@ -169,7 +169,7 @@ class AppShell(ft.Column):
         idx = e.control.selected_index
         if idx is not None and idx < len(self.nav):
             self.active_id = self.nav[idx].get('id', str(idx))
-            self.page.update()
+            self._page.update()
 
 
 # ---------------------------------------------------------------------------
@@ -193,7 +193,7 @@ class PageHeader(ft.Container):
         crumbs = ft.Row(
             controls=[
                 ft.Text(b.get('label', b.get('id', '')),
-                        color=color('text_muted'),
+                        color=color('textMuted'),
                         size=_px(space('xs')))
                 for b in breadcrumb
             ],
@@ -204,7 +204,7 @@ class PageHeader(ft.Container):
         for a in actions:
             action_ctrls.append(
                 ft.TextButton(
-                    text=a.get('label', a.get('id', '')),
+                    a.get('label', a.get('id', '')),
                     on_click=a.get('on_click'),
                     style=ft.ButtonStyle(color=color('accent')),
                 )
@@ -226,12 +226,12 @@ class PageHeader(ft.Container):
                     ],
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                ft.Text(subtitle, color=color('text_muted'),
+                ft.Text(subtitle, color=color('textMuted'),
                         size=_px(space('sm')))
                 if subtitle else ft.Container(),
             ], spacing=4),
             padding=_padding_hv('md', 'sm'),
-            border_bottom=ft.border.BorderSide(1, color('border')),
+            border=ft.Border(bottom=ft.BorderSide(1, color('border'))),
             bgcolor=color('surface'),
         )
 
@@ -255,12 +255,12 @@ class KpiCard(ft.Container):
         delta_color = {
             'up': color('success'),
             'down': color('error'),
-            'neutral': color('text_muted'),
-        }.get(trend, color('text_muted'))
+            'neutral': color('textMuted'),
+        }.get(trend, color('textMuted'))
 
         self.content = ft.Column(
             controls=[
-                ft.Text(label, size=11, color=color('text_muted'),
+                ft.Text(label, size=11, color=color('textMuted'),
                         weight=ft.FontWeight.W_500),
                 ft.Container(height=4),
                 ft.Text(value, size=22, weight=ft.FontWeight.W_700,
@@ -269,7 +269,7 @@ class KpiCard(ft.Container):
                 ft.Container(height=2),
                 ft.Text(delta, size=12, color=delta_color,
                         weight=ft.FontWeight.W_600) if delta else ft.Container(),
-                ft.Text(hint, size=10, color=color('text_muted')) if hint else ft.Container(),
+                ft.Text(hint, size=10, color=color('textMuted')) if hint else ft.Container(),
             ],
             spacing=0,
             horizontal_alignment=ft.CrossAxisAlignment.START,
@@ -277,7 +277,7 @@ class KpiCard(ft.Container):
         self.padding = _padding_all('md')
         self.bgcolor = color('surface')
         self.border_radius = _radius()
-        self.border = ft.border.all(1, color('border'))
+        self.border = ft.Border.all(1, color('border'))
 
 
 # ---------------------------------------------------------------------------
@@ -306,8 +306,8 @@ class DataTable(ft.Column):
             filter_chips.append(
                 ft.Container(
                     content=ft.Text(f.get('label', f['id']),
-                                    size=11, color=color('text_muted')),
-                    padding=ft.padding.symmetric(horizontal=8, vertical=6),
+                                    size=11, color=color('textMuted')),
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=6),
                     border_radius=_radius(),
                     bgcolor=color('surfaceAlt'),
                     border=ft.border.all(1, color('border')),
@@ -318,7 +318,7 @@ class DataTable(ft.Column):
             ft.DataColumn(
                 ft.Text(c.get('label', c['id']),
                         weight=ft.FontWeight.W_600,
-                        color=color('text_muted'),
+                        color=color('textMuted'),
                         size=_px(space('sm')))
             )
             for c in columns
@@ -334,13 +334,14 @@ class DataTable(ft.Column):
                         ft.Text(str(val),
                                 color=color('text'),
                                 size=_px(space('md')))
+                    )
                 )
             data_rows.append(ft.DataRow(cells))
 
         table = ft.DataTable(
             columns=header_cells,
             rows=data_rows,
-            column_header_height=_px(space('md')),
+            heading_row_height=_px(space('md')),
             data_row_min_height=_px(space('md')),
             data_row_max_height=_px(space('md')),
         )
@@ -362,7 +363,7 @@ class DataTable(ft.Column):
                 expand=True,
                 padding=_padding_all('sm'),
             ),
-            ft.Text(empty_text, color=color('text_muted'),
+            ft.Text(empty_text, color=color('textMuted'),
                     visible=not loading and not rows),
         ]
         self.expand = True
@@ -393,7 +394,6 @@ class FormSet(ft.Column):
                 label=f.get('label', fid),
                 hint_text=f.get('hint', ''),
                 password=f.get('type') == 'password',
-                required=f.get('required', False),
                 border_color=color('border'),
                 focused_border_color=color('accent'),
                 text_size=_px(space('md')),
@@ -406,8 +406,7 @@ class FormSet(ft.Column):
             controls=[
                 *field_controls,
                 ft.Container(height=12),
-                ft.ElevatedButton(
-                    text=submit_label,
+                ft.Button(submit_label,
                     on_click=lambda _: self._submit(on_submit),
                     style=ft.ButtonStyle(
                         bgcolor=color('accent'),
@@ -422,7 +421,7 @@ class FormSet(ft.Column):
         self.padding = _padding_all('md')
         self.bgcolor = color('surface')
         self.border_radius = _radius()
-        self.border = ft.border.all(1, color('border'))
+        self.border = ft.Border.all(1, color('border'))
 
     def _submit(self, on_submit: Optional[Callable]):
         datos = {fid: c.value for fid, c in self._field_ctrls.items()}
@@ -502,7 +501,10 @@ class Toast:
             bgcolor=self.KIND_COLORS.get(kind, color('info')),
             duration=duration or self.DURATION_DEFAULT,
         )
-        page.open(self.snack)
+        if hasattr(page, 'show_dialog'):
+            page.show_dialog(self.snack)
+        elif hasattr(page, 'open'):
+            page.open(self.snack)
 
 
 # ---------------------------------------------------------------------------
@@ -533,22 +535,22 @@ class States(ft.Container):
             content=ft.Column([
                 ft.ProgressRing(width=40, height=40, color=color('accent')),
                 ft.Container(height=12),
-                ft.Text(label, color=color('text_primary')),
+                ft.Text(label, color=color('text')),
             ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=0),
             bgcolor=color('bg'),
             expand=True,
-            alignment=ft.alignment.center,
+            alignment=ft.Alignment.CENTER,
         )
 
         self._empty = ft.Container(
             content=ft.Column([
                 ft.Text(title or 'Sin datos disponibles',
-                        color=color('text_muted'),
+                        color=color('textMuted'),
                         weight=ft.FontWeight.W_600,
                         size=_px(space('lg'))),
                 ft.Text(message or 'No hay datos para mostrar',
-                        color=color('text_muted'), size=13),
-                ft.ElevatedButton(action_label or 'Accion',
+                        color=color('textMuted'), size=13),
+                ft.Button(action_label or 'Accion',
                                   on_click=lambda _: self._accion(on_action),
                                   style=ft.ButtonStyle(color=color('accent')))
                 if action_label else ft.Container(),
@@ -564,7 +566,7 @@ class States(ft.Container):
                         size=_px(space('lg'))),
                 ft.Text(message or 'Ocurrio un error',
                         color=color('text'), size=13),
-                ft.ElevatedButton(retry_label or 'Reintentar',
+                ft.Button(retry_label or 'Reintentar',
                                   on_click=lambda _: self._reintentar(on_retry),
                                   style=ft.ButtonStyle(bgcolor=color('error'),
                                                        color=color('onAccent')))
@@ -590,7 +592,10 @@ class States(ft.Container):
         self._loading.visible = (state == 'loading')
         self._empty.visible = (state == 'empty')
         self._error.visible = (state == 'error')
-        self.update()
+        try:
+            self.update()
+        except RuntimeError:
+            pass  # control aun no agregado a la page
 
     def set_state(self, state: str):
         self.state = state

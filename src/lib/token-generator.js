@@ -1005,6 +1005,28 @@ except ImportError:
     from g360_tokens import TOKENS
 
 
+_SPACE_ALIASES = {
+    'xs': 'spaceXs', 'sm': 'spaceSm', 'md': 'spaceMd', 'lg': 'spaceLg',
+    'xl': 'spaceXl', '2xs': 'space2xs', '2xl': 'space2xl', '3xl': 'space3xl',
+}
+_RADIUS_ALIASES = {
+    'radius': 'radius', 'sm': 'radiusSm', 'lg': 'radiusLg', 'full': 'radiusFull',
+}
+_FONT_SIZE_ALIASES = {
+    'fontSize': 'fontSize', 'xs': 'fontSizeXs', 'sm': 'fontSizeSm',
+    'md': 'fontSizeMd', 'lg': 'fontSizeLg', 'xl': 'fontSizeXl',
+    '2xl': 'fontSize2xl',
+}
+
+
+def _resolve(aliases, role, prefix):
+    if role in aliases:
+        return aliases[role]
+    if role.startswith(prefix):
+        return role
+    return role
+
+
 def _theme(theme):
     if theme not in ('dark', 'light'):
         raise ValueError(f"tema invalido: {theme}. Usa 'dark' o 'light'.")
@@ -1019,12 +1041,12 @@ def color(role, theme=None):
 
 def space(role='md'):
     """Devuelve un token de espacio (xs, sm, md, lg, xl, 2xs, 2xl, 3xl)."""
-    return TOKENS['dark'][role]
+    return TOKENS['dark'][_resolve(_SPACE_ALIASES, role, 'space')]
 
 
 def radius(role='radius'):
     """Devuelve el radio base o un radio con sufijo (radiusSm, radiusLg, radiusFull)."""
-    return TOKENS['dark'][role]
+    return TOKENS['dark'][_resolve(_RADIUS_ALIASES, role, 'radius')]
 
 
 def font(role='font'):
@@ -1034,7 +1056,7 @@ def font(role='font'):
 
 def font_size(role='fontSize'):
     """Devuelve el tamano de fuente."""
-    return TOKENS['dark'][role]
+    return TOKENS['dark'][_resolve(_FONT_SIZE_ALIASES, role, 'fontSize')]
 
 
 def chart(index=1, theme='dark'):

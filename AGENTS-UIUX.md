@@ -156,6 +156,12 @@ def _on_process(self):
 
 Toda operacion bloqueante DEBE mostrar feedback visual usando `self.show_loading()` / `self.hide_loading()`.
 
+### 2.5 Version de Flet objetivo (1.x)
+
+- Objetivo: `flet[all]==1.1.4` (flet 1.x).
+- Versiones <1.0 son solo mantenimiento; nuevos desarrollos y migraciones van a flet 1.x.
+- Desarrollo en vista web + Playwright; entregable desktop.
+
 ---
 
 ## 3. React (Web/PWA)

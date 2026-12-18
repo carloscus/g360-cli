@@ -22,6 +22,7 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 - **`color-contrast.js`**: parseo RGBA, compositing de alfa, ratios WCAG AA (pares obligatorios + focus ≥ 3:1).
 - **`png-diff.js`**: comparación de PNG 8-bit RGB/RGBA sin entrelazar con `node:zlib` (sin dependencias nuevas).
 - **`.env.example`** (nuevo): documenta `DB_URL`, `LOG_LEVEL`, `PYTHON`, `USERNAME` + `G360_UI_STATE/THEME/VIEWPORT` y `PLAYWRIGHT_BROWSERS_PATH` como ruta de entorno sin default de máquina.
+- **Flet 1.x**: templates a `flet[all]==1.1.4`, kit compatible (`ft.run`/`ft.Button`/`Border`/`Alignment`/`show_dialog`), helper `g360_ui_theme` con alias de `space`/`radius`/`font_size`.
 
 ### Changed
 - **Bump 2.5.0 → 2.6.0** en `package.json` y `opencode-config.json` (invariante de version-sync).
