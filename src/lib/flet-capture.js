@@ -2,8 +2,11 @@
  * @file flet-capture.js
  * @description Loop visual para apps Flet: lanza la app via g360_capture.py,
  * espera el primer render y guarda un screenshot para que el agente lo revise.
+ * Soporta el protocolo de estados del `g360 ui check` (ADV-010): propaga
+ * G360_UI_STATE/THEME/VIEWPORT, espera el marcador G360_UI_READY con timeout,
+ * usa env con allowlist y confina --entry/--out al proyecto.
  * @author @carloscus
- * @version 1.0.0
+ * @version 1.1.0
  */
 
 import { spawn } from 'child_process';
@@ -13,6 +16,30 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CAPTURE_SCRIPT = path.join(__dirname, '../../py/src/g360_capture.py');
+
+// Claves de entorno permitidas al proceso Python (allowlist). No se hereda
+// process.env completo para evitar filtrar secretos (ANTHROPIC/OPENAI/GITHUB…).
+const ENV_ALLOWLIST = [
+  'PATH',
+  'SystemRoot',
+  'SYSTEMROOT',
+  'PATHEXT',
+  'TEMP',
+  'TMP',
+  'USERPROFILE',
+  'HOME',
+  'PYTHON',
+  'PYTHONPATH',
+  'PYTHONIOENCODING',
+  'VIRTUAL_ENV',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'FLET_ARGS',
+  'FLET_PORT',
+];
+
+// Claves G360_UI_* que se propagan cuando vienen (nunca secretos).
+const UI_STATE_KEYS = ['G360_UI_STATE', 'G360_UI_THEME', 'G360_UI_VIEWPORT'];
 
 /**
  * Detecta el entrypoint Flet de un proyecto.
@@ -34,27 +61,101 @@ export function detectFletEntry(projectDir, entryOverride = null) {
 }
 
 /**
+ * Valida que una ruta absoluta quede dentro de projectDir.
+ * Rechaza rutas con `..` que escapen o absolutas fuera del proyecto.
+ * @param {string} absPath ruta absoluta candidata
+ * @param {string} projectDir directorio del proyecto (absoluto)
+ * @returns {boolean}
+ */
+function estaDentroDelProyecto(absPath, projectDir) {
+  const rel = path.relative(projectDir, absPath);
+  return !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/**
+ * Construye el entorno del proceso Python a partir del allowlist, sumando
+ * las claves G360_UI_* que lleguen. No incluye secretos.
+ * @param {Object} opts { uiState, theme, viewport }
+ * @returns {Object} entorno filtrado
+ */
+function buildEnv({ uiState, theme, viewport } = {}) {
+  const env = {};
+  for (const key of ENV_ALLOWLIST) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  if (uiState !== undefined) env.G360_UI_STATE = uiState;
+  if (theme !== undefined) env.G360_UI_THEME = theme;
+  if (viewport !== undefined) env.G360_UI_VIEWPORT = viewport;
+  return env;
+}
+
+/**
  * Ejecuta la captura. Resuelve con { ok, output, stderr } (nunca lanza por
  * exit code != 0: el caller decide).
  * @param {Object} opts
  * @param {string} opts.entry - Ruta absoluta al entrypoint
  * @param {string} opts.output - Ruta absoluta al PNG de salida
+ * @param {string} [opts.projectDir] - Directorio del proyecto (confinamiento de entry/output)
  * @param {number} [opts.wait=3] - Segundos de espera tras render
- * @param {number} [opts.timeout=45] - Hard timeout en ms
+ * @param {number} [opts.timeout=45000] - Hard timeout en ms
  * @param {string} [opts.pythonPath] - Interprete Python (default: PYTHON env o python3/python)
+ * @param {string} [opts.uiState] - valor de G360_UI_STATE
+ * @param {string} [opts.theme] - valor de G360_UI_THEME
+ * @param {string} [opts.viewport] - valor de G360_UI_VIEWPORT
+ * @param {number} [opts.readyTimeout] - ms para esperar G360_UI_READY (0 = sin espera)
  * @returns {Promise<{ok: boolean, output: string, stderr: string}>}
  */
-export function captureFletApp({ entry, output, wait = 3, timeout = 45000, pythonPath }) {
+export function captureFletApp({
+  entry,
+  output,
+  projectDir,
+  wait = 3,
+  timeout = 45000,
+  pythonPath,
+  uiState,
+  theme,
+  viewport,
+  readyTimeout,
+}) {
   const pyExec = pythonPath || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 
+  // --- Confinamiento: entry y output dentro de projectDir (si se pasa) ---
+  if (projectDir) {
+    const projectAbs = path.resolve(projectDir);
+    const entryAbs = path.resolve(entry);
+    const outputAbs = path.resolve(output);
+    if (!estaDentroDelProyecto(entryAbs, projectAbs)) {
+      return Promise.resolve({
+        ok: false,
+        output,
+        stderr: `Entrypoint fuera del proyecto: ${entryAbs} (debe estar dentro de ${projectAbs})`,
+      });
+    }
+    if (!estaDentroDelProyecto(outputAbs, projectAbs)) {
+      return Promise.resolve({
+        ok: false,
+        output,
+        stderr: `Salida fuera del proyecto: ${outputAbs} (debe estar dentro de ${projectAbs})`,
+      });
+    }
+  }
+
+  const args = [
+    CAPTURE_SCRIPT,
+    entry,
+    '--out', output,
+    '--wait', String(wait),
+    '--timeout', String(Math.ceil(timeout / 1000)),
+  ];
+  if (readyTimeout && readyTimeout > 0) {
+    args.push('--ready-timeout', String(Math.ceil(readyTimeout / 1000)));
+  }
+
   return new Promise((resolve) => {
-    const proc = spawn(pyExec, [
-      CAPTURE_SCRIPT,
-      entry,
-      '--out', output,
-      '--wait', String(wait),
-      '--timeout', String(Math.ceil(timeout / 1000)),
-    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(pyExec, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: buildEnv({ uiState, theme, viewport }),
+    });
 
     let stdout = '';
     let stderr = '';
@@ -68,8 +169,6 @@ export function captureFletApp({ entry, output, wait = 3, timeout = 45000, pytho
 
     proc.on('close', (code) => {
       clearTimeout(timer);
-      // El PNG existe = captura lograda (el proceso puede morir por el
-      // watchdog del lado Python con exit code != 0 tras guardar).
       const ok = fs.existsSync(output);
       resolve({ ok, output, stderr: ok ? stderr : (stderr || stdout || `exit code ${code}`) });
     });

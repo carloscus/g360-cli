@@ -24,8 +24,19 @@ function writeSkill(colors = { bg: '#0b1220', accent: '#00d084' }) {
 }
 
 describe('REVIEW_LEVELS', () => {
-  it('exposes tokens, hierarchy, components, all', () => {
-    expect(REVIEW_LEVELS).toEqual(['tokens', 'hierarchy', 'components', 'all']);
+  it('exposes tokens, hierarchy, components, all y ui (opt-in)', () => {
+    expect(REVIEW_LEVELS).toEqual(['tokens', 'hierarchy', 'components', 'all', 'ui']);
+  });
+
+  it('nivel `all` NO ejecuta el gate ui (sin side effects)', () => {
+    const r = reviewProject(tmpDir, 'all');
+    expect(r.uiReview).toBeNull();
+  });
+
+  it('nivel `ui` ejecuta el gate ui (sin Playwright real)', () => {
+    const r = reviewProject(tmpDir, 'ui');
+    expect(r.uiReview).not.toBeNull();
+    expect(Array.isArray(r.uiReview.findings)).toBe(true);
   });
 });
 

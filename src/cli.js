@@ -145,7 +145,12 @@ program
   .option('--dry-run', 'Preview without writing')
   .option('--wire-css', 'Conectar el token file con las hojas de estilo del proyecto')
   .option('--verbose', 'Show detailed output')
-  .action(tokens);
+  .option('--check', 'Verificar que los archivos de tokens estén sincronizados (no escribe)')
+  .option('--json', 'Salida en JSON (solo con --check)')
+  .action(async (projectPath, options) => {
+    const code = await tokens(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
 
 program
   .command('clean')
@@ -257,16 +262,65 @@ program
 
 program
   .command('lint')
-  .argument('[level]', 'Lint level: naming, duplicates, syntax, structure, all', 'all')
+  .argument('[level]', 'Lint level: naming, duplicates, syntax, structure, encoding, design, all', 'all')
   .option('--project <path>', 'Project path', '.')
-  .action(lint);
+  .option('--strict', 'Falla tambien con hallazgos importantes (nivel design)')
+  .action(async (level, options) => {
+    const code = await lint(level, options);
+    if (typeof code === 'number') process.exitCode = code;
+    else if (code && typeof code.exitCode === 'number') process.exitCode = code.exitCode;
+  });
 
 program
   .command('review')
-  .argument('[level]', 'Review level: tokens, hierarchy, components, all', 'all')
+  .argument('[level]', 'Review level: tokens, hierarchy, components, all, ui', 'all')
   .option('--project <path>', 'Project path', '.')
   .option('--json', 'Output as JSON')
   .action(review);
+
+const uiCmd = program.command('ui').description('Gate de calidad de UI/UX: check de shots (manifiesto ui-states) y contraste WCAG AA');
+
+uiCmd
+  .command('check')
+  .argument('[path]', 'Ruta del proyecto', '.')
+  .option('--update', 'Actualiza goldens faltantes desde los shots (nunca silencioso; falla si CI=1)')
+  .option('--contrast', 'Valida contraste WCAG AA (dark y light) de los tokens del proyecto')
+  .option('--offline', 'No instala browsers (adaptador web); falla si faltan en caché')
+  .option('--strict', 'Falla si falta el manifiesto ui-states (exit 1)')
+  .option('--json', 'Salida en JSON')
+  .action(async (projectPath, options) => {
+    const code = await uiCheck(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+uiCmd
+  .command('init')
+  .description('Copia versionada del kit minimo (web o flet) al proyecto; exige tokens v2 y escribe ui.json')
+  .argument('[path]', 'Ruta del proyecto', '.')
+  .option('--adapter <web|flet>', 'Forzar adaptador (por defecto se detecta)')
+  .option('--force', 'Sobrescribir archivos del kit y ui.json existentes')
+  .option('--dry-run', 'Previsualizar sin escribir archivos')
+  .option('--json', 'Salida en JSON')
+  .action(async (projectPath, options) => {
+    const code = await uiInit(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+uiCmd
+  .command('update')
+  .description('Compara copias instaladas vs kit actual y aplica cambios (--dry-run para solo listar)')
+  .argument('[path]', 'Ruta del proyecto', '.')
+  .option('--dry-run', 'Previsualizar cambios sin escribir archivos')
+  .option('--json', 'Salida en JSON')
+  .action(async (projectPath, options) => {
+    const code = await uiUpdate(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+const uiCheck = lazy('./commands/ui.js', 'uiCheck');
+const uiInit = lazy('./commands/ui.js', 'uiInit');
+const uiUpdate = lazy('./commands/ui.js', 'uiUpdate');
+
 
 program
   .command('pptx')

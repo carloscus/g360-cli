@@ -1,0 +1,14 @@
+[package]
+name = "g360-desktop-tauri"
+version = "1.0.0"
+description = "Aplicacion de escritorio G360 con React + Vite + Tauri v2"
+edition = "2021"
+
+[dependencies]
+tauri = { version = "2", features = ["dialog-all", "fs-all", "window-all"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[profile.release]
+strip = true

@@ -21,6 +21,8 @@ if str(BASE_DIR) not in sys.path:
 
 from src.app import G360App  # noqa: E402
 from src.core.constants import LOG_PATH  # noqa: E402
+from src.core.g360_ui_state import read_ui_state  # noqa: E402
+from src.core.g360_flet_kit import AppShell, PageHeader, KpiCard  # noqa: E402
 
 
 _logger = logging.getLogger("g360.app")
@@ -37,6 +39,11 @@ def _log(msg: str):
 
 
 def main(page: ft.Page):
+    # Estado de UI (ADV-010): lee G360_UI_STATE/THEME/VIEWPORT y lista para
+    # flet-capture, que espera el marcador G360_UI_READY por stdout.
+    ui = read_ui_state()
+    print('G360_UI_READY', flush=True)
+
     app = G360App(page)
     page.on_close = lambda _: app.shutdown() if hasattr(app, "shutdown") else None
 

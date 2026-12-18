@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://g360.dev/schemas/ui-states/v1.json",
+  "title": "ui-states.json",
+  "description": "Manifiesto de estados de UI para g360 ui check. Versión 1.0 del contrato.",
+  "type": "object",
+  "required": ["schema", "app", "adapter", "states", "themes"],
+  "properties": {
+    "schema": {
+      "const": "1.0",
+      "description": "Versión del contrato de manifiesto ui-states."
+    },
+    "app": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identificador de la app (mismo que usa el comando g360 ui)."
+    },
+    "adapter": {
+      "type": "string",
+      "enum": ["web", "flet"],
+      "description": "Adaptador de captura: web (Playwright) o flet (entorno variables)."
+    },
+    "states": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Estados de UI a capturar. Al menos uno obligatorio.",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["data", "loading", "empty", "error"],
+            "description": "Nombre del estado de UI."
+          },
+          "route": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Ruta relativa same-origin (sin scheme, sin .., sin absoluto)."
+          },
+          "stateSelector": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Selector de estado para el adaptador (opcional)."
+          },
+          "readiness": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Marcador de listo para el adaptador (opcional)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "themes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Temas a capturar (dark y/o light). Al menos uno.",
+      "items": {
+        "type": "string",
+        "enum": ["dark", "light"]
+      }
+    },
+    "viewports": {
+      "type": "object",
+      "required": ["desktop", "mobile"],
+      "properties": {
+        "desktop": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 1 }
+        },
+        "mobile": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 1 }
+        }
+      },
+      "additionalProperties": false,
+      "description": "Viewports desktop y mobile como [ancho, alto] en px. Al menos uno obligatorio."
+    },
+    "maxDiffRatio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.01,
+      "default": 0.002,
+      "description": "Umbral máximo de ratio de diferencia de píxeles (hard cap 0.01, default 0.002)."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,14 @@
+import { resolveTokens, renderPython, renderGo, renderRust, renderTailwindTheme } from './src/lib/token-generator.js';
+const tokens = resolveTokens({ skill: 'moderno' });
+const python = renderPython(tokens);
+const go = renderGo(tokens);
+const rust = renderRust(tokens);
+const tw = renderTailwindTheme(tokens);
+console.log('PYTHON HEAD:', JSON.stringify(python.split('\n').slice(0,3)));
+console.log('GO HEAD:', JSON.stringify(go.split('\n').slice(0,3)));
+console.log('RUST HEAD:', JSON.stringify(rust.split('\n').slice(0,3)));
+console.log('TAILWIND HEAD:', JSON.stringify(tw.split('\n').slice(0,3)));
+console.log('PYTHON match:', /^""" schema: 2\.0\n """ inputs-hash: [a-f0-9]{12} """\n/m.test(python));
+console.log('GO match:', /\/\/ schema: 2\.0\n\/\/ inputs-hash: [a-f0-9]{12}\n/.test(go));
+console.log('RUST match:', /\/\/! schema: 2\.0\n\/\/! inputs-hash: [a-f0-9]{12}\n/.test(rust));
+console.log('TAILWIND match:', /\/\* schema: 2\.0\n \* inputs-hash: [a-f0-9]{12} \*\/\n/.test(tw));

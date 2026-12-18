@@ -17,11 +17,8 @@ export class AppRoot extends LitElement {
     :host {
       display: block;
       min-height: 100vh;
-      --g360-bg: #0b1220;
-      --g360-surface: #151e2e;
-      --g360-accent: #00d084;
-      --g360-text: #f0f4f8;
-      --g360-muted: #94a3b8;
+      /* Los tokens ya vienen de g360-tokens.css (importado globalmente por
+         main.css). No se redefinen con literales hex aqui. */
     }
 
     .container {

@@ -1,0 +1,138 @@
+{
+  "kitVersion": "1.0.0",
+  "tokenSchema": "2.0",
+  "stack": "web",
+  "adapter": "lit",
+  "stacks": {
+    "web": {
+      "adapter": "lit",
+      "components": 8,
+      "dir": "web",
+      "apiMin": "nav, brand, activeId, footerSignature; title, subtitle, actions, breadcrumb; label, value, delta, trend, hint; columns, rows, filters, onExport, loading, emptyText; fields, onSubmit, submitLabel; open, title, children, onClose; message, kind, duration; state, label, title, message"
+    },
+    "flet": {
+      "adapter": "flet",
+      "components": 8,
+      "dir": "flet",
+      "entry": "g360_flet_kit.py",
+      "stateHelper": "g360_ui_state.py",
+      "themeImport": "from core.g360_ui_theme import color, space, radius",
+      "apiMin": "nav, brand, active_id, footer_signature; title, subtitle, actions, breadcrumb; label, value, delta, trend, hint; columns, rows, filters, on_export, loading, empty_text; fields, on_submit, submit_label; open, title, content, on_close; message, kind, duration; state, label, title, message"
+    }
+  },
+  "components": [
+    {
+      "id": "AppShell",
+      "tag": "g360-app-shell",
+      "file": "web/app-shell.js",
+      "props": [
+        { "name": "brand", "type": "String", "required": false, "default": "G360" },
+        { "name": "activeId", "type": "String", "required": false, "default": "" },
+        { "name": "footerSignature", "type": "String", "required": false, "default": "" },
+        { "name": "nav", "type": "Array", "required": false, "default": [] }
+      ],
+      "slots": ["default"],
+      "events": ["nav-select"],
+      "apiMin": "nav[{id,label,icon}], brand, activeId, footerSignature; sidebar colapsable < bpLg; firma siempre visible"
+    },
+    {
+      "id": "PageHeader",
+      "tag": "g360-page-header",
+      "file": "web/page-header.js",
+      "props": [
+        { "name": "title", "type": "String", "required": false, "default": "" },
+        { "name": "subtitle", "type": "String", "required": false, "default": "" },
+        { "name": "actions", "type": "Array", "required": false, "default": [] },
+        { "name": "breadcrumb", "type": "Array", "required": false, "default": [] }
+      ],
+      "slots": ["actions"],
+      "events": ["header-action"],
+      "apiMin": "title, subtitle?, actions[], breadcrumb[]; acciones a la derecha"
+    },
+    {
+      "id": "KpiCard",
+      "tag": "g360-kpi-card",
+      "file": "web/kpi-card.js",
+      "props": [
+        { "name": "label", "type": "String", "required": false, "default": "" },
+        { "name": "value", "type": "String", "required": false, "default": "" },
+        { "name": "delta", "type": "String", "required": false, "default": "" },
+        { "name": "trend", "type": "String", "required": false, "default": "neutral" },
+        { "name": "hint", "type": "String", "required": false, "default": "" }
+      ],
+      "slots": [],
+      "events": [],
+      "apiMin": "label, value, delta?, trend?, hint?; valor en fontMono; delta con color de estado"
+    },
+    {
+      "id": "DataTable",
+      "tag": "g360-data-table",
+      "file": "web/data-table.js",
+      "props": [
+        { "name": "columns", "type": "Array", "required": false, "default": [] },
+        { "name": "rows", "type": "Array", "required": false, "default": [] },
+        { "name": "filters", "type": "Array", "required": false, "default": [] },
+        { "name": "onExport", "type": "Function", "required": false },
+        { "name": "loading", "type": "Boolean", "required": false, "default": false },
+        { "name": "emptyText", "type": "String", "required": false, "default": "Sin datos" }
+      ],
+      "slots": ["filters"],
+      "events": [],
+      "apiMin": "columns[{id,label,type,align}], rows, filters[], onExport, loading, emptyText; sort columna 1, pageSize=25, export CSV siempre"
+    },
+    {
+      "id": "FormSet",
+      "tag": "g360-form-set",
+      "file": "web/form-set.js",
+      "props": [
+        { "name": "fields", "type": "Array", "required": false, "default": [] },
+        { "name": "onSubmit", "type": "Function", "required": false },
+        { "name": "submitLabel", "type": "String", "required": false, "default": "Enviar" }
+      ],
+      "slots": ["actions"],
+      "events": ["form-submit"],
+      "apiMin": "fields[{id,label,type,required,validation}], onSubmit, submitLabel; error por campo + resumen; controlHeightMd"
+    },
+    {
+      "id": "Modal",
+      "tag": "g360-modal",
+      "file": "web/modal.js",
+      "props": [
+        { "name": "open", "type": "Boolean", "required": false, "default": false },
+        { "name": "title", "type": "String", "required": false, "default": "" }
+      ],
+      "slots": ["default"],
+      "events": ["modal-close"],
+      "apiMin": "open, title, children, onClose; size=md, dismissible=true, foco atrapado, cierra con Esc"
+    },
+    {
+      "id": "Toast",
+      "tag": "g360-toast",
+      "file": "web/toast.js",
+      "props": [
+        { "name": "message", "type": "String", "required": false, "default": "" },
+        { "name": "kind", "type": "String", "required": false, "default": "info" },
+        { "name": "duration", "type": "Number", "required": false, "default": 4000 }
+      ],
+      "slots": [],
+      "events": [],
+      "apiMin": "message, kind(info/success/warning/error), duration?; duration default = token durationToast (4000ms); apilado con zToast"
+    },
+    {
+      "id": "States",
+      "tag": "g360-states",
+      "file": "web/states.js",
+      "props": [
+        { "name": "state", "type": "String", "required": false, "default": "data" },
+        { "name": "label", "type": "String", "required": false, "default": "Cargando…" },
+        { "name": "title", "type": "String", "required": false, "default": "" },
+        { "name": "message", "type": "String", "required": false, "default": "" },
+        { "name": "actionLabel", "type": "String", "required": false, "default": "Acción" },
+        { "name": "retryLabel", "type": "String", "required": false, "default": "Reintentar" }
+      ],
+      "slots": ["default", "empty-action", "error-action"],
+      "events": ["states-retry", "states-action"],
+      "apiMin": "EmptyState(title,action?), LoadingOverlay(label?), ErrorState(message,retry?); loading con shadow1+blur; error siempre con reintento"
+    }
+  ]
+}

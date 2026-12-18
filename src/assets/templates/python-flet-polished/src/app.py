@@ -11,6 +11,7 @@ from pathlib import Path
 import flet as ft
 
 from src.config.theme import get_colors, load_theme_preference, save_theme_preference
+from src.core.g360_ui_state import read_ui_state  # estado de UI (ADV-010)
 from src.core.constants import (
     AUTO_REFRESH_INTERVAL,
     CACHE_FILE,

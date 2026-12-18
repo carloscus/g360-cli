@@ -412,6 +412,74 @@ semánticos fijos (`success #22c55e`, `warning #f59e0b`, `error #ef4444`,
 contraste AA (≥4.5) y `dHue(accent, success) ≥ 25°` salvo excepciones de
 marca (emerald/teal/cipsa, donde `accent === success` sigue prohibido).
 
+### Tokens v2, Lint de diseño y Gate UI
+
+#### `g360 tokens --check [--project <ruta>] [--json]`
+
+Verifica que los archivos de tokens emitidos (`g360-tokens.css`, `g360_tokens.py`, `tokens.go`, `theme.rs`, `g360-tokens.json`) estén sincronizados con la configuración efectiva del proyecto, sin escribir nada.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--project <ruta>` | Ruta del proyecto (default: `.`) |
+| `--json` | Salida en JSON (para CI) |
+
+**Exit codes:** `0` sincronizados / `1` drift (lista los roles que difieren) / `2` error de resolución de configuración.
+
+Los repos con artefactos de tokens v1 dan drift hasta migrar a v2 (documentado en `CHANGELOG.md`).
+
+#### `g360 lint --level design [--strict]`
+
+Nivel de diseño del linter: detecta colores literales fuera de tokens y `px` mágicos no envueltos en `var(--g360-*)`. Usa `design-lint.allow` (solo paths literales o prefijos; **wildcards rechazados**) y valores allowlist `0, 1px, 50%, 100%, auto, calc(...)`.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--level design` | Activa el nivel de diseño |
+| `--strict` | Falla también con hallazgos importantes (no solo críticos) |
+
+**Exit codes:** `0` OK / `1` críticos (y importantes con `--strict`) / `2` error de herramienta.
+
+Reglas de consumo: texto sobre acento usa SIEMPRE `onAccent`; foco = `focus` (nunca `outline:none` sin reemplazo); `fontMono` solo números/KPIs/código. Detalle: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md) §13 y §17.
+
+#### `g360 ui check [path] [--update] [--contrast] [--offline] [--strict] [--json]`
+
+Gate de calidad de UI/UX: manifiesto `ui-states.json`, capturas vs goldens (adaptador web con Playwright o adaptador Flet) y contraste WCAG AA opcional.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--update` | Actualiza goldens faltantes desde los shots (nunca silencioso; falla si `CI=1`) |
+| `--contrast` | Valida contraste WCAG AA (dark y light) de los tokens |
+| `--offline` | No instala browsers; falla si faltan en caché (`PLAYWRIGHT_BROWSERS_PATH`) |
+| `--strict` | Falla si falta el manifiesto `ui-states.json` |
+| `--json` | Salida en JSON |
+
+**Exit codes:** `0` OK / `1` falla de gate / `2` error de herramienta.
+
+#### `g360 ui init [path] [--adapter web|flet] [--force] [--dry-run]`
+
+Copia versionada del kit mínimo (web o flet) al proyecto, exige tokens v2, escribe `ui.json` y `design-lint.allow`.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--adapter <web\|flet>` | Forzar adaptador (por defecto se detecta) |
+| `--force` | Sobrescribir archivos del kit y `ui.json` existentes |
+| `--dry-run` | Previsualizar sin escribir archivos |
+| `--json` | Salida en JSON |
+
+**Exit codes:** `0` OK / `2` error (directorio no encontrado, tokens v2 ausentes, conflicto).
+
+#### `g360 ui update [path] [--dry-run]`
+
+Compara copias instaladas del kit vs el kit actual y aplica cambios tras diff explícito.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--dry-run` | Previsualizar cambios sin escribir archivos |
+| `--json` | Salida en JSON |
+
+**Kit y manifest:** el kit mínimo tiene 8 componentes (AppShell, PageHeader, KpiCard, DataTable, FormSet, Modal, Toast, States) en `src/assets/kit/`, consumen solo tokens v2. `ui.json` registra `kitVersion`, `tokenSchema` y `adapter`.
+
+Detalle completo: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md) §14-17.
+
 ### Gestión de Skills
 
 ```bash

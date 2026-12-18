@@ -13,10 +13,15 @@ Compatibilidad:
   - flet con page.screenshot_async()/screenshot(): se usa esa API.
 
 Uso:
-    python g360_capture.py <entry.py> --out salida.png [--wait 3] [--timeout 45]
+    python g360_capture.py <entry.py> --out salida.png [--wait 3] [--timeout 45] [--ready-timeout 0]
 
 Requiere: flet (mismo entorno de la app) + Pillow (solo para la vía Win32).
 Autor: @carloscus — G360 ecosystem
+
+Protocolo de estados (ADV-010): la app imprime `G360_UI_READY` por stdout cuando
+el estado (G360_UI_STATE/THEME/VIEWPORT) esta listo. Con --ready-timeout > 0 se
+espera esa linea antes de capturar; sin ella se conserva el comportamiento viejo
+(espera --wait). La deteccion se hace envolviendo sys.stdout en un hilo lector.
 """
 
 from __future__ import annotations
@@ -139,6 +144,57 @@ def _find_app_window(min_area: int = 200 * 200):
         return None
 
     return flutter or best["rect"]
+
+
+def _wait_for_ready(ready_timeout: float) -> bool:
+    """Espera a que la app imprima `G360_UI_READY` por stdout.
+
+    La app corre in-process via ft.app(target=wrapped), por lo que no hay un
+    pipe externo que leer. Se envuelve sys.stdout: cada write/flush compara la
+    linea escrita con el marcador. Si llega antes del ready_timeout devuelve
+    True; si se agota el tiempo devuelve False y el caller sigue el flujo viejo
+    (captura con --wait).
+    """
+    if ready_timeout <= 0:
+        return True
+
+    import io
+
+    marker = "G360_UI_READY"
+    original_stdout = sys.stdout
+    buffer = io.StringIO()
+    found = False
+    deadline = time.monotonic() + ready_timeout
+
+    class _StdoutTee(io.TextIOBase):
+        """Duplica cada write al stdout original y a un buffer para detectar el marcador."""
+
+        def write(self, data):
+            nonlocal found
+            try:
+                original_stdout.write(data)
+            except Exception:
+                pass
+            buffer.write(data)
+            if marker in buffer.getvalue():
+                found = True
+            return len(data)
+
+        def flush(self):
+            try:
+                original_stdout.flush()
+            except Exception:
+                pass
+
+    tee = _StdoutTee()
+    sys.stdout = tee
+    try:
+        while time.monotonic() < deadline and not found:
+            time.sleep(0.05)
+    finally:
+        sys.stdout = original_stdout
+
+    return found
 
 
 def _grab_window_sync(rect):
@@ -264,6 +320,7 @@ def main() -> int:
     parser.add_argument("--out", required=True, help="Ruta del PNG de salida")
     parser.add_argument("--wait", type=float, default=3.0, help="Segundos de espera tras el render")
     parser.add_argument("--timeout", type=float, default=45.0, help="Hard timeout en segundos")
+    parser.add_argument("--ready-timeout", type=float, default=0.0, help="Segundos esperando G360_UI_READY antes de capturar (0 = comportamiento viejo, solo --wait)")
     args = parser.parse_args()
 
     entry = Path(args.entry)
@@ -284,6 +341,11 @@ def main() -> int:
     except Exception as exc:
         print(f"G360_CAPTURE_ERROR:import fallo: {exc}", file=sys.stderr)
         return 4
+
+    # Espera al marcador de estado listo (ADV-010). Si no llega, error claro.
+    if not _wait_for_ready(args.ready_timeout):
+        print("G360_CAPTURE_ERROR:ready timeout", file=sys.stderr)
+        return 6
 
     def force_quit():
         print("G360_CAPTURE_ERROR:timeout alcanzado", file=sys.stderr)

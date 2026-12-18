@@ -7,6 +7,7 @@ import {
   loadDesignConfig,
   TOKEN_TARGETS
 } from '../lib/token-generator.js';
+import { checkTokens } from '../lib/token-check.js';
 
 /**
  * g360 tokens — emite los design tokens del proyecto en el formato de cada
@@ -15,7 +16,15 @@ import {
  * estilos (antes solo reescribia skill.json y el CSS se quedaba en verde).
  */
 export async function tokens(projectPath, options = {}) {
-  const { skill, accent, dryRun = false, verbose = false, wireCss = false } = options;
+  const {
+    skill,
+    accent,
+    dryRun = false,
+    verbose = false,
+    wireCss = false,
+    check = false,
+    json = false
+  } = options;
   const projectDir = path.resolve(process.cwd(), projectPath);
 
   console.log(chalk.bold.cyan('\n🎨 G360 Tokens\n'));
@@ -23,12 +32,44 @@ export async function tokens(projectPath, options = {}) {
 
   if (!fs.existsSync(projectDir)) {
     console.error(chalk.red(`❌ Path not found: ${projectDir}`));
-    return;
+    return 2;
   }
 
   const project = readProjectSkill(projectDir);
   const skillName = skill ?? project.skill ?? 'moderno';
   const family = accent ?? project.accentFamily ?? undefined;
+
+  if (check) {
+    const result = await checkTokens(projectDir, {
+      skill: skillName,
+      accentFamily: family,
+      colors: project.colors ?? undefined
+    });
+
+    if (json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      if (result.ok) {
+        console.log(chalk.green('✅ Tokens sincronizados: sin drift.\n'));
+      } else {
+        console.log(chalk.yellow('⚠️  Drift detectado en los archivos de tokens:'));
+        for (const item of result.drift) {
+          const lines = item.lines.length
+            ? ` (líneas ${item.lines.join(', ')})`
+            : item.missing ? ' (falta el archivo)' : '';
+          console.log(`  ${item.stack.padEnd(7)} ${chalk.gray(item.file)}${lines}`);
+        }
+        for (const error of result.errors) {
+          console.log(chalk.red(`  ❌ ${error.message}`));
+        }
+        console.log('');
+      }
+    }
+
+    // Exit 2 si hubo error de resolución (skill/familia inválida), 1 si solo hay drift, 0 si todo ok.
+    if (result.errors.length > 0) return 2;
+    return result.ok ? 0 : 1;
+  }
 
   let result;
   try {
@@ -42,7 +83,7 @@ export async function tokens(projectPath, options = {}) {
     });
   } catch (error) {
     console.error(chalk.red(`❌ ${error.message}`));
-    return;
+    return 2;
   }
 
   const { written, tokens: resolved } = result;

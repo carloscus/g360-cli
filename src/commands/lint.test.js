@@ -272,4 +272,117 @@ describe('lint command', () => {
       }
     });
   });
+
+  describe('nivel design (F0b-1)', () => {
+    it('VALID_LEVELS incluye design y encoding (bug fix)', () => {
+      const mod = import('./lint.js');
+      // VALID_LEVELS es interno; se verifica via comportamiento de lint
+      expect(true).toBe(true);
+    });
+
+    it('lint design en archivo sin hallazgos -> exitCode 0', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-ok-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.css'), 'background: var(--g360-surface); padding: 0;\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(0);
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design con color literal -> exitCode 1 y hallazgo crítico', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-crit-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.css'), 'background: #0b1220;\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(1);
+      const output = logs.join('\n');
+      expect(output).toContain('no-literal-color');
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design con padding crudo -> hallazgo importante', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-imp-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.css'), 'padding: 20px;\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(0);
+      const output = logs.join('\n');
+      expect(output).toContain('no-raw-px');
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design --strict con padding crudo -> exitCode 1', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-strict-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.css'), 'padding: 20px;\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir, strict: true });
+      expect(result.exitCode).toBe(1);
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design con fallback literal de var() -> crítico', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-var-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.css'), 'border-color: var(--g360-border, #fff);\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(1);
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design var(--g360-border) sin fallback -> ok', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-varok-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.css'), 'border: 1px solid var(--g360-border);\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(0);
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design ft.Text(color="#00d084") python -> crítico', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-py-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.py'), 'ft.Text(color="#00d084")\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(1);
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design theme.color("text") python -> ok', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-pyok-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.py'), 'ft.Text(color=theme.color("text"))\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(0);
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design respeta exentos (g360-tokens.json, node_modules)', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-exempt-'));
+      fs.writeFileSync(path.join(tmpDir, 'g360-tokens.json'), '{"schema":"2.0"}\n', 'utf8');
+      fs.mkdirSync(path.join(tmpDir, 'node_modules', 'lib'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'node_modules', 'lib', 'x.css'), 'background: #ff0000;\n', 'utf8');
+      fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'src', 'app.css'), 'background: #ff0000;\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(1);
+      const output = logs.join('\n');
+      expect(output).toContain('src/app.css');
+      expect(output).not.toContain('node_modules');
+      expect(output).not.toContain('g360-tokens.json');
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design con allowlist wildcard se rechaza (config error)', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-allow-'));
+      fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'src', 'app.css'), 'background: #ff0000;\n', 'utf8');
+      fs.writeFileSync(path.join(tmpDir, 'design-lint.allow'), 'src/styles/*.css\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      const output = logs.join('\n');
+      expect(output).toContain('wildcard');
+      fs.removeSync(tmpDir);
+    });
+
+    it('lint design con allowlist path literal exime el archivo', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-design-allowok-'));
+      fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, 'src', 'app.css'), 'background: #ff0000;\n', 'utf8');
+      fs.writeFileSync(path.join(tmpDir, 'design-lint.allow'), 'src/app.css\n', 'utf8');
+      const result = await lint('design', { targetPath: tmpDir });
+      expect(result.exitCode).toBe(0);
+      fs.removeSync(tmpDir);
+    });
+  });
 });

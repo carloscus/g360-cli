@@ -7,7 +7,35 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
-## [2.5.0] - 2026-12-17
+## [2.6.0] - 2026-12-18
+
+### Added
+- **Contrato de design tokens v2** (`TOKEN_SCHEMA_VERSION = '2.0'`): nuevas familias (tipografía, espaciado, radios, elevación, motion, breakpoints, layout) además de los colores v1 sin cambios de nombre. Cada archivo emitido lleva cabecera `schema: 2.0` + `inputs-hash` (SHA-256 de la config efectiva normalizada).
+- **Nuevo target `g360-tokens.json`**: snapshot con schema, inputs-hash y paleta de chart para tooling y tests.
+- **`g360 tokens --check [--project] [--json]`**: drift byte-a-byte de los archivos de tokens vs config efectiva. Exit 0 ok / 1 drift / 2 error de resolución.
+- **`g360 lint --level design [--strict]`**: detección de colores literales y `px` mágicos fuera de tokens (`design-lint.allow` sin wildcards; valores allowlist `0, 1px, 50%, 100%, auto, calc(...)`). Exit 1 con críticos; `--strict` además con importantes.
+- **`g360 ui check [--update] [--contrast] [--offline] [--strict] [--json]`**: gate de calidad de UI/UX — manifiesto `ui-states.json`, comparador PNG local (png-diff, sin dependencias nuevas), contraste WCAG AA, adaptadores web (Playwright) y Flet (`read_ui_state()`, marcador `G360_UI_READY`). Exit 0 ok / 1 falla de gate / 2 error de herramienta.
+- **`g360 ui init [--adapter web|flet] [--force] [--dry-run]`**: copia versionada del kit mínimo (8 componentes) al proyecto, exige tokens v2, escribe `ui.json` y `design-lint.allow`.
+- **`g360 ui update [--dry-run]`**: compara copias instaladas vs kit actual y aplica cambios tras diff explícito.
+- **Kit mínimo de 8 componentes** (AppShell, PageHeader, KpiCard, DataTable, FormSet, Modal, Toast, States) en `src/assets/kit/`, consumen solo tokens v2; adaptadores web y Flet.
+- **Nuevas plantillas**: `desktop-tauri` y `web-react-vite` (13 en total), validadas por `validate-assets.js`.
+- **`color-contrast.js`**: parseo RGBA, compositing de alfa, ratios WCAG AA (pares obligatorios + focus ≥ 3:1).
+- **`png-diff.js`**: comparación de PNG 8-bit RGB/RGBA sin entrelazar con `node:zlib` (sin dependencias nuevas).
+- **`.env.example`** (nuevo): documenta `DB_URL`, `LOG_LEVEL`, `PYTHON`, `USERNAME` + `G360_UI_STATE/THEME/VIEWPORT` y `PLAYWRIGHT_BROWSERS_PATH` como ruta de entorno sin default de máquina.
+
+### Changed
+- **Bump 2.5.0 → 2.6.0** en `package.json` y `opencode-config.json` (invariante de version-sync).
+- `AGENTS-UIUX.md`: sección tokens v2 (familias, reglas de consumo: `onAccent`, `focus`, `fontMono`, breakpoints número vs CSS), §8 = 8 componentes del kit + mapeo a essentials de `g360 review` (DropZone/búsqueda = gap documentado), excepción Lit vs `stacks.json`, nota Electron (mismo `g360-tokens.css`), goldens locales misma máquina/OS, `ui-states` + `G360_UI_STATE/THEME/VIEWPORT` + marcador `G360_UI_READY`, `design-lint.allow` sin wildcards.
+- `G360-CLI-SKILL.md`: comandos `g360 tokens --check`, `g360 lint --level design`, `g360 ui check/init/update`, exit codes 0/1/2, kit y manifest.
+- `README.md`: secciones de `ui`, `tokens --check` y `lint design`; `ui` agregado a la lista de comandos del header; enlaces a AGENTS-UIUX/SKILL en vez de repetir tablas.
+- `src/assets/harness/**` (skill `g360-design` + `reference/tokens.md`): referencias v1→v2 (roles nuevos, reglas, helper `g360_ui_theme`).
+
+### Notes
+- Los repos con artefactos de tokens v1 darán **drift en `g360 tokens --check`** hasta migrar a v2 (documentado; es el comportamiento esperado).
+- Electron no tiene target nuevo: consume el mismo `g360-tokens.css` (documentado solo).
+- Adaptador CustomTkinter del kit: documentado, no implementado.
+- `g360 ui check` no integra el `verify` offline del repo; en F3 es paso separado/opt-in (`verify:ui`) con `PLAYWRIGHT_BROWSERS_PATH` poblado.
+
 
 ### Added
 - **Comando `g360 push-api`**: publica commits de una rama local (excepto `main`) vía GitHub REST API cuando `git push` está bloqueado. Dry-run por defecto (`--apply` para ejecutar). Precondiciones: identidad vía `gh`, árbol del commit igual al contenido commiteado, rama no `main`/`master`. Assert de SHA del árbol/commit antes de publicar; actualización de ref no forzada (`force: false` con SHA esperado; ante 422 se aborta y se relee el estado remoto). PR opcional (`--pr` default / `--no-pr`), título y cuerpo personalizables. Token solo vía `gh` (keyring o variable de entorno, nunca en argv/logs/chat). Exit codes: 0 ok (incl. dry-run, nada que hacer, PR existente), 1 cualquier fallo incluido error de uso (commander no usa `2`). Tests 100% offline (mocks locales, sin red).

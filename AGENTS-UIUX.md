@@ -508,9 +508,64 @@ customElements.define('g360-kpi-card', G360KpiCard);
 
 ---
 
-## 12. Temas Relacionados
+## 13. Contrato de Design Tokens v2
 
-- `G360-CLI-SKILL.md` - Skills y snippets disponibles
-- `FLET-DESKTOP-FEEDBACK.md` - Lecciones aprendidas de Flet
-- `src/assets/snippets/snippets.json` - Todos los snippets
-- `src/assets/brand/brand.json` - Assets de marca
+Fuente única: `g360-skills.json` + `accent-families.json` + `token-defaults.json` (niveles de precedencia: flags CLI > overrides del proyecto > skill del catálogo > familia > defaults neutros). `TOKEN_SCHEMA_VERSION = '2.0'`.
+
+**Familias nuevas** (además de los colores v1, que se mantienen sin cambios de nombre):
+- Tipografía: `fontSizeXs..2xl` (12/13/14/16/20/28px), `lineHeightTight 1.25`, `lineHeightNormal 1.5`, `fontWeightMedium 500`, `fontWeightSemibold 600`, `fontMono` solo números/KPIs/código.
+- Espaciado: `space2xs 2`, `space2xl 48`, `space3xl 64` (+ `spaceXs..Xl`).
+- Radios: `radiusLg 20px`, `radiusFull 999px` (+ `radiusSm 8`, `radius 16`).
+- Elevación: `shadow1/2/3`. Motion: `durationFast 120ms`, `durationBase 200ms`, `durationSlow 320ms`, `durationToast 4000ms`, `easeStandard`, `easeEmphasized`.
+- Breakpoints: `bpSm 640`, `bpMd 768`, `bpLg 1024`, `bpXl 1280`, `bp2xl 1536`. **Tipado:** CSS = string con unidad (`640px`); JS/TS/Py/Go/Rust/JSON = número (px sin unidad).
+- Layout: `controlHeightSm/Md/Lg = 32/40/48px`; `zDropdown 40`, `zModal 50`, `zToast 60`.
+
+**Reglas de consumo:** texto sobre acento usa SIEMPRE `onAccent`; foco = `focus` (nunca `outline:none` sin reemplazo); `fontMono` solo números/KPIs/código.
+
+Cada archivo emitido lleva cabecera `schema: 2.0` + `inputs-hash` (SHA-256 de la config efectiva normalizada). `g360 tokens --check [--project] [--json]` compara byte-a-byte (exit 0 ok / 1 drift / 2 error). Los repos con artefactos v1 dan drift hasta migrar.
+
+**Alias v1:** se emiten con valor DARK fijo (como hoy). CSS usa `--g360-*`; Py/Go/Rust/JSON usan el nombre del rol verbatim.
+
+## 14. Kit mínimo de 8 componentes (§8) y mapeo a essentials de `g360 review`
+
+Viven en `src/assets/kit/` (`kit.json`: `kitVersion`, `tokenSchema`, `componentes`) y se copian con `g360 ui init` (copia versionada, sin symlinks, sin paquete npm nuevo).
+
+| # | Componente | API mínima | Defaults opinados |
+|---|---|---|---|
+| 1 | AppShell | `nav[{id,label,icon}], brand, activeId, footerSignature` | sidebar colapsable < bpLg; firma siempre visible |
+| 2 | PageHeader | `title, subtitle?, actions[], breadcrumb[]` | acciones a la derecha |
+| 3 | KpiCard | `label, value, delta?, trend?, hint?` | valor en `fontMono`; delta con color de estado |
+| 4 | DataTable | `columns[], rows, filters[], onExport, loading, emptyText` | sort columna 1, pageSize=25, export CSV, filtros declarativos |
+| 5 | FormSet | `fields[], onSubmit, submitLabel` | error por campo + resumen; `controlHeightMd` |
+| 6 | Modal | `open, title, children, onClose` | size=md, dismissible=true, foco atrapado, cierra con Esc |
+| 7 | Toast | `message, kind, duration?` | duration = `durationToast` (4000ms); apilado con `zToast` |
+| 8 | States | `EmptyState/LoadingOverlay/ErrorState` | loading con `shadow1`+`blur`; error siempre con reintento |
+
+**Contrato común:** mismos nombres de props/slots en todos los stacks, clases `.g360-*` y web components `<g360-*>`, consumen solo tokens v2.
+
+**Mapeo a essentials de `g360 review` (8 esenciales):** header, KPI card, tabla, loading, firma G360, menú export, búsqueda. **Gap documentado:** `DropZone` y `búsqueda avanzada` están fuera del kit v1 (no entran en el kit v2; se documentan como gap, no se implementan aquí). `ui-review` reconoce los nombres del kit.
+
+## 15. Excepción Lit vs `stacks.json` y nota Electron
+
+- **Lit es excepción consciente vs `stacks.json`:** se registró la decisión en `stacks.json` (se actualizó: quitar `deprecated` de `web-lit-vite`). En React/Solid/Svelte los props se pasan como objeto/array mediante property binding, no como atributo.
+- **Electron:** no hay target nuevo de tokens; documentado que consume el mismo `g360-tokens.css` que el resto de stacks web.
+
+## 16. Goldens, `ui-states` y variables de entorno de UI
+
+**Goldens locales:** misma máquina / mismo OS (referencia Windows). CI cross-OS fuera de alcance v1. `--update` solo con flag explícito + advertencia de revisar el diff en el PR; nunca en silencio. `.gitignore` cubre `.g360/shots/`; `.g360/golden/` se versiona.
+
+**Manifiesto `ui-states.json`** (schema 1.0 versionado, `additionalProperties:false`, `maxDiffRatio` rango 0..0.01, hard cap default 0.002): `{schema, app, adapter:'web'|'flet', viewports:{desktop:[1440,900], mobile:[390,844]}, themes:['dark','light'], states:[{name:'data'|'loading'|'empty'|'error', route}]}`. `route` opcional para Flet; solo ruta relativa same-origin (sin scheme, sin `..`, sin absolutos).
+
+**Variables de entorno de UI** (documentadas en `.env.example`):
+- `G360_UI_STATE=data\|loading\|empty\|error` — estado inicial leído por `g360_ui_state.read_ui_state()` en apps Flet.
+- `G360_UI_THEME=dark\|light` — tema de la UI.
+- `G360_UI_VIEWPORT=desktop\|mobile` — viewport para capturas/goldens.
+- Marcador `G360_UI_READY`: la app lo imprime por stdout cuando el estado está listo; la captura lo espera (timeout configurable, reemplaza `--wait` fijo manteniendo compat).
+
+`g360 ui check` no integra el `verify` offline del repo; en F3 es paso separado/opt-in (`verify:ui`) con `PLAYWRIGHT_BROWSERS_PATH` poblado.
+
+## 17. `design-lint.allow` sin wildcards
+
+Archivo de allowlist por repo (uno por línea, `#` comenta). **Solo paths literales o prefijos; wildcards (`*`, `**`) son rechazados.** Globs excluyen `node_modules|dist|build|target|.g360`. Valores allowlist: `0`, `1px`, `50%`, `100%`, `auto`, `calc(...)`. Fallback literal de `var()` cuenta como literal salvo que sea otro token o valor de allowlist.
+
+---

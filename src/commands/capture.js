@@ -13,7 +13,18 @@ import path from 'path';
 import { detectFletEntry, captureFletApp } from '../lib/flet-capture.js';
 
 export async function capture(options) {
-  const { project = '.', entry: entryOpt = null, wait = 3, timeout = 45, out = null, python: pythonPath = null } = options;
+  const {
+    project = '.',
+    entry: entryOpt = null,
+    wait = 3,
+    timeout = 45,
+    out = null,
+    python: pythonPath = null,
+    state: uiState = null,
+    theme: uiTheme = null,
+    viewport: uiViewport = null,
+    'ready-timeout': readyTimeout = null,
+  } = options;
   const projectDir = path.resolve(project);
 
   console.log(chalk.bold.cyan('\n📸 G360 Capture — Loop visual Flet\n'));
@@ -46,9 +57,14 @@ export async function capture(options) {
   const result = await captureFletApp({
     entry,
     output,
+    projectDir,
     wait: Number(wait),
     timeout: Number(timeout) * 1000,
     pythonPath: pythonPath || undefined,
+    uiState: uiState || undefined,
+    theme: uiTheme || undefined,
+    viewport: uiViewport || undefined,
+    readyTimeout: readyTimeout != null ? Number(readyTimeout) : undefined,
   });
 
   if (result.ok) {

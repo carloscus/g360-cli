@@ -16,7 +16,7 @@
 ```mermaid
 flowchart TD
     CLI["g360 CLI<br/>cli.js"]
-    CMD["Comandos<br/>init · bring · audit · lint · review · clean · convert · docs · pptx · ingest · scan · validate · setup"]
+    CMD["Comandos<br/>init · bring · audit · lint · review · tokens · ui · clean · convert · docs · pptx · ingest · scan · validate · setup"]
     LIB["Librerías<br/>manifest · auditor · validator · logger"]
     ASSETS["Assets<br/>templates · brand · signature · ingestion · harness"]
     PY["g360-core (PyPI)<br/>commercial_engine · pipeline · batch_processor"]
@@ -353,6 +353,105 @@ g360 tokens --accent cyan --dry-run
 
 `g360 set-skill` y `g360 set-accent` reemiten los tokens automáticamente: la
 familia de acento llega a los estilos, no solo al `skill.json`.
+
+---
+
+### `g360 ui`
+
+Gate de calidad de UI/UX: manifiesto `ui-states.json`, capturas vs goldens, contraste WCAG AA y kit mínimo de componentes. Detalle completo: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md) y [`G360-CLI-SKILL.md`](./G360-CLI-SKILL.md).
+
+#### `g360 ui check [path]`
+
+Valida el manifiesto de estados de UI, compara capturas contra goldens (adaptador web con Playwright o adaptador Flet) y opcionalmente valida contraste WCAG AA.
+
+```bash
+g360 ui check [path] [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--update` | Actualiza goldens faltantes desde los shots (nunca silencioso; falla si `CI=1`) | `false` |
+| `--contrast` | Valida contraste WCAG AA (dark y light) de los tokens del proyecto | `false` |
+| `--offline` | No instala browsers; falla si faltan en caché (`PLAYWRIGHT_BROWSERS_PATH`) | `false` |
+| `--strict` | Falla si falta el manifiesto `ui-states.json` | `false` |
+| `--json` | Salida en JSON | `false` |
+
+**Exit codes:** `0` OK / `1` falla de gate (diff, contraste, estado sin captura, o `--strict` sin manifiesto) / `2` error de herramienta (falta adaptador/browser/app, PNG no soportado).
+
+**Ejemplos:**
+
+```bash
+# Gate completo (shots + contraste)
+g360 ui check --contrast
+
+# Sin instalar browsers (CI offline)
+g360 ui check --offline --contrast
+
+# Establecer baseline de goldens (revisar diff en el PR)
+g360 ui check --update
+
+# Salida JSON para CI
+g360 ui check --json --strict
+```
+
+#### `g360 ui init [path]`
+
+Copia versionada del kit mínimo (web o flet) al proyecto, exige tokens v2, escribe `ui.json` y `design-lint.allow`.
+
+```bash
+g360 ui init [path] [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--adapter <web\|flet>` | Forzar adaptador (por defecto se detecta) | detectado |
+| `--force` | Sobrescribir archivos del kit y `ui.json` existentes | `false` |
+| `--dry-run` | Previsualizar sin escribir archivos | `false` |
+| `--json` | Salida en JSON | `false` |
+
+**Exit codes:** `0` OK / `2` error (directorio no encontrado, tokens v2 ausentes, conflicto).
+
+**Ejemplos:**
+
+```bash
+# Inicializar kit web detectado automáticamente
+g360 ui init
+
+# Inicializar kit Flet
+g360 ui init --adapter flet
+
+# Previsualizar sin escribir
+g360 ui init --dry-run
+```
+
+#### `g360 ui update [path]`
+
+Compara copias instaladas del kit vs el kit actual y aplica los cambios tras un diff explícito.
+
+```bash
+g360 ui update [path] [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--dry-run` | Previsualizar cambios sin escribir archivos | `false` |
+| `--json` | Salida en JSON | `false` |
+
+**Ejemplos:**
+
+```bash
+# Ver qué cambiaría sin aplicar
+g360 ui update --dry-run
+
+# Aplicar cambios del kit
+g360 ui update
+```
 
 ---
 
@@ -1796,6 +1895,7 @@ g360 lint [level] [opciones]
 | `duplicates` | Funciones duplicadas con nombres iguales o diferentes |
 | `syntax` | Errores de sintaxis en archivos JS y Python |
 | `structure` | Archivos faltantes (README.md, skill.json, manifest) |
+| `design` | Colores literales fuera de tokens y `px` mágicos no envueltos en `var(--g360-*)` (ver `AGENTS-UIUX.md`) |
 | `all` (default) | Todas las anteriores |
 
 **Opciones:**
@@ -1804,6 +1904,7 @@ g360 lint [level] [opciones]
 |--------|-------------|-------------------|
 | `--level <nivel>` | Nivel de lint | `all` |
 | `--project <ruta>` | Ruta del proyecto | `.` |
+| `--strict` | Falla también con hallazgos importantes (nivel `design`) | `false` |
 
 **Ejemplos:**
 
@@ -1814,13 +1915,45 @@ g360 lint
 # Solo revisar nomenclatura
 g360 lint --level naming
 
+# Lint de diseño sin failar por importantes
+g360 lint --level design
+
+# Lint de diseño estricto (críticos + importantes)
+g360 lint --level design --strict
+
 # Revisar un proyecto específico
 g360 lint --project ./mi-proyecto
 ```
 
 **Puntaje:** `g360 lint` asigna un puntaje de 0 a 100 basado en la cantidad de hallazgos.
 
+**Exit codes:** `0` OK / `1` hallazgos críticos de diseño (y importantes con `--strict`) / `2` error de herramienta.
+
+Detalle de reglas y allowlist (`design-lint.allow` sin wildcards): ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md).
+
 ---
+
+### `g360 tokens --check`
+
+Verifica que los archivos de tokens emitidos (`g360-tokens.css`, `g360_tokens.py`, `tokens.go`, `theme.rs`, `g360-tokens.json`) estén sincronizados con la configuración efectiva del proyecto, sin escribir nada.
+
+```bash
+g360 tokens --check [--project <ruta>] [--json]
+```
+
+**Opciones:**
+
+| Opción | Descripción |
+|--------|-------------|
+| `--project <ruta>` | Ruta del proyecto (default: `.`) |
+| `--json` | Salida en JSON (para CI) |
+
+**Exit codes:** `0` sincronizados / `1` drift (lista los roles que difieren) / `2` error de resolución de configuración.
+
+Los repos con artefactos de tokens v1 darán drift hasta migrar a v2 (documentado en `CHANGELOG.md`). Detalle del contrato v2: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md).
+
+---
+
 
 ### `g360 review`
 

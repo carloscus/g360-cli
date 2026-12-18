@@ -1,0 +1,59 @@
+/* ============================================
+ * G360 Theme - Estilos principales (React + Vite)
+ * Un solo origen de tokens: src/styles/g360-tokens.css.
+ * Se regenera con `g360 tokens`. Sin colores literales.
+ * ============================================ */
+
+@import './g360-tokens.css';
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--g360-font);
+  font-size: var(--g360-font-size);
+  background: var(--g360-bg);
+  color: var(--g360-text);
+  line-height: var(--g360-line-height-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+  background: var(--g360-bg);
+  color: var(--g360-text);
+}
+
+.g360-card {
+  background: var(--g360-surface);
+  border: 1px solid var(--g360-border);
+  border-radius: var(--g360-rounded);
+  padding: var(--g360-space-md);
+}
+
+.g360-btn {
+  background: var(--g360-accent);
+  color: var(--g360-on-accent);
+  border: none;
+  border-radius: var(--g360-rounded);
+  padding: var(--g360-space-sm) var(--g360-space-md);
+  font-weight: var(--g360-font-weight-semibold);
+  cursor: pointer;
+  transition: background var(--g360-duration-base) var(--g360-ease-standard);
+}
+
+.g360-btn:hover {
+  background: var(--g360-accent-hover);
+}
+
+.g360-num {
+  font-family: var(--g360-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Numeros tabulares con monoespaciada (KPIs, tablas, codigo) */
+.g360-num { font-family: var(--g360-font-mono); font-variant-numeric: tabular-nums; }

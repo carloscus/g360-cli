@@ -25,7 +25,7 @@ import {
 } from './token-generator.js';
 import { contrastRatio } from './accent-families.js';
 
-const WEB_TEMPLATES = ['web-pwa', 'solid-web', 'svelte-web', 'lit-web'];
+const WEB_TEMPLATES = ['web-pwa', 'solid-web', 'svelte-web', 'lit-web', 'web-react-vite'];
 
 describe('token-generator', () => {
   describe('resolveTokens', () => {
@@ -347,7 +347,10 @@ describe('token-generator', () => {
         fs.readFileSync(path.join(TEMPLATES_DIR, name, 'src/styles/g360-tokens.css'), 'utf8')
       );
 
-      const normalize = (content) => content.replace(/Skill: .*\| acento: .*/, 'X').replace(/\r\n/g, '\n');
+      const normalize = (content) => content
+        .replace(/Skill: .*\| acento: .*/, 'X')
+        .replace(/inputs-hash: [a-f0-9]+/, 'inputs-hash: HASH')
+        .replace(/\r\n/g, '\n');
       const reference = normalize(files[0]);
 
       for (const content of files) {
