@@ -47,7 +47,11 @@ def _theme(theme):
 
 def color(role, theme=None):
     """Devuelve el valor de un token de color para un tema."""
-    t = _theme(theme if theme is not None else "dark")
+    import os
+    env_theme = os.environ.get('G360_UI_THEME')
+    if theme is None:
+        theme = env_theme if env_theme in ('dark', 'light') else "dark"
+    t = _theme(theme)
     return TOKENS[t][role]
 
 

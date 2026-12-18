@@ -30,6 +30,7 @@ La app debe imprimir `G360_UI_READY` por stdout cuando el estado esta listo
 
 from __future__ import annotations
 
+import os
 from typing import Callable, Optional
 
 import flet as ft
@@ -146,6 +147,19 @@ class AppShell(ft.Container):
             border=ft.Border(right=ft.BorderSide(1, color('border'))),
         )
 
+        # Colapso del sidebar en mobile (< bpLg): nave usable en pantallas
+        # angostas (390px) sin aplastar el contenido ni la marca.
+        viewport = os.environ.get('G360_UI_VIEWPORT', '')
+        page_width = getattr(self._page, 'width', None) if self._page else None
+        is_mobile = (viewport == 'mobile') or (page_width is not None and page_width < 1024)
+        if is_mobile:
+            self.sidebar.width = 86
+            self.nav_rail.label_type = ft.NavigationRailLabelType.NONE
+            self.nav_rail.min_width = 72
+            self.nav_rail.min_extended_width = 72
+            # Ocultar bloque de brand para no aplastarlo en el sidebar estrecho.
+            self.sidebar.content.controls[0].visible = False
+
         self.footer = ft.Container(
             content=ft.Text(footer_signature,
                             color=color('textMuted'),
@@ -226,10 +240,13 @@ class PageHeader(ft.Container):
                 ),
                 ft.Row(
                     controls=[
-                        ft.Text(title, weight=ft.FontWeight.W_700,
-                                color=color('text'),
-                                size=_px(space('lg'))),
-                        ft.Container(expand=True),
+                        ft.Container(
+                            content=ft.Text(title, weight=ft.FontWeight.W_700,
+                                            color=color('text'),
+                                            size=_px(space('lg')),
+                                            no_wrap=False),
+                            expand=True,
+                        ),
                         *action_ctrls,
                     ],
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,

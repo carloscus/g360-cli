@@ -472,11 +472,13 @@ def _run_web(entry: Path, out: Path, port: int, wait: float, ready_timeout: floa
                 break
 
     try:
-        proc = __import__("subprocess").Popen(
+        subprocess = __import__("subprocess")
+        proc = subprocess.Popen(
             [sys.executable, __file__, "--serve", str(entry), "--port", str(port)],
+            cwd=str(entry.resolve().parent),
             env=child_env,
-            stdout=__import__("subprocess").PIPE,
-            stderr=__import__("subprocess").PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
     except Exception as exc:
         print(f"G360_CAPTURE_ERROR:no se pudo lanzar servidor flet: {exc}", file=sys.stderr)
