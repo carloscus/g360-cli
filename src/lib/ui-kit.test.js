@@ -155,6 +155,33 @@ describe('validarDestino', () => {
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/contencion|fuera/);
   });
+
+  it('rechaza destino dentro de un symlink a directorio fuera del proyecto (FIX-3)', () => {
+    const dir = makeProject();
+    const fuera = fs.mkdtempSync(path.join(os.tmpdir(), 'g360-symlink-fuera-'));
+    const linkDir = path.join(dir, 'link');
+    try {
+      if (process.platform === 'win32') {
+        fs.symlinkSync(fuera, linkDir, 'junction');
+      } else {
+        fs.symlinkSync(fuera, linkDir, 'dir');
+      }
+    } catch (err) {
+      // Si no se puede crear el symlink, reportar en vez de saltar el test.
+      throw new Error(`No se pudo crear symlink/junction para test: ${err.message}`);
+    }
+    const res = validarDestino(dir, 'link/foo.txt');
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/contencion|fuera/);
+    fs.removeSync(fuera);
+  });
+
+  it('camino feliz sin symlinks sigue ok', () => {
+    const dir = makeProject();
+    const res = validarDestino(dir, 'src/ui/kit/app-shell.js');
+    expect(res.ok).toBe(true);
+    expect(res.abs).toBe(path.resolve(dir, 'src/ui/kit/app-shell.js'));
+  });
 });
 
 describe('initKit', () => {

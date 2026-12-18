@@ -44,6 +44,7 @@ export async function uiCheck(projectPath, options = {}, adapters = {}) {
     offline = false,
     strict = false,
     json = false,
+    readyTimeout,
   } = options;
   const projectDir = path.resolve(process.cwd(), projectPath ?? '.');
 
@@ -55,11 +56,15 @@ export async function uiCheck(projectPath, options = {}, adapters = {}) {
     return EXIT_TOOL;
   }
 
+  const readyTimeoutMs = (readyTimeout != null && Number.isFinite(Number(readyTimeout)) && Number(readyTimeout) > 0)
+    ? Number(readyTimeout)
+    : null;
+
   const defaultAdapters = {
     flet: {
       captureFletApp,
       entryOverride: null,
-      readyTimeout: null,
+      readyTimeout: readyTimeoutMs,
     },
     web: {},
   };

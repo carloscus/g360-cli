@@ -11,6 +11,7 @@
 
 import { spawn } from 'child_process';
 import fs from 'fs-extra';
+import { realpathSync } from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -61,14 +62,41 @@ export function detectFletEntry(projectDir, entryOverride = null) {
 }
 
 /**
+ * Resuelve el ancestro existente más cercano de `dirPath` usando realpath.
+ * Sirve para caminos que todavia no existen (output): sube hasta encontrar
+ * un ancestro existente y lo resuelve siguiendo symlinks de directorios
+ * intermedios.
+ * @param {string} dirPath
+ * @returns {string}
+ */
+function realpathAncestor(dirPath) {
+  let cursor = path.resolve(dirPath);
+  while (true) {
+    try {
+      return realpathSync(cursor);
+    } catch {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) {
+        return cursor;
+      }
+      cursor = parent;
+    }
+  }
+}
+
+/**
  * Valida que una ruta absoluta quede dentro de projectDir.
  * Rechaza rutas con `..` que escapen o absolutas fuera del proyecto.
+ * Usa realpath del ancestro existente más cercano (para output que aún no
+ * existe) y realpath de projectDir, comparando con path.relative.
  * @param {string} absPath ruta absoluta candidata
  * @param {string} projectDir directorio del proyecto (absoluto)
  * @returns {boolean}
  */
-function estaDentroDelProyecto(absPath, projectDir) {
-  const rel = path.relative(projectDir, absPath);
+export function estaDentroDelProyecto(absPath, projectDir) {
+  const projectReal = realpathAncestor(projectDir);
+  const absReal = realpathAncestor(absPath);
+  const rel = path.relative(projectReal, absReal);
   return !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
@@ -117,11 +145,23 @@ export function captureFletApp({
   viewport,
   readyTimeout,
 }) {
-  const pyExec = pythonPath || process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  let pyExec = pythonPath || process.env.PYTHON;
+  let projectAbs;
+  if (!pyExec && projectDir) {
+    projectAbs = path.resolve(projectDir);
+    const venvPy = path.join(
+      projectAbs,
+      process.platform === 'win32'
+        ? '.venv' + path.sep + 'Scripts' + path.sep + 'python.exe'
+        : '.venv' + path.sep + 'bin' + path.sep + 'python',
+    );
+    if (fs.existsSync(venvPy)) pyExec = venvPy;
+  }
+  if (!pyExec) pyExec = process.platform === 'win32' ? 'python' : 'python3';
 
   // --- Confinamiento: entry y output dentro de projectDir (si se pasa) ---
   if (projectDir) {
-    const projectAbs = path.resolve(projectDir);
+    if (!projectAbs) projectAbs = path.resolve(projectDir);
     const entryAbs = path.resolve(entry);
     const outputAbs = path.resolve(output);
     if (!estaDentroDelProyecto(entryAbs, projectAbs)) {

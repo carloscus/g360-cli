@@ -10,7 +10,9 @@ Compatibilidad:
   - flet >= 0.28: la ventana visible (FLUTTER_RUNNER_WIN32_WINDOW) pertenece a
     un proceso hijo lanzado por flet-desktop. Se localiza por arbol de procesos
     y se captura con Win32 + Pillow, sin tocar la app.
-  - flet con page.screenshot_async()/screenshot(): se usa esa API.
+  - flet 0.85+: page.enable_screenshots = True + page.take_screenshot() (devuelve
+    bytes PNG del contenido, sin chrome de ventana).
+  - flet con page.screenshot_async()/screenshot(): se usa esa API (legacy).
 
 Uso:
     python g360_capture.py <entry.py> --out salida.png [--wait 3] [--timeout 45] [--ready-timeout 0]
@@ -21,7 +23,9 @@ Autor: @carloscus — G360 ecosystem
 Protocolo de estados (ADV-010): la app imprime `G360_UI_READY` por stdout cuando
 el estado (G360_UI_STATE/THEME/VIEWPORT) esta listo. Con --ready-timeout > 0 se
 espera esa linea antes de capturar; sin ella se conserva el comportamiento viejo
-(espera --wait). La deteccion se hace envolviendo sys.stdout en un hilo lector.
+(espera --wait). La deteccion se hace envolviendo sys.stdout en un tee lector
+instalado ANTES de ft.app(), y el marcador se espera dentro de _grab (mientras la
+app ya esta corriendo), para que no falle siempre por "listo antes de arrancar".
 """
 
 from __future__ import annotations
@@ -29,6 +33,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import importlib.util
+import inspect
+import io
 import os
 import sys
 import threading
@@ -37,6 +43,54 @@ from pathlib import Path
 
 TH32CS_SNAPPROCESS = 2
 CONSOLE_CLASS = "ConsoleWindowClass"
+
+# ---------------------------------------------------------------- marcador listo (ADV-010)
+
+_ready_found = False
+_ready_tee = None
+
+
+class _StdoutTee(io.TextIOBase):
+    """Duplica cada write al stdout original y a un buffer para detectar el marcador G360_UI_READY.
+
+    Se instala ANTES de ft.app() para capturar la linea desde el arranque de la app.
+    """
+
+    def __init__(self):
+        self.original = sys.stdout
+        self.buffer = io.StringIO()
+        self.found = False
+
+    def write(self, data):
+        try:
+            self.original.write(data)
+        except Exception:
+            pass
+        self.buffer.write(data)
+        if "G360_UI_READY" in self.buffer.getvalue():
+            self.found = True
+        return len(data)
+
+    def flush(self):
+        try:
+            self.original.flush()
+        except Exception:
+            pass
+
+
+def _wait_for_ready(ready_timeout: float) -> bool:
+    """Espera a que el tee detecte `G360_UI_READY` hasta ready_timeout segundos.
+
+    Devuelve True si se encontro el marcador, False si se agoto el tiempo.
+    Con ready_timeout <= 0 devuelve True inmediatamente (sin esperar).
+    """
+    global _ready_found
+    if ready_timeout <= 0:
+        return True
+    deadline = time.monotonic() + ready_timeout
+    while time.monotonic() < deadline and not _ready_found:
+        time.sleep(0.05)
+    return _ready_found
 
 
 # ---------------------------------------------------------------- process tree
@@ -146,57 +200,6 @@ def _find_app_window(min_area: int = 200 * 200):
     return flutter or best["rect"]
 
 
-def _wait_for_ready(ready_timeout: float) -> bool:
-    """Espera a que la app imprima `G360_UI_READY` por stdout.
-
-    La app corre in-process via ft.app(target=wrapped), por lo que no hay un
-    pipe externo que leer. Se envuelve sys.stdout: cada write/flush compara la
-    linea escrita con el marcador. Si llega antes del ready_timeout devuelve
-    True; si se agota el tiempo devuelve False y el caller sigue el flujo viejo
-    (captura con --wait).
-    """
-    if ready_timeout <= 0:
-        return True
-
-    import io
-
-    marker = "G360_UI_READY"
-    original_stdout = sys.stdout
-    buffer = io.StringIO()
-    found = False
-    deadline = time.monotonic() + ready_timeout
-
-    class _StdoutTee(io.TextIOBase):
-        """Duplica cada write al stdout original y a un buffer para detectar el marcador."""
-
-        def write(self, data):
-            nonlocal found
-            try:
-                original_stdout.write(data)
-            except Exception:
-                pass
-            buffer.write(data)
-            if marker in buffer.getvalue():
-                found = True
-            return len(data)
-
-        def flush(self):
-            try:
-                original_stdout.flush()
-            except Exception:
-                pass
-
-    tee = _StdoutTee()
-    sys.stdout = tee
-    try:
-        while time.monotonic() < deadline and not found:
-            time.sleep(0.05)
-    finally:
-        sys.stdout = original_stdout
-
-    return found
-
-
 def _grab_window_sync(rect):
     """Captura el rectangulo de pantalla con Pillow (Windows, sin deps extra)."""
     from PIL import ImageGrab
@@ -204,76 +207,50 @@ def _grab_window_sync(rect):
     return ImageGrab.grab(bbox=rect)
 
 
-# -------------------------------------------------------------------- grab loop
+# ---------------------------------------------------------------- close helpers
 
 
-async def _grab(page, out: Path, wait: float, window_wait: float = 25.0) -> None:
-    # Espera a que la ventana exista (la app puede tardar en construir el layout)
-    deadline = time.monotonic() + window_wait
-    rect = None
-    while time.monotonic() < deadline:
-        rect = _find_app_window()
-        if rect:
+def _call_closer(closer) -> bool:
+    """Ejecuta una funcion de cierre; si devuelve un awaitable (flet 0.85),
+    lo ejecuta en el event loop actual. Devuelve True si cerro algo."""
+    result = closer()
+    if inspect.isawaitable(result):
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                # No podemos await desde una funcion sync; devolver False para
+                # que el caller async lo gestione.
+                return None
+            loop.run_until_complete(result)
+        except Exception:
+            return False
+    return True
+
+
+async def _close_page(page) -> None:
+    """Cierra la pagina/app probando las APIs de flet (await si es coroutine)."""
+    closed = False
+    for closer in (
+        lambda: page.window.close(),
+        lambda: page.window.destroy(),
+        lambda: page.app_exit(),
+    ):
+        try:
+            result = closer()
+            if inspect.isawaitable(result):
+                await result
+            closed = True
             break
-        await asyncio.sleep(0.5)
-    if not rect:
-        print("G360_CAPTURE_ERROR:ventana de la app no encontrada", file=sys.stderr)
-        _close_page(page)
+        except Exception:
+            continue
+    if not closed:
+        os._exit(0)
         return
-
-    try:
-        page.window.to_front()
-    except Exception:
-        pass  # version sin to_front o sin page.window
-
-    await asyncio.sleep(wait)
-
-    # 1) API nativa si alguna versión de flet la expone
-    data = None
-    try:
-        data = await page.screenshot_async()
-    except AttributeError:
-        data = None
-    except Exception as exc:
-        print(f"G360_CAPTURE_ERROR:screenshot_async fallo: {exc}", file=sys.stderr)
-
-    if data is None:
-        try:
-            data = page.screenshot()
-        except (AttributeError, TypeError):
-            data = None
-        except Exception as exc:
-            print(f"G360_CAPTURE_ERROR:screenshot fallo: {exc}", file=sys.stderr)
-
-    # 2) Fallback: captura de ventana Win32
-    if data is None:
-        loop = asyncio.get_event_loop()
-        try:
-            img = await loop.run_in_executor(None, _grab_window_sync, rect)
-        except Exception as exc:
-            print(f"G360_CAPTURE_ERROR:captura de ventana fallo: {exc}", file=sys.stderr)
-            _close_page(page)
-            return
-        if not img:
-            print("G360_CAPTURE_ERROR:captura vacia", file=sys.stderr)
-            _close_page(page)
-            return
-        out.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            img.save(out, format="PNG")
-        except Exception as exc:
-            print(f"G360_CAPTURE_ERROR:guardado PNG fallo: {exc}", file=sys.stderr)
-            _close_page(page)
-            return
-    else:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(data)
-
-    print(f"G360_CAPTURE_OK:{out}")
-    _close_page(page)
+    threading.Timer(4.0, lambda: os._exit(0)).start()
 
 
-def _close_page(page) -> None:
+def _close_page_sync(page) -> None:
+    """Version sincronica de cierre para contextos no async (main)."""
     closed = False
     for closer in (
         lambda: page.window.close(),
@@ -287,12 +264,102 @@ def _close_page(page) -> None:
         except Exception:
             continue
     if not closed:
-        # Ninguna API de cierre disponible
         os._exit(0)
         return
-    # flet puede no retornar de ft.app() tras cerrar la ventana: watchdog corto
-    # para no dejar el proceso colgado (deja grace para on_close de la app).
     threading.Timer(4.0, lambda: os._exit(0)).start()
+
+
+# -------------------------------------------------------------------- grab loop
+
+
+async def _grab(page, out: Path, wait: float, window_wait: float = 25.0, ready_timeout: float = 0.0) -> None:
+    # 0) Esperar el marcador G360_UI_READY (si se pidio). El tee ya esta
+    # instalado desde main() y captura la linea desde que arranca la app.
+    if ready_timeout > 0:
+        if not _wait_for_ready(ready_timeout):
+            print("G360_CAPTURE_ERROR:ready timeout", file=sys.stderr)
+            await _close_page(page)
+            os._exit(6)
+
+    # 1) Espera a que la ventana exista (la app puede tardar en construir el layout)
+    deadline = time.monotonic() + window_wait
+    rect = None
+    while time.monotonic() < deadline:
+        rect = _find_app_window()
+        if rect:
+            break
+        await asyncio.sleep(0.5)
+    if not rect:
+        print("G360_CAPTURE_ERROR:ventana de la app no encontrada", file=sys.stderr)
+        await _close_page(page)
+        return
+
+    try:
+        result = page.window.to_front()
+        if inspect.isawaitable(result):
+            await result
+    except Exception:
+        pass  # version sin to_front o sin page.window
+
+    await asyncio.sleep(wait)
+
+    # 2) API nativa flet 0.85: enable_screenshots + take_screenshot (antes de legacy)
+    data = None
+    try:
+        page.enable_screenshots = True
+        data = await page.take_screenshot()
+    except AttributeError:
+        data = None
+    except Exception as exc:
+        print(f"G360_CAPTURE_ERROR:take_screenshot fallo: {exc}", file=sys.stderr)
+        data = None
+
+    # 3) Legacy: page.screenshot_async() / page.screenshot()
+    if data is None:
+        try:
+            data = await page.screenshot_async()
+        except AttributeError:
+            data = None
+        except Exception as exc:
+            print(f"G360_CAPTURE_ERROR:screenshot_async fallo: {exc}", file=sys.stderr)
+
+    if data is None:
+        try:
+            data = page.screenshot()
+        except (AttributeError, TypeError):
+            data = None
+        except Exception as exc:
+            print(f"G360_CAPTURE_ERROR:screenshot fallo: {exc}", file=sys.stderr)
+
+    # 4) Fallback: captura de ventana Win32
+    if data is None:
+        loop = asyncio.get_event_loop()
+        try:
+            img = await loop.run_in_executor(None, _grab_window_sync, rect)
+        except Exception as exc:
+            print(f"G360_CAPTURE_ERROR:captura de ventana fallo: {exc}", file=sys.stderr)
+            await _close_page(page)
+            return
+        if not img:
+            print("G360_CAPTURE_ERROR:captura vacia", file=sys.stderr)
+            await _close_page(page)
+            return
+        out.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            img.save(out, format="PNG")
+        except Exception as exc:
+            print(f"G360_CAPTURE_ERROR:guardado PNG fallo: {exc}", file=sys.stderr)
+            await _close_page(page)
+            return
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(data)
+
+    print(f"G360_CAPTURE_OK:{out}")
+    await _close_page(page)
+
+
+# -------------------------------------------------------------------- entrypoint
 
 
 def _load_entry(entry: Path):
@@ -342,10 +409,12 @@ def main() -> int:
         print(f"G360_CAPTURE_ERROR:import fallo: {exc}", file=sys.stderr)
         return 4
 
-    # Espera al marcador de estado listo (ADV-010). Si no llega, error claro.
-    if not _wait_for_ready(args.ready_timeout):
-        print("G360_CAPTURE_ERROR:ready timeout", file=sys.stderr)
-        return 6
+    # Instalar tee de stdout ANTES de ft.app para capturar G360_UI_READY desde el arranque.
+    global _ready_found, _ready_tee
+    if args.ready_timeout > 0:
+        _ready_found = False
+        _ready_tee = _StdoutTee()
+        sys.stdout = _ready_tee
 
     def force_quit():
         print("G360_CAPTURE_ERROR:timeout alcanzado", file=sys.stderr)
@@ -358,9 +427,9 @@ def main() -> int:
             target(page)
         except Exception as exc:
             print(f"G360_CAPTURE_ERROR:main() fallo: {exc}", file=sys.stderr)
-            _close_page(page)
+            _close_page_sync(page)
             return
-        page.run_task(_grab, page, out, args.wait)
+        page.run_task(_grab, page, out, args.wait, 25.0, args.ready_timeout)
 
     import flet as ft
 

@@ -373,7 +373,7 @@ export async function runFletAdapter({
           uiState: state.name,
           theme,
           viewport,
-          readyTimeout: readyTimeout != null ? readyTimeout : undefined,
+          readyTimeout: readyTimeout != null ? readyTimeout : null,
         });
         results.push({
           state: state.name,

@@ -24,7 +24,29 @@ export const DESIGN_LINT_GLOBS = [
 ];
 
 /** Carpetas excluidas siempre. */
-export const DESIGN_LINT_EXCLUDE_DIRS = ['node_modules', 'dist', 'build', 'target', '.g360'];
+export const DESIGN_LINT_EXCLUDE_DIRS = [
+  'node_modules',
+  'dist',
+  'build',
+  'target',
+  '.g360',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.tox',
+  '.git',
+  '.next',
+  '.svelte-kit',
+  '.nuxt',
+  '.output',
+  '.cache',
+  '.parcel-cache',
+  '.turbo',
+  'coverage',
+];
 
 /** Nombres de colores CSS (lista fija, documented). Se excluyen transparent/currentColor/inherit (valores permitidos por el navegador). */
 export const CSS_NAMED_COLORS = new Set([

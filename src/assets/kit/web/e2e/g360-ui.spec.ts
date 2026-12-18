@@ -14,6 +14,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
@@ -30,8 +31,7 @@ function requireEnv(name: string): string {
 
 function readManifest() {
   const manifestPath = requireEnv(MANIFEST_ENV);
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const manifest = require(manifestPath);
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   if (!manifest || !Array.isArray(manifest.states) || !manifest.themes) {
     throw new Error(`Manifiesto ui-states invalido en ${manifestPath}: se esperan themes[] y states[].`);
   }
@@ -52,24 +52,23 @@ function shotFileName(state: string, theme: string, viewport: string): string {
 
 const manifest = readManifest();
 const shotsDir = requireEnv(SHOTS_DIR_ENV);
-const baseURL = process.env.G360_UI_BASE_URL ?? process.env.BASE_URL ?? 'http://localhost:5173';
 
 for (const theme of manifest.themes) {
   for (const state of manifest.states) {
     for (const viewport of ['desktop', 'mobile']) {
       const viewportSize =
-        viewport === 'desktop' ? { width: 1440, height: 900 } : { width: 390, height: 844 };
+        manifest.viewports?.[viewport] ?? (viewport === 'desktop' ? { width: 1440, height: 900 } : { width: 390, height: 844 });
       const fileName = shotFileName(state.name, theme, viewport);
       const shotPath = `${shotsDir}/${fileName}`;
 
-      test(`captura ${state.name} / ${theme} / ${viewport} -> ${fileName}`, async ({ page }) => {
+      test(`captura ${state.name} / ${theme} / ${viewport} -> ${fileName}`, async ({ page, baseURL }) => {
         // Viewport determinista (deviceScaleFactor 1 se setea en playwright.config del repo).
         await page.setViewportSize(viewportSize);
 
         // Tema oscuro/claro y movimiento reducido para capturas deterministas.
         await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 
-        const url = buildUrl(baseURL, state.route, state.name);
+        const url = buildUrl(baseURL ?? process.env.G360_UI_BASE_URL ?? 'http://localhost:5173', state.route, state.name);
         await page.goto(url, { waitUntil: 'domcontentloaded' });
 
         // Espera al selector de estado si el manifiesto lo declara; si no, espera a que haya contenido.

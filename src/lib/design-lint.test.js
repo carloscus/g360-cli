@@ -266,6 +266,35 @@ describe('design-lint motor', () => {
       expect(critical[0].file).toBe('src/app.css');
       fs.removeSync(dir);
     });
+
+    it('venv caches y otros directorios de entorno se excluyen (FIX-1: .venv no escanea site-packages)', () => {
+      const dir = makeProject({
+        'src/a.py': 'ft.Text(color="#00d084")',
+        '.venv/Lib/x.py': 'ft.Text(color="#ff0000")', // site-packages simulado: no debe escanearse
+        'venv/Lib/y.py': 'ft.Text(color="#ff0000")',
+        '__pycache__/z.py': 'ft.Text(color="#ff0000")',
+        '.pytest_cache/c.py': 'ft.Text(color="#ff0000")',
+        '.mypy_cache/m.py': 'ft.Text(color="#ff0000")',
+        '.ruff_cache/r.py': 'ft.Text(color="#ff0000")',
+        '.tox/t.py': 'ft.Text(color="#ff0000")',
+        '.git/HEAD': 'ref: refs/heads/main',
+        '.next/n.js': 'color: #ff0000;',
+        '.svelte-kit/s.js': 'color: #ff0000;',
+        '.nuxt/nuxt.js': 'color: #ff0000;',
+        '.output/o.css': 'background: #ff0000;',
+        '.cache/c.css': 'background: #ff0000;',
+        '.parcel-cache/p.js': 'color: #ff0000;',
+        '.turbo/t.js': 'color: #ff0000;',
+        'coverage/c.css': 'background: #ff0000;',
+      });
+      const res = runDesignLint(dir);
+      const critical = res.findings.filter((f) => f.severity === 'critical');
+      // Solo src/a.py debe reportar el color literal (critical=1)
+      expect(critical.length).toBe(1);
+      expect(critical[0].file).toBe('src/a.py');
+      expect(res.summary.files).toBe(1);
+      fs.removeSync(dir);
+    });
   });
 
   describe('exit codes y --strict', () => {

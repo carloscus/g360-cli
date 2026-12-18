@@ -240,7 +240,8 @@ describe('F0a: emisores nuevos', () => {
     const uiThemePath = path.join(tmpDir, PYTHON_UI_THEME);
     expect(fs.existsSync(uiThemePath)).toBe(true);
     const content = fs.readFileSync(uiThemePath, 'utf8');
-    expect(content).toContain('from core.g360_tokens import TOKENS');
+    expect(content).toContain('from .g360_tokens import TOKENS');
+    expect(content).toContain('from g360_tokens import TOKENS');
     expect(content).toContain('def color(role, theme=None):');
     expect(content).toContain('def space(role=\'md\'):');
     expect(content).toContain('def radius(role=\'radius\'):');

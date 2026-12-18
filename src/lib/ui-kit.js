@@ -22,6 +22,7 @@ import {
   mkdirSync,
   writeFileSync,
   accessSync,
+  realpathSync,
 } from 'node:fs';
 import { readJsonSafe } from './json-io.js';
 
@@ -164,6 +165,30 @@ export function requireTokensV2(fsLike, projectDir) {
    ======================================================================== */
 
 /**
+ * Resuelve el ancestro existente más cercano de `dirPath` usando realpath.
+ * Sube componente por componente hasta encontrar un camino que exista en disco
+ * y lo resuelve (seguindo symlinks de directorios intermedios). Si nada existe,
+ * devuelve el path original resuelto sin seguir symlinks.
+ * @param {string} dirPath
+ * @returns {string}
+ */
+function realpathAncestor(dirPath) {
+  let cursor = path.resolve(dirPath);
+  while (true) {
+    try {
+      return realpathSync(cursor);
+    } catch {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) {
+        // Llegamos a la raiz y no existe: devolver el path tal cual.
+        return cursor;
+      }
+      cursor = parent;
+    }
+  }
+}
+
+/**
  * Resuelve y valida que un destino quede contenido dentro de projectDir.
  * Rechaza rutas que escapen (..), rutas absolutas y symlinks.
  * @param {string} projectDir
@@ -175,6 +200,15 @@ export function validarDestino(projectDir, destRel) {
   const destAbs = path.resolve(projectAbs, destRel);
   // Rechaza rutas absolutas o con .. que escapen del proyecto.
   if (!destAbs.startsWith(projectAbs + path.sep) && destAbs !== projectAbs) {
+    return { ok: false, error: `Destino fuera del proyecto (contencion violada): ${destRel}` };
+  }
+  // Resuelve symlinks de ancestros existentes del proyecto y del destino,
+  // para no confiar solo en lstat del ultimo componente (un symlink intermedio
+  // puede redirigir el destino fuera del proyecto real).
+  const projectReal = realpathAncestor(projectAbs);
+  const destReal = realpathAncestor(destAbs);
+  // Si el destino real no queda contenido en el proyecto real, rechazamos.
+  if (!destReal.startsWith(projectReal + path.sep) && destReal !== projectReal) {
     return { ok: false, error: `Destino fuera del proyecto (contencion violada): ${destRel}` };
   }
   // Rechaza symlinks en el camino del destino (no se escriben sobre symlinks).

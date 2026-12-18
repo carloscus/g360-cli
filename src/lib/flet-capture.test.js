@@ -9,7 +9,7 @@ vi.mock('child_process', () => ({
 }));
 
 import { spawn } from 'child_process';
-import { captureFletApp } from '../lib/flet-capture.js';
+import { captureFletApp, estaDentroDelProyecto } from '../lib/flet-capture.js';
 
 describe('flet-capture', () => {
   let tmpDir;
@@ -121,5 +121,34 @@ describe('flet-capture', () => {
     const res = await captureFletApp({ entry, output });
     expect(res.ok).toBe(true);
     expect(spawn).toHaveBeenCalled();
+  });
+
+  describe('estaDentroDelProyecto (symlinks de ancestros)', () => {
+    it('camino feliz: ruta dentro del proyecto -> true', () => {
+      const inside = path.join(tmpDir, 'src', 'main.py');
+      expect(estaDentroDelProyecto(inside, tmpDir)).toBe(true);
+    });
+
+    it('ruta fuera del proyecto -> false', () => {
+      const outside = path.join(os.tmpdir(), 'fuera.py');
+      expect(estaDentroDelProyecto(outside, tmpDir)).toBe(false);
+    });
+
+    it('ruta dentro de symlink a dir fuera del proyecto -> false (FIX-3)', () => {
+      const fuera = fs.mkdtempSync(path.join(os.tmpdir(), 'g360-capture-fuera-'));
+      const linkDir = path.join(tmpDir, 'link');
+      try {
+        if (process.platform === 'win32') {
+          fs.symlinkSync(fuera, linkDir, 'junction');
+        } else {
+          fs.symlinkSync(fuera, linkDir, 'dir');
+        }
+      } catch (err) {
+        throw new Error(`No se pudo crear symlink/junction para test: ${err.message}`);
+      }
+      const dentroDelLink = path.join(linkDir, 'out.png');
+      expect(estaDentroDelProyecto(dentroDelLink, tmpDir)).toBe(false);
+      fs.removeSync(fuera);
+    });
   });
 });

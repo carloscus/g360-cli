@@ -34,7 +34,13 @@ from typing import Callable, Optional
 
 import flet as ft
 
-from core.g360_ui_theme import color, space, radius  # noqa: E402
+try:
+    from .g360_ui_theme import color, space, radius
+except ImportError:
+    try:
+        from g360_ui_theme import color, space, radius
+    except ImportError:
+        from core.g360_ui_theme import color, space, radius  # noqa: E402
 
 
 # ---------------------------------------------------------------------------

@@ -288,6 +288,7 @@ uiCmd
   .option('--offline', 'No instala browsers (adaptador web); falla si faltan en caché')
   .option('--strict', 'Falla si falta el manifiesto ui-states (exit 1)')
   .option('--json', 'Salida en JSON')
+  .option('--ready-timeout <ms>', 'Espera el marcador G360_UI_READY (adaptador Flet), ms')
   .action(async (projectPath, options) => {
     const code = await uiCheck(projectPath ?? '.', options);
     if (typeof code === 'number') process.exitCode = code;

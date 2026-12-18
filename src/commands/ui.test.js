@@ -132,6 +132,37 @@ describe('uiCheck command', () => {
     expect(parsed.exitCode).toBe(code);
   });
 
+  it('check --ready-timeout pasa el numero al adaptador flet', async () => {
+    writeManifest();
+    writeShotsGoldens();
+    fs.writeJsonSync(path.join(testDir, 'g360-tokens.json'), { schema: '2.0' });
+    let received;
+    const adapter = {
+      flet: {
+        captureFletApp: async (opts) => { received = opts.readyTimeout; return { ok: true }; },
+      },
+      web: {},
+    };
+    const code = await uiCheck(testDir, { readyTimeout: '2000' }, adapter);
+    expect(received).toBe(2000);
+  });
+
+  it('check sin --ready-timeout deja readyTimeout null en el adaptador flet', async () => {
+    writeManifest();
+    writeShotsGoldens();
+    fs.writeJsonSync(path.join(testDir, 'g360-tokens.json'), { schema: '2.0' });
+    let received;
+    const adapter = {
+      flet: {
+        captureFletApp: async (opts) => { received = opts.readyTimeout; return { ok: true }; },
+      },
+      web: {},
+    };
+    const code = await uiCheck(testDir, {}, adapter);
+    expect(received).toBeNull();
+    expect(code).toBe(EXIT_OK);
+  });
+
   it('check --contrast con manifiesto válido -> ejecuta contraste y retorna código definido', async () => {
     writeManifest();
     writeShotsGoldens();

@@ -999,7 +999,10 @@ API minima:
     radius()                     # radio base
 """
 
-from core.g360_tokens import TOKENS
+try:
+    from .g360_tokens import TOKENS
+except ImportError:
+    from g360_tokens import TOKENS
 
 
 def _theme(theme):
