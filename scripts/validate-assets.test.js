@@ -47,6 +47,13 @@ describe('scripts/validate-assets', () => {
     fs.copySync(path.join(ROOT, 'src/schemas/model-fallbacks-schema.json'), path.join(tmpRoot, 'src/schemas/model-fallbacks-schema.json'));
     fs.copySync(path.join(ROOT, 'src/schemas/model-equivalences-schema.json'), path.join(tmpRoot, 'src/schemas/model-equivalences-schema.json'));
     fs.copySync(path.join(ROOT, 'src/schemas/contract.schema.json'), path.join(tmpRoot, 'src/schemas/contract.schema.json'));
+
+    // Assets de signature (manifest + 3 archivos) para el gate signature-assets.
+    fs.copySync(path.join(ROOT, 'src/assets/signature/manifest.json'), path.join(tmpRoot, 'src/assets/signature/manifest.json'));
+    fs.copySync(path.join(ROOT, 'src/assets/signature/index.js'), path.join(tmpRoot, 'src/assets/signature/index.js'));
+    fs.copySync(path.join(ROOT, 'src/assets/signature/g360_flet/g360_signature.py'), path.join(tmpRoot, 'src/assets/signature/g360_flet/g360_signature.py'));
+    fs.copySync(path.join(ROOT, 'src/assets/signature/g360_flet/__init__.py'), path.join(tmpRoot, 'src/assets/signature/g360_flet/__init__.py'));
+
     const snippetsSrc = path.join(ROOT, 'src/assets/snippets/snippets.json');
     if (fs.existsSync(snippetsSrc)) {
       fs.copySync(snippetsSrc, path.join(tmpRoot, 'src/assets/snippets/snippets.json'));
@@ -126,5 +133,26 @@ describe('scripts/validate-assets', () => {
     const contenido = JSON.parse(despues.toString('utf8'));
     expect(contenido.version).toBe(2);
     expect(Object.keys(contenido.roles || {}).length).toBe(9);
+  });
+
+  it('sale con exit 1 cuando un hash de signature-assets no coincide', async () => {
+    const manifestPath = path.join(tmpRoot, 'src/assets/signature/manifest.json');
+    const manifest = fs.readJsonSync(manifestPath);
+    const firstFile = Object.keys(manifest.files)[0];
+    manifest.files[firstFile] = '0000000000000000000000000000000000000000000000000000000000000000';
+    fs.writeJsonSync(manifestPath, manifest, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('signature-assets');
+  });
+
+  it('sale con exit 1 cuando manifest.files esta vacio (files:{})', async () => {
+    const manifestPath = path.join(tmpRoot, 'src/assets/signature/manifest.json');
+    const manifest = fs.readJsonSync(manifestPath);
+    manifest.files = {};
+    fs.writeJsonSync(manifestPath, manifest, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('signature-assets');
   });
 });

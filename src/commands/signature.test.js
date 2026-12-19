@@ -133,6 +133,104 @@ describe('signature command', () => {
     });
   });
 
+  describe('WEB public/', () => {
+    const assetIndexPath = path.join(__dirname, '..', 'assets', 'signature', 'index.js');
+
+    beforeEach(async () => {
+      await fs.mkdirp(path.join(tmpDir, 'public'));
+      await fs.writeFile(path.join(tmpDir, 'index.html'), '<html><body></body></html>', 'utf8');
+    });
+
+    it('fresh: copia solo index.js a public/g360-signature.js, sin carpeta g360-signature, script type module', async () => {
+      const assetContent = await fs.readFile(assetIndexPath, 'utf8');
+
+      await runSignature('install', {});
+
+      const copied = await fs.readFile(path.join(tmpDir, 'public', 'g360-signature.js'), 'utf8');
+      expect(copied).toBe(assetContent);
+      expect(fs.existsSync(path.join(tmpDir, 'g360-signature'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, 'g360-signature', 'index.js'))).toBe(false);
+
+      const html = await fs.readFile(path.join(tmpDir, 'index.html'), 'utf8');
+      expect(html).toContain('<script type="module" src="/g360-signature.js"></script>');
+      expect(html).toContain('<g360-signature mode="powered"');
+      expect(html).not.toContain('unpkg.com');
+      expect(html).not.toContain('g360-signature/index.js');
+    });
+
+    it('reinstall sin force: avisa "ya se encuentra instalado" y no duplica script', async () => {
+      await runSignature('install', {});
+      const out = await runSignature('install', {});
+
+      expect(out).toContain('ya se encuentra instalado');
+
+      const html = await fs.readFile(path.join(tmpDir, 'index.html'), 'utf8');
+      const scriptCount = (html.match(/<script type="module" src="\/g360-signature\.js"><\/script>/g) || []).length;
+      expect(scriptCount).toBe(1);
+    });
+
+    it('--force con nueva posicion: 1 script, 1 componente, public/g360-signature.js presente', async () => {
+      await runSignature('install', {});
+      await runSignature('install', { force: true, mode: 'own', position: 'footer-left' });
+
+      const html = await fs.readFile(path.join(tmpDir, 'index.html'), 'utf8');
+      const compCount = (html.match(/<g360-signature/g) || []).length;
+      const scriptCount = (html.match(/<script type="module" src="\/g360-signature\.js"><\/script>/g) || []).length;
+      expect(compCount).toBe(1);
+      expect(scriptCount).toBe(1);
+      expect(html).toContain('mode="own"');
+      expect(html).toContain('position: static; float: left;');
+      expect(html).not.toContain('unpkg.com');
+      expect(fs.existsSync(path.join(tmpDir, 'public', 'g360-signature.js'))).toBe(true);
+    });
+
+    it('migracion legacy->public con --force: solo public/g360-signature.js, sin carpeta legacy', async () => {
+      const assetContent = await fs.readFile(assetIndexPath, 'utf8');
+      // Fixture legacy: carpeta g360-signature/ + bloque legacy en index.html.
+      await fs.mkdirp(path.join(tmpDir, 'g360-signature'));
+      await fs.writeFile(path.join(tmpDir, 'g360-signature', 'index.js'), '// legacy asset\n', 'utf8');
+      await fs.writeFile(
+        path.join(tmpDir, 'index.html'),
+        '<html>\n<body>\n  <!-- Firma Oficial G360 -->\n  <g360-signature mode="own" style="position: fixed;"></g360-signature>\n  <script src="g360-signature/index.js"></script>\n</body>\n</html>\n',
+        'utf8'
+      );
+
+      await runSignature('install', { force: true, mode: 'powered' });
+
+      const copied = await fs.readFile(path.join(tmpDir, 'public', 'g360-signature.js'), 'utf8');
+      expect(copied).toBe(assetContent);
+      expect(fs.existsSync(path.join(tmpDir, 'g360-signature'))).toBe(false);
+      expect(fs.existsSync(path.join(tmpDir, 'g360-signature', 'index.js'))).toBe(false);
+
+      const html = await fs.readFile(path.join(tmpDir, 'index.html'), 'utf8');
+      const compCount = (html.match(/<g360-signature/g) || []).length;
+      const scriptCount = (html.match(/<script type="module" src="\/g360-signature\.js"><\/script>/g) || []).length;
+      expect(compCount).toBe(1);
+      expect(scriptCount).toBe(1);
+      expect(html).toContain('<script type="module" src="/g360-signature.js"></script>');
+      expect(html).toContain('<g360-signature mode="powered"');
+      expect(html).not.toContain('g360-signature/index.js');
+      expect(html).not.toContain('unpkg.com');
+    });
+
+    it('--force no borra lineas ajenas ni lineas en blanco del HTML', async () => {
+      await fs.writeFile(
+        path.join(tmpDir, 'index.html'),
+        '<html>\n<!-- nota: no tocar g360-signature -->\n\n<body>\n  <h1>Hola</h1>\n</body>\n</html>\n',
+        'utf8'
+      );
+
+      await runSignature('install', { force: true, mode: 'powered' });
+
+      const html = await fs.readFile(path.join(tmpDir, 'index.html'), 'utf8');
+      expect(html).toContain('<!-- nota: no tocar g360-signature -->');
+      // las lineas en blanco del original deben mantenerse (sin colapso agresivo)
+      expect(html).toContain('\n\n<body>');
+      expect(html).toContain('<script type="module" src="/g360-signature.js"></script>');
+      expect(html).toContain('<g360-signature mode="powered"');
+    });
+  });
+
   describe('FLET', () => {
     const writeFletFixture = async (dir) => {
       await fs.writeFile(path.join(dir, 'pyproject.toml'), '[project]\nname = "demo"\ndependencies = ["flet"]\n', 'utf8');

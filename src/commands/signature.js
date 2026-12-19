@@ -164,31 +164,57 @@ async function installWeb(targetDir, { force, mode, version, position }) {
   const sigDir = path.join(targetDir, 'g360-signature');
   const localIndexPath = path.join(sigDir, 'index.js');
 
+  // Convencion web: si el proyecto tiene carpeta public/ se instala un unico
+  // archivo en public/g360-signature.js (script type=module "/g360-signature.js")
+  // sin crear g360-signature/ ni copiar la carpeta flet. Si no hay public/ se
+  // mantiene el modo legacy (g360-signature/index.js).
+  const publicDir = path.join(targetDir, 'public');
+  const hasPublic = fs.existsSync(publicDir) && fs.statSync(publicDir).isDirectory();
+  const publicJsPath = path.join(publicDir, 'g360-signature.js');
+
   // Offline-first / version fijada: copiar el asset local ANTES de resolver el
   // <script src>. Así, en instalacion limpia el HTML queda con la copia local
-  // (mismo archivo que src/assets/signature/index.js) y no con unpkg.
-  // unpkg solo se usa como fallback si no existe el archivo local tras copiar.
+  // y no con unpkg. unpkg solo se usa como fallback si no existe el local.
   if (force) {
-    htmlContent = htmlContent.replace(/\n.*g360-signature.*\n/g, '\n');
+    // Limpieza ACOTADA: solo lo que inserta la CLI (componente, scripts y
+    // comentario de firma). No tocar lineas ajenas del HTML del usuario.
+    htmlContent = htmlContent.replace(/^[ \t]*<g360-signature\b[^>]*>\s*<\/g360-signature>[ \t]*\r?\n?/gm, '');
     htmlContent = htmlContent.replace(/<script[^>]*unpkg\.com\/g360-signature[^>]*><\/script>/g, '');
     htmlContent = htmlContent.replace(/<script[^>]*g360-signature\/index\.js[^>]*><\/script>/g, '');
+    htmlContent = htmlContent.replace(/<script[^>]*\/g360-signature\.js[^>]*><\/script>/g, '');
     htmlContent = htmlContent.replace(/^[ \t]*<!-- Firma Oficial G360 -->[ \t]*\r?\n?/gm, '');
-    htmlContent = htmlContent.replace(/\n\s*\n/g, '\n');
-    fs.removeSync(sigDir);
+    if (fs.existsSync(sigDir)) fs.removeSync(sigDir);
+    if (hasPublic && fs.existsSync(publicJsPath)) fs.removeSync(publicJsPath);
   } else if (htmlContent.includes('g360-signature')) {
     console.log(chalk.yellow('⚠️  g360-signature ya se encuentra instalado'));
     console.log(chalk.gray('Usa --force para reinstalar'));
     return;
   }
 
-  if (!fs.existsSync(localIndexPath)) {
+  if (hasPublic) {
+    // Modo public/: unico archivo local, sin carpeta g360-signature/.
+    // Sin --force no sobrescribir si ya existe (simetria con legacy).
+    if (!fs.existsSync(publicJsPath)) {
+      fs.copySync(path.join(SIGNATURE_ASSETS, 'index.js'), publicJsPath);
+      console.log(chalk.gray(`  Archivo copiado a public/g360-signature.js`));
+    } else if (!force) {
+      console.log(chalk.gray(`  public/g360-signature.js ya existe (usa --force para sobrescribir)`));
+    } else {
+      fs.copySync(path.join(SIGNATURE_ASSETS, 'index.js'), publicJsPath);
+      console.log(chalk.gray(`  Archivo copiado a public/g360-signature.js`));
+    }
+  } else if (!fs.existsSync(localIndexPath)) {
     fs.copySync(SIGNATURE_ASSETS, sigDir);
     console.log(chalk.gray('  Archivos copiados a g360-signature/'));
   }
 
-  const hasLocalIndex = fs.existsSync(localIndexPath);
-  const scriptSrc = hasLocalIndex
-    ? '    <script src="g360-signature/index.js"></script>'
+  const hasLocalScript = hasPublic
+    ? fs.existsSync(publicJsPath)
+    : fs.existsSync(localIndexPath);
+  const scriptSrc = hasLocalScript
+    ? hasPublic
+      ? '    <script type="module" src="/g360-signature.js"></script>'
+      : '    <script src="g360-signature/index.js"></script>'
     : '    <script src="https://unpkg.com/g360-signature@latest/index.js"></script>';
 
   const versionAttr = version ? ` version="${version}"` : '';
@@ -199,7 +225,9 @@ async function installWeb(targetDir, { force, mode, version, position }) {
     <g360-signature mode="${mode}"${versionAttr} style="${positionStyle}"></g360-signature>
 `;
 
-  if (!htmlContent.includes('g360-signature/index.js') && !htmlContent.includes('unpkg.com/g360-signature')) {
+  if (!htmlContent.includes('g360-signature/index.js')
+    && !htmlContent.includes('unpkg.com/g360-signature')
+    && !htmlContent.includes('/g360-signature.js')) {
     htmlContent = htmlContent.replace('</body>', `${scriptSrc}\n  </body>`);
   }
   if (!htmlContent.includes('<g360-signature')) {

@@ -1,5 +1,5 @@
 /**
- * g360-signature v1.1.0
+ * g360-signature v1.2.0
  * Web component para branding G360 - Sin Shadow DOM
  */
 

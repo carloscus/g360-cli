@@ -553,7 +553,14 @@ g360 convert . --skill corporativo-movil --force
 
 ### `g360 signature`
 
-Instala el componente de firma oficial G360 en proyectos web.
+Instala el componente de firma oficial G360 en proyectos web o Flet.
+
+**Origen del asset:** los archivos se sincronizan del repo `g360-signature`
+(v1.2.0) a `src/assets/signature/` (index.js, g360_flet/g360_signature.py,
+g360_flet/__init__.py + manifest.json con sha256). El gate
+`node scripts/validate-assets` verifica que existan y que los hashes coincidan;
+para actualizar: `node scripts/sync-signature-assets.mjs --source
+<ruta-del-repo-g360-signature> [--check]`.
 
 ```bash
 g360 signature install [opciones]
@@ -563,16 +570,42 @@ g360 signature install [opciones]
 
 | Opción | Descripción | Valor por defecto |
 |--------|-------------|-------------------|
-| `-p, --path <ruta>` | Ruta al index.html | `.` |
-| `--force` | Reinstalar si ya existe | `false` |
+| `-p, --path <ruta>` | Ruta al proyecto (contiene index.html) | `.` |
+| `--force` | Reinstalar si ya existe / sobrescribir | `false` |
+| `--mode <modo>` | `powered` o `own` | `powered` |
+| `--version <ver>` | Atributo version del componente | (ninguno) |
+| `--position <pos>` | Posicion web (bottom-right, bottom-left, bottom-center, footer-right, footer-left) o flet (sidebar, footer, fixed-bottom, header) | `bottom-right` |
+| `--interactive` | Elegir modo y posicion por consola | `false` |
+
+**Convencion web:**
+
+- Si el proyecto tiene carpeta `public/`: se copia solo el asset local a
+  `public/g360-signature.js` y se inserta
+  `<script type="module" src="/g360-signature.js"></script>` (offline-first,
+  sin `g360-signature/` ni carpeta flet).
+- Si no hay `public/`: se copia `src/assets/signature/` a `g360-signature/`
+  e inserta `<script src="g360-signature/index.js"></script>`.
+- El componente `<g360-signature mode="..." version="..." style="...">` se
+  inserta antes de `</body>` con la posicion elegida.
+
+**Flet:**
+
+- Copia `g360_flet/g360_signature.py` a `src/core/components/g360_signature.py`
+  (Flet >= 1.0), crea `__init__.py` y agrega import + llamada en `src/main.py`.
 
 **Ejemplos:**
 
 ```bash
-# Instalar en el directorio actual
-g360 signature install
+# Web con public/ (convencion actual)
+g360 signature install --path ./mi-proyecto
 
-# Forzar reinstalación
+# Web legacy (sin public/)
+g360 signature install --path ./mi-proyecto --position bottom-left
+
+# Flet (pyproject.toml con flet)
+g360 signature install --path ./mi-app-flet --position footer --mode own --version 1.0
+
+# Forzar reinstalacion
 g360 signature install --force
 ```
 

@@ -1,0 +1,10 @@
+{
+  "name": "g360-signature",
+  "version": "1.2.0",
+  "repo": "https://github.com/carloscus/g360-signature",
+  "files": {
+    "index.js": "82c5f79ca06e5c4e5380592b13fd0a1ac00a25c28f863d8032105871a7bec07d",
+    "g360_flet/g360_signature.py": "b203a9fd672ae80b6cf5f1cb6780edc674a4b6cd4fbcfec0e060b8f54c266ea3",
+    "g360_flet/__init__.py": "a6343039388d13730724d0356eebd1575f2526ab839203c1c7839623ee5a9457"
+  }
+}

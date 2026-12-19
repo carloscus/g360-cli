@@ -5,6 +5,7 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import crypto from 'node:crypto';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { assetValidator } from '../src/lib/asset-validator.js';
 import { normalizeFallbacks } from '../src/lib/model-config.js';
@@ -108,7 +109,62 @@ try {
   fail(`model-equivalences-schema: no se pudo leer "${equivalencesPath}" o el schema "${equivalencesSchemaPath}": ${err.message}.`);
 }
 
-// 5. Prompt bodies: exactamente 9 roles, archivos no vacíos y sin frontmatter YAML.
+// 5. signature-assets: manifest + hashes de los 3 archivos esperados + version sincronizada con __init__.py.
+const EXPECTED_FILES = ['index.js', 'g360_flet/g360_signature.py', 'g360_flet/__init__.py'];
+const signatureDir = path.join(ROOT, 'src/assets/signature');
+const manifestPath = path.join(signatureDir, 'manifest.json');
+let signatureOk = true;
+try {
+  const manifest = fs.readJsonSync(manifestPath);
+  if (!manifest.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)) {
+    fail(`signature-assets: manifest.files debe ser un objeto con los 3 archivos esperados (${EXPECTED_FILES.join(', ')}).`);
+    signatureOk = false;
+  } else {
+    const claves = Object.keys(manifest.files);
+    const faltan = EXPECTED_FILES.filter((f) => !claves.includes(f));
+    const sobran = claves.filter((f) => !EXPECTED_FILES.includes(f));
+    if (faltan.length || sobran.length) {
+      fail(`signature-assets: manifest.files claves esperadas ${EXPECTED_FILES.join(', ')}, obtuvo ${JSON.stringify(claves)}${faltan.length ? ' faltan: ' + faltan.join(', ') : ''}${sobran.length ? ' sobran: ' + sobran.join(', ') : ''}.`);
+      signatureOk = false;
+    } else {
+      const initPath = path.join(signatureDir, 'g360_flet', '__init__.py');
+      const initSrc = fs.readFileSync(initPath, 'utf8');
+      const m = initSrc.match(/^__version__\s*=\s*["']([^"']+)["']/m);
+      if (!m) {
+        fail(`signature-assets: no se encontro __version__ en "${initPath}".`);
+        signatureOk = false;
+      } else {
+        const initVersion = m[1];
+        if (manifest.version !== initVersion) {
+          fail(`signature-assets: manifest.version=${manifest.version} != __init__.py __version__=${initVersion}.`);
+          signatureOk = false;
+        }
+      }
+      for (const rel of EXPECTED_FILES) {
+        const fpath = path.join(signatureDir, rel);
+        if (!fs.existsSync(fpath)) {
+          fail(`signature-assets: falta en disco "${rel}".`);
+          signatureOk = false;
+          continue;
+        }
+        const expected = manifest.files[rel];
+        const actual = crypto.createHash('sha256').update(
+          fs.readFileSync(fpath, 'utf8').replace(/\r\n/g, '\n'), 'utf8'
+        ).digest('hex');
+        if (actual !== expected) {
+          fail(`signature-assets: hash mismatch "${rel}" (esperado ${expected.slice(0, 12)}... obtuvo ${actual.slice(0, 12)}...).`);
+          signatureOk = false;
+        }
+      }
+      if (signatureOk) ok(`signature-assets: v${manifest.version} (${EXPECTED_FILES.length} archivos, hashes ok)`);
+    }
+  }
+} catch (err) {
+  fail(`signature-assets: no se pudo leer "${manifestPath}": ${err.message}.`);
+  signatureOk = false;
+}
+
+// 5b. Prompt bodies: exactamente 9 roles, archivos no vacíos y sin frontmatter YAML.
 const promptRoles = listPromptRoles();
 if (promptRoles.length !== 9) {
   fail(`prompt-bodies: se esperaban 9 roles, se encontraron ${promptRoles.length}: ${promptRoles.join(', ')}.`);
