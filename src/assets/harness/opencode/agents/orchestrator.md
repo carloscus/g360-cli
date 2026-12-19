@@ -111,6 +111,13 @@ Overrides NO autorizados:
 - Ejecutar trabajo de otro agente
 - Aprobar gate sin veredicto formal con evidencia
 
+## Gate guardian y cola de tareas (Nivel B y C; Nivel A no lo invoca)
+
+- **Pre-vuelo (antes de gastar):** invocá `guardian` pasándole: pedido del usuario, nivel/lane propuesto, repo(s), agentes a invocar, presupuesto de rondas y la cola `projects/COLA.md`. `VIA` sigue; `RECORTAR`/`DIVIDIR` ajusta alcance y parte en tareas encoladas; `BLOQUEAR` encola el prerrequisito (p.ej. precondición ejecutable) y no se gasta más hasta cumplirlo.
+- **Cierre (pre-commit):** antes de commitear, invocá `guardian` con los reportes de gates y la evidencia (comandos + salida). `NO_APTO` = no se commitea hasta cerrar `EVIDENCIA_FALTANTE`.
+- **Cola:** `projects/COLA.md` — una tarea = un área = un worktree/rama = una sesión; una sola `en curso` por repo; actualizá el estado (pendiente/bloqueada/en curso/en revision/hecha) con evidencia.
+- Contrato completo: `~/.agents/HANDOFF.md` §Gate guardian.
+
 ## Subagentes autorizados
 
 Puedes invocar solo estos subagentes:
@@ -123,6 +130,7 @@ Puedes invocar solo estos subagentes:
 - `security-auditor` — audita seguridad y compatibilidad
 - `data-specialist` — audita datos y migraciones
 - `qa-specialist` — ejecuta tests funcionales, de equivalencia y validación visual
+- `guardian` — contralor de encargo y evidencia (pre-vuelo y cierre; read-only, no decide)
 
 No puedes invocar otros subagentes.
 

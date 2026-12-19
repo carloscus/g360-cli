@@ -19,6 +19,7 @@ Sistema de coordinación multiagente basado en el método **Elefante–Goldfish*
 | `security-auditor` | Busca credenciales, CVEs, rupturas de contrato | Editar archivos |
 | `data-specialist` | Audita schemas, migraciones, contratos de datos | Migrar/borrar datos |
 | `qa-specialist` | Corre la suite de tests y reporta | Editar código |
+| `guardian` | Contralor de encargo y evidencia (pre-vuelo/cierre), read-only | No decide ni reemplaza gates |
 
 ### Niveles de complejidad
 

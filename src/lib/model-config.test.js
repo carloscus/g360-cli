@@ -148,12 +148,13 @@ describe('model-config — endurecimiento de contrato v2 (Tramo 2 C3)', () => {
       }).toThrow();
     });
 
-    it('archivo v2 válido devuelve Set de 9 roles con evaluator', () => {
+    it('archivo v2 válido devuelve Set de 10 roles con evaluator', () => {
       const raw = fs.readJsonSync(FALLBACKS_PATH);
       const normalizado = normalizeFallbacks(raw);
       const rolesSet = new Set(Object.keys(normalizado));
-      expect(rolesSet.size).toBe(9);
+      expect(rolesSet.size).toBe(10);
       expect(rolesSet.has('evaluator')).toBe(true);
+      expect(rolesSet.has('guardian')).toBe(true);
     });
   });
 });

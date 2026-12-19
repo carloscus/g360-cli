@@ -27,6 +27,7 @@ Define el modelo primario y los fallbacks de cada rol del sistema multiagente G3
 | qa-specialist | agnes/agnes-2.5-flash | opencode-go/minimax-m3.1-flash#high | opencode/glm-5.3-flash#none |
 | security-auditor | opencode/deepseek-v4.1-flash-free#low | opencode-go/deepseek-v4.1-flash#low | opencode/minimax-m3.1-flash-free#low |
 | data-specialist | opencode/deepseek-v4.1-flash-free#low | opencode-go/deepseek-v4.1-flash#low | agnes/agnes-3.0-flash#low |
+| guardian | opencode-go/minimax-m3.1-flash#high | agnes/agnes-2.5-flash | opencode/glm-5.3-flash#none |
 
 ## Sección Kilo (mapa actual)
 
@@ -39,5 +40,6 @@ Define el modelo primario y los fallbacks de cada rol del sistema multiagente G3
 - g360-qa-specialist → kilo/kilo-auto/free
 - g360-security-auditor → kilo/kilo-auto/free
 - g360-data-specialist → kilo/kilo-auto/free
+- g360-guardian → kilo/kilo-auto/free
 
 Nota: fallbacks de Kilo via config/override con mismo criterio de fila o `kilo/kilo-auto/free`.

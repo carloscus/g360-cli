@@ -81,6 +81,15 @@
       ],
       "costo": "alto",
       "proveedor_verificado": "opencode"
+    },
+    "guardian": {
+      "primary": "opencode-go/minimax-m3.1-flash#high",
+      "fallbacks": [
+        "agnes/agnes-2.5-flash",
+        "opencode/glm-5.3-flash#none"
+      ],
+      "costo": "alto",
+      "proveedor_verificado": "opencode-go"
     }
   }
 }

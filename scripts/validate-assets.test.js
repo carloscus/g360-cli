@@ -132,7 +132,7 @@ describe('scripts/validate-assets', () => {
     );
     const contenido = JSON.parse(despues.toString('utf8'));
     expect(contenido.version).toBe(2);
-    expect(Object.keys(contenido.roles || {}).length).toBe(9);
+    expect(Object.keys(contenido.roles || {}).length).toBe(10);
   });
 
   it('sale con exit 1 cuando un hash de signature-assets no coincide', async () => {

@@ -8,14 +8,15 @@ import path from 'path';
 import { listPromptRoles, loadPromptBody, PROMPTS_DIR } from './prompt-catalog.js';
 
 describe('prompt-catalog — listPromptRoles', () => {
-  it('retorna exactamente 9 roles ordenados alfabéticamente', () => {
+  it('retorna exactamente 10 roles ordenados alfabéticamente', () => {
     const roles = listPromptRoles();
-    expect(roles.length).toBe(9);
+    expect(roles.length).toBe(10);
     expect(roles).toEqual([
       'adversary',
       'architect',
       'data-specialist',
       'evaluator',
+      'guardian',
       'orchestrator',
       'proposer',
       'qa-specialist',

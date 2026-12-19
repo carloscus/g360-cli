@@ -192,7 +192,7 @@ flowchart TD
     ASSETS["Assets<br/>templates · brand · signature · ingestion · harness"]
     PY["g360-core (PyPI)<br/>commercial_engine · pipeline · batch_processor"]
     ERP["Datos ERP<br/>.xls · .xlsx · .csv"]
-    IA["Sistema Multiagente<br/>orchestrator · architect · proposer · adversary · evaluator · reviewer · security-auditor · data-specialist · qa-specialist"]
+    IA["Sistema Multiagente<br/>orchestrator · architect · proposer · adversary · evaluator · reviewer · security-auditor · data-specialist · qa-specialist · guardian"]
 
     CLI --> CMD
     CMD --> LIB
@@ -838,6 +838,7 @@ g360 setup --platform all
 | `security-auditor` | Busca credenciales, CVEs, rupturas de contrato | opencode/glm-5.3-flash | `#low` | ✓ subagent | ✓ g360-security-auditor | — |
 | `data-specialist` | Audita schemas, migraciones, contratos de datos | opencode/glm-5.3-flash | `#low` | ✓ subagent | ✓ g360-data-specialist | — |
 | `qa-specialist` | Ejecuta tests, valida equivalencia y visual | nvidia/minimaxai/minimax-m3.1-flash | `#none` | ✓ subagent | ✓ g360-qa-specialist | — |
+| `guardian` | Contralor de encargo y evidencia (pre-vuelo/cierre), read-only | opencode-go/minimax-m3.1-flash | `#high` | ✓ subagent | ✓ g360-guardian | — |
 
 > Las variantes (`#none`, `#low`, `#high`, `#max`) controlan el nivel de razonamiento ampliado por modelo. Se asignan según coste del error: reviewer → `#max` (gate crítico), orchestrator → `#high`, auditores → `#low`, implementación/QA → `#none`. Ver `docs/decisions.md`.
 

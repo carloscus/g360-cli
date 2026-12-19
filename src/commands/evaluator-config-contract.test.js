@@ -44,7 +44,8 @@ describe('loadConfigRoles — contrato de configuración (celdas 1-4)', () => {
     expect(roles).toBeInstanceOf(Set);
     expect(roles.has('evaluator')).toBe(true);
     expect(roles.has('architect')).toBe(true);
-    expect(roles.size).toBe(9);
+    expect(roles.has('guardian')).toBe(true);
+    expect(roles.size).toBe(10);
   });
 
   it('celda 2: archivo inexistente lanza (fail-loud)', () => {

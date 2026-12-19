@@ -3,7 +3,7 @@ import { normalizeFallbacks, loadFallbacks } from './model-resolver.js';
 
 describe('Adaptador JSON v1/v2 (P2.4)', () => {
   describe('Formato v1 (arreglos en raíz)', () => {
-    it('normaliza configuración v1 válida con 9 roles', () => {
+    it('normaliza configuración v1 válida', () => {
       const v1 = {
         reviewer: ['opencode-go/beam-free#max', 'opencode/minimax-m3.1-flash-free#max'],
         architect: ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none']

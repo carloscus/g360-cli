@@ -212,22 +212,22 @@ describe('setup funciones críticas sin cobertura directa', () => {
     expect(fs.readFileSync(modelos, 'utf8').length).toBeGreaterThan(0);
   });
 
-  it('opencode agents/ tiene 9 .md sin guardian y agents-extra tiene guardian.md', () => {
+  it('opencode agents/ tiene 10 .md incl guardian y NO existe agents-extra', () => {
     const agentsDir = path.join(__dirname, '..', 'assets', 'harness', 'opencode', 'agents');
     const extraDir = path.join(__dirname, '..', 'assets', 'harness', 'opencode', 'agents-extra');
     const agentFiles = fs.readdirSync(agentsDir).filter((f) => f.endsWith('.md'));
-    const extraFiles = fs.readdirSync(extraDir).filter((f) => f.endsWith('.md'));
-    expect(agentFiles.length).toBe(9);
-    expect(agentFiles).not.toContain('guardian.md');
-    expect(extraFiles).toContain('guardian.md');
+    expect(agentFiles.length).toBe(10);
+    expect(agentFiles).toContain('guardian.md');
+    expect(fs.existsSync(extraDir)).toBe(false);
   });
 
-  it('installPlatform opencode copia agents-extra/guardian.md a destino', async () => {
+  it('installPlatform opencode instala guardian.md en agents/ y NO crea agents-extra', async () => {
     await setup({ platform: 'opencode', dryRun: false, reset: false });
 
-    const guardian = path.join(home, '.config', 'opencode', 'agents-extra', 'guardian.md');
+    const guardian = path.join(home, '.config', 'opencode', 'agents', 'guardian.md');
     expect(fs.existsSync(guardian)).toBe(true);
     expect(fs.readFileSync(guardian, 'utf8').length).toBeGreaterThan(0);
+    expect(fs.existsSync(path.join(home, '.config', 'opencode', 'agents-extra'))).toBe(false);
   });
 
   it('isPlatformInstalled returns true when config exists (opencode skipped)', async () => {
@@ -246,7 +246,7 @@ describe('setup funciones críticas sin cobertura directa', () => {
   });
 });
 
-describe('coherencia de 9 roles (proposer, evaluator, adversary)', () => {
+describe('coherencia de 10 roles (proposer, evaluator, adversary, guardian)', () => {
   const AGENTS_DIR = path.join(
     __dirname,
     '..',
@@ -274,11 +274,12 @@ describe('coherencia de 9 roles (proposer, evaluator, adversary)', () => {
     'proposer',
     'evaluator',
     'adversary',
+    'guardian',
   ];
 
-  it('assets tiene exactamente 9 agentes .md (sin hardcodear en dry-run)', () => {
+  it('assets tiene exactamente 10 agentes .md (sin hardcodear en dry-run)', () => {
     const files = fs.readdirSync(AGENTS_DIR).filter((f) => f.endsWith('.md'));
-    expect(files.length).toBe(9);
+    expect(files.length).toBe(10);
     for (const rol of rolesEsperados) {
       expect(files).toContain(`${rol}.md`);
     }
@@ -299,7 +300,7 @@ describe('coherencia de 9 roles (proposer, evaluator, adversary)', () => {
     }
   });
 
-  it('DEFAULT_OPENCODE_CONFIG declara los 9 agentes', () => {
+  it('DEFAULT_OPENCODE_CONFIG declara los 10 agentes', () => {
     const src = fs.readFileSync(SETUP_SRC, 'utf8');
     for (const rol of rolesEsperados) {
       // Cada rol tiene una entrada `rol: {` en el objeto agents (4 espacios)
@@ -307,9 +308,9 @@ describe('coherencia de 9 roles (proposer, evaluator, adversary)', () => {
     }
   });
 
-  it('orchestrator.permissions permite invocar a proposer, evaluator y adversary', () => {
+  it('orchestrator.permissions permite invocar a proposer, evaluator, adversary y guardian', () => {
     const src = fs.readFileSync(SETUP_SRC, 'utf8');
-    for (const rol of ['proposer', 'evaluator', 'adversary']) {
+    for (const rol of ['proposer', 'evaluator', 'adversary', 'guardian']) {
       expect(src).toContain(`resource: '${rol}', effect: 'allow'`);
     }
   });
@@ -322,6 +323,16 @@ describe('coherencia de 9 roles (proposer, evaluator, adversary)', () => {
     expect(src).toContain("'g360-proposer': 'allow'");
     expect(src).toContain("'g360-evaluator': 'allow'");
     expect(src).toContain("'g360-adversary': 'allow'");
+  });
+
+  it('DEFAULT_KILO_CONFIG declara g360-guardian con model/prompt/permisos y allowlist', () => {
+    const src = fs.readFileSync(SETUP_SRC, 'utf8');
+    expect(src).toContain("'g360-guardian': {");
+    expect(src).toContain(`model: resolveModelForTui('guardian', 'kilo') || 'kilo/kilo-auto/free',`);
+    expect(src).toContain(`prompt: loadPromptBody('guardian'),`);
+    expect(src).toContain(`maxSteps: 10,`);
+    expect(src).toContain(`{ action: 'subagent', resource: 'guardian', effect: 'allow' },`);
+    expect(src).toContain("'g360-guardian': 'allow'");
   });
 
   it('model-fallbacks.json tiene entrada para cada rol y resolveModel !== null', async () => {
@@ -348,5 +359,14 @@ describe('coherencia de 9 roles (proposer, evaluator, adversary)', () => {
       expect(src).toContain(`{ action: 'shell', resource: 'git show*', effect: 'allow' },`);
       expect(src).toContain(`{ action: 'shell', resource: 'git status*', effect: 'allow' },`);
     }
+  });
+
+  it('DEFAULT_OPENCODE_CONFIG declara guardian (model opencode-go/minimax-m3.1-flash#high, steps 10, sin prompt, perms shell git)', () => {
+    const src = fs.readFileSync(SETUP_SRC, 'utf8');
+    expect(src).toContain(`guardian: {`);
+    expect(src).toContain(`model: resolveModelForTui('guardian', 'opencode') || 'opencode-go/minimax-m3.1-flash#high',`);
+    expect(src).toContain(`steps: 10,`);
+    expect(src).toContain(`{ action: 'shell', resource: 'git status*', effect: 'allow' },`);
+    expect(src).toContain(`{ action: 'shell', resource: '*', effect: 'deny' },`);
   });
 });

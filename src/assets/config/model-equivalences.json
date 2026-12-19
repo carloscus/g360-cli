@@ -198,6 +198,28 @@
           "tui_ids": { "opencode": "opencode/glm-5.3-flash#xhigh", "kilo": "kilo/kilo-auto/free" }
         }
       ]
+    },
+    "guardian": {
+      "models": [
+        {
+          "canonical": "opencode-go/minimax-m3.1-flash#high",
+          "family": "minimax-m3.1-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode-go/minimax-m3.1-flash#high", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "agnes/agnes-2.5-flash",
+          "family": "agnes-2.5-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "agnes/agnes-2.5-flash", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "opencode/glm-5.3-flash#none",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "opencode/glm-5.3-flash#none", "kilo": "kilo/kilo-auto/free" }
+        }
+      ]
     }
   }
 }

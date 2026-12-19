@@ -29,12 +29,18 @@ const baseValido = {
 };
 
 describe('model-fallbacks-schema', () => {
-  it('acepta el JSON v2 válido del repo (9 roles, 21 IDs)', () => {
+  it('acepta el JSON v2 válido del repo (10 roles, 30 IDs)', () => {
     const fallbacks = fs.readJsonSync(
       path.join(ROOT, 'src/assets/config/model-fallbacks.json')
     );
     expect(compileSchema(fallbacks)).toBe(true);
-    expect(Object.keys(fallbacks.roles).length).toBe(9);
+    expect(Object.keys(fallbacks.roles).length).toBe(10);
+    expect(fallbacks.roles.guardian).toBeDefined();
+    expect(fallbacks.roles.guardian.primary).toBe('opencode-go/minimax-m3.1-flash#high');
+    expect(fallbacks.roles.guardian.fallbacks).toEqual([
+      'agnes/agnes-2.5-flash',
+      'opencode/glm-5.3-flash#none',
+    ]);
   });
 
   it('rechaza version distinta de 2 (AD-5 / V-5)', () => {

@@ -164,10 +164,10 @@ try {
   signatureOk = false;
 }
 
-// 5b. Prompt bodies: exactamente 9 roles, archivos no vacíos y sin frontmatter YAML.
+// 5b. Prompt bodies: exactamente 10 roles, archivos no vacíos y sin frontmatter YAML.
 const promptRoles = listPromptRoles();
-if (promptRoles.length !== 9) {
-  fail(`prompt-bodies: se esperaban 9 roles, se encontraron ${promptRoles.length}: ${promptRoles.join(', ')}.`);
+if (promptRoles.length !== 10) {
+  fail(`prompt-bodies: se esperaban 10 roles, se encontraron ${promptRoles.length}: ${promptRoles.join(', ')}.`);
 } else {
   let promptsOk = true;
   for (const role of promptRoles) {
@@ -190,7 +190,7 @@ if (promptRoles.length !== 9) {
       promptsOk = false;
     }
   }
-  if (promptsOk) ok(`prompt-bodies: 9 roles validos, no vacios y sin frontmatter (${promptRoles.join(', ')}).`);
+  if (promptsOk) ok(`prompt-bodies: 10 roles validos, no vacios y sin frontmatter (${promptRoles.join(', ')}).`);
 }
 
 // 5b. contract.schema.json: compilar el meta-schema con ajv y validar un contrato de ejemplo (gate E13).

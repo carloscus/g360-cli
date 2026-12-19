@@ -143,15 +143,28 @@ describe('model-equivalences — normalizeEquivalences', () => {
 });
 
 describe('model-equivalences — loadEquivalences con archivo real', () => {
-  it('carga el archivo model-equivalences.json actual (9 roles)', () => {
+  it('carga el archivo model-equivalences.json actual (10 roles)', () => {
     const result = loadEquivalences();
     expect(result.version).toBe(1);
-    expect(Object.keys(result.roles)).toHaveLength(9);
-    for (const rol of ['orchestrator', 'architect', 'reviewer', 'security-auditor', 'data-specialist', 'qa-specialist', 'proposer', 'evaluator', 'adversary']) {
+    expect(Object.keys(result.roles)).toHaveLength(10);
+    for (const rol of ['orchestrator', 'architect', 'reviewer', 'security-auditor', 'data-specialist', 'qa-specialist', 'proposer', 'evaluator', 'adversary', 'guardian']) {
       expect(result.roles).toHaveProperty(rol);
       expect(Array.isArray(result.roles[rol])).toBe(true);
       expect(result.roles[rol].length).toBeGreaterThan(0);
     }
+  });
+
+  it('guardian tiene 3 modelos con mapeos opencode+kilo', () => {
+    const result = loadEquivalences();
+    const models = result.roles.guardian;
+    expect(models.length).toBe(3);
+    expect(models[0].canonical).toBe('opencode-go/minimax-m3.1-flash#high');
+    expect(models[0].family).toBe('minimax-m3.1-flash');
+    expect(models[0].costTier).toBe('free');
+    expect(models[0].tui_ids.opencode).toBe('opencode-go/minimax-m3.1-flash#high');
+    expect(models[0].tui_ids.kilo).toBe('kilo/kilo-auto/free');
+    expect(models[1].canonical).toBe('agnes/agnes-2.5-flash');
+    expect(models[2].canonical).toBe('opencode/glm-5.3-flash#none');
   });
 
   it('cada modelo tiene canonical, family, costTier válido y tui_ids opencode+kilo', () => {

@@ -80,6 +80,7 @@ const DEFAULT_KILO_CONFIG = {
           'g360-proposer': 'allow',
           'g360-evaluator': 'allow',
           'g360-adversary': 'allow',
+          'g360-guardian': 'allow',
         },
       },
     },
@@ -280,6 +281,33 @@ const DEFAULT_KILO_CONFIG = {
         },
       },
     },
+    'g360-guardian': {
+      description:
+        'Guardian - contralor de encargo (pre-vuelo) y evidencia (cierre). Read-only. No decide ni reemplaza gates.',
+      mode: 'subagent',
+      model: resolveModelForTui('guardian', 'kilo') || 'kilo/kilo-auto/free',
+      prompt: loadPromptBody('guardian'),
+      maxSteps: 10,
+      permission: {
+        edit: 'deny',
+        webfetch: 'deny',
+        websearch: 'deny',
+        bash: {
+          '*': 'deny',
+          'git diff': 'allow',
+          'git diff *': 'allow',
+          'git log': 'allow',
+          'git log *': 'allow',
+          'git show': 'allow',
+          'git show *': 'allow',
+          'git status': 'allow',
+          'git status *': 'allow',
+        },
+        task: {
+          '*': 'deny',
+        },
+      },
+    },
   },
 };
 
@@ -316,6 +344,7 @@ const DEFAULT_OPENCODE_CONFIG = {
         { action: 'subagent', resource: 'proposer', effect: 'allow' },
         { action: 'subagent', resource: 'evaluator', effect: 'allow' },
         { action: 'subagent', resource: 'adversary', effect: 'allow' },
+        { action: 'subagent', resource: 'guardian', effect: 'allow' },
         { action: 'shell', resource: 'npm publish *', effect: 'deny' },
         { action: 'shell', resource: 'git push *', effect: 'deny' },
         { action: 'shell', resource: 'docker *', effect: 'deny' },
@@ -482,6 +511,26 @@ const DEFAULT_OPENCODE_CONFIG = {
         { action: 'grep', resource: '*', effect: 'allow' },
       ],
     },
+    guardian: {
+      description:
+        'Guardian - contralor de encargo y evidencia. Pre-vuelo (VIA/RECORTAR/DIVIDIR/BLOQUEAR) y cierre (APTO/NO_APTO). Read-only.',
+      mode: 'subagent',
+      model: resolveModelForTui('guardian', 'opencode') || 'opencode-go/minimax-m3.1-flash#high',
+      steps: 10,
+      permissions: [
+        { action: 'edit', resource: '*', effect: 'deny' },
+        { action: 'write', resource: '*', effect: 'deny' },
+        { action: 'patch', resource: '*', effect: 'deny' },
+        { action: 'shell', resource: '*', effect: 'deny' },
+        { action: 'shell', resource: 'git diff*', effect: 'allow' },
+        { action: 'shell', resource: 'git log*', effect: 'allow' },
+        { action: 'shell', resource: 'git show*', effect: 'allow' },
+        { action: 'shell', resource: 'git status*', effect: 'allow' },
+        { action: 'read', resource: '*', effect: 'allow' },
+        { action: 'glob', resource: '*', effect: 'allow' },
+        { action: 'grep', resource: '*', effect: 'allow' },
+      ],
+    },
   },
   compaction: {
     auto: true,
@@ -611,7 +660,6 @@ async function installPlatform(platform, options) {
         ),
       );
       console.log(chalk.gray('    opencode/skills/orchestrate/SKILL.md'));
-      console.log(chalk.gray('    opencode/agents-extra/guardian.md'));
       return { platform, status: 'dry-run' };
     }
 
@@ -641,11 +689,6 @@ async function installPlatform(platform, options) {
     await fs.copy(skillSrc, skillDst);
     console.log(chalk.green('  ✓ skills/orchestrate/SKILL.md'));
 
-    // Copy agents-extra (guardian) - no body, no config, no perms, no fallback
-    const agentsExtraSrc = path.join(ASSETS_DIR, 'opencode', 'agents-extra');
-    const agentsExtraDst = path.join(destDir, 'agents-extra');
-    await fs.copy(agentsExtraSrc, agentsExtraDst);
-    console.log(chalk.green('  ✓ agents-extra/guardian.md'));
 
     return { platform, status: 'installed' };
   }

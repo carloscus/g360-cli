@@ -1,6 +1,6 @@
 /**
  * @file prompt-sync.test.js
- * @description Verifica que los 9 cuerpos de prompt estén sincronizados con los
+ * @description Verifica que los 10 cuerpos de prompt estén sincronizados con los
  * agentes declarados en setup.js (OpenCode y Kilo).
  */
 
@@ -23,12 +23,13 @@ const rolesEsperados = [
   'proposer',
   'evaluator',
   'adversary',
+  'guardian',
 ];
 
 describe('prompt-sync — bodies vs agentes de setup.js', () => {
-  it('los 9 bodies de prompt coinciden con los 9 roles esperados', () => {
+  it('los 10 bodies de prompt coinciden con los 10 roles esperados', () => {
     const bodies = listPromptRoles();
-    expect(bodies.length).toBe(9);
+    expect(bodies.length).toBe(10);
     for (const rol of rolesEsperados) {
       expect(bodies).toContain(rol);
     }
@@ -42,7 +43,19 @@ describe('prompt-sync — bodies vs agentes de setup.js', () => {
     }
   });
 
-  it('setup.js declara los 9 agentes en DEFAULT_OPENCODE_CONFIG', () => {
+  it('cada body coincide con el cuerpo de su agente .md', () => {
+    const AGENTS_DIR = path.join(__dirname, '..', 'assets', 'harness', 'opencode', 'agents');
+    for (const rol of rolesEsperados) {
+      const md = fs.readFileSync(path.join(AGENTS_DIR, `${rol}.md`), 'utf8');
+      const closeIdx = md.indexOf('\n---');
+      let mdBody = md.slice(closeIdx + 4);
+      mdBody = mdBody.replace(/^\n+/, '').replace(/\r\n/g, '\n');
+      const body = loadPromptBody(rol).replace(/\r\n/g, '\n');
+      expect(body).toBe(mdBody);
+    }
+  });
+
+  it('setup.js declara los 10 agentes en DEFAULT_OPENCODE_CONFIG', () => {
     const src = fs.readFileSync(SETUP_SRC, 'utf8');
     for (const rol of rolesEsperados) {
       // En OpenCode config las claves pueden ir con o sin comillas simples
@@ -50,7 +63,7 @@ describe('prompt-sync — bodies vs agentes de setup.js', () => {
     }
   });
 
-  it('setup.js declara los 9 agentes en DEFAULT_KILO_CONFIG', () => {
+  it('setup.js declara los 10 agentes en DEFAULT_KILO_CONFIG', () => {
     const src = fs.readFileSync(SETUP_SRC, 'utf8');
     for (const rol of rolesEsperados) {
       expect(src).toContain(`'g360-${rol}': {`);
