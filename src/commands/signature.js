@@ -161,7 +161,32 @@ async function installWeb(targetDir, { force, mode, version, position }) {
   const indexHtmlPath = path.join(targetDir, 'index.html');
   let htmlContent = fs.readFileSync(indexHtmlPath, 'utf8');
 
-  const hasLocalIndex = fs.existsSync(path.join(targetDir, 'g360-signature', 'index.js'));
+  const sigDir = path.join(targetDir, 'g360-signature');
+  const localIndexPath = path.join(sigDir, 'index.js');
+
+  // Offline-first / version fijada: copiar el asset local ANTES de resolver el
+  // <script src>. Así, en instalacion limpia el HTML queda con la copia local
+  // (mismo archivo que src/assets/signature/index.js) y no con unpkg.
+  // unpkg solo se usa como fallback si no existe el archivo local tras copiar.
+  if (force) {
+    htmlContent = htmlContent.replace(/\n.*g360-signature.*\n/g, '\n');
+    htmlContent = htmlContent.replace(/<script[^>]*unpkg\.com\/g360-signature[^>]*><\/script>/g, '');
+    htmlContent = htmlContent.replace(/<script[^>]*g360-signature\/index\.js[^>]*><\/script>/g, '');
+    htmlContent = htmlContent.replace(/^[ \t]*<!-- Firma Oficial G360 -->[ \t]*\r?\n?/gm, '');
+    htmlContent = htmlContent.replace(/\n\s*\n/g, '\n');
+    fs.removeSync(sigDir);
+  } else if (htmlContent.includes('g360-signature')) {
+    console.log(chalk.yellow('⚠️  g360-signature ya se encuentra instalado'));
+    console.log(chalk.gray('Usa --force para reinstalar'));
+    return;
+  }
+
+  if (!fs.existsSync(localIndexPath)) {
+    fs.copySync(SIGNATURE_ASSETS, sigDir);
+    console.log(chalk.gray('  Archivos copiados a g360-signature/'));
+  }
+
+  const hasLocalIndex = fs.existsSync(localIndexPath);
   const scriptSrc = hasLocalIndex
     ? '    <script src="g360-signature/index.js"></script>'
     : '    <script src="https://unpkg.com/g360-signature@latest/index.js"></script>';
@@ -173,23 +198,6 @@ async function installWeb(targetDir, { force, mode, version, position }) {
     <!-- Firma Oficial G360 -->
     <g360-signature mode="${mode}"${versionAttr} style="${positionStyle}"></g360-signature>
 `;
-
-  if (force) {
-    htmlContent = htmlContent.replace(/\n.*g360-signature.*\n/g, '\n');
-    htmlContent = htmlContent.replace(/<script[^>]*unpkg\.com\/g360-signature[^>]*><\/script>/g, '');
-    htmlContent = htmlContent.replace(/<script[^>]*g360-signature\/index\.js[^>]*><\/script>/g, '');
-    htmlContent = htmlContent.replace(/\n\s*\n/g, '\n');
-  } else if (htmlContent.includes('g360-signature')) {
-    console.log(chalk.yellow('⚠️  g360-signature ya se encuentra instalado'));
-    console.log(chalk.gray('Usa --force para reinstalar'));
-    return;
-  }
-
-  if (!hasLocalIndex) {
-    const sigDir = path.join(targetDir, 'g360-signature');
-    fs.copySync(SIGNATURE_ASSETS, sigDir);
-    console.log(chalk.gray('  Archivos copiados a g360-signature/'));
-  }
 
   if (!htmlContent.includes('g360-signature/index.js') && !htmlContent.includes('unpkg.com/g360-signature')) {
     htmlContent = htmlContent.replace('</body>', `${scriptSrc}\n  </body>`);
@@ -233,23 +241,10 @@ async function installFlet(targetDir, { force, mode, version, position }) {
     let mainContent = fs.readFileSync(mainPyPath, 'utf8');
 
     const importLine = 'from core.components.g360_signature import G360Signature, g360_footer';
+    // versionAttr lleva coma inicial para G360Signature(mode=..., version="X").
     const versionAttr = version ? `, version="${version}"` : '';
-
-    // Codigo de insercion segun posicion
-    let footerCode;
-    switch (position) {
-      case 'sidebar':
-        footerCode = `\n    # Firma G360 en sidebar\n    sidebar.controls.append(g360_footer(${versionAttr.trim() ? versionAttr : ''}))\n`;
-        break;
-      case 'header':
-        footerCode = `\n    # Firma G360 en header\n    header.controls.append(G360Signature(mode="${mode}"${versionAttr}))\n`;
-        break;
-      case 'fixed-bottom':
-        footerCode = `\n    # Firma G360 fija abajo\n    page.overlay.append(G360Signature(mode="${mode}"${versionAttr}))\n`;
-        break;
-      default: // footer
-        footerCode = `\n    # Firma G360\n    page.add(g360_footer(${versionAttr.trim() ? versionAttr : ''}))\n`;
-    }
+    // g360FooterVersion es un kwarg valido para g360_footer(version="X") sin coma inicial.
+    const g360FooterVersion = version ? `version="${version}"` : '';
 
     if (!mainContent.includes('from core.components.g360_signature')) {
       // Intentar agregar import despues de otros imports de core
@@ -273,13 +268,82 @@ async function installFlet(targetDir, { force, mode, version, position }) {
       }
     }
 
-    if (!mainContent.includes('g360_footer()') && !mainContent.includes('G360Signature')) {
-      if (mainContent.includes('page.add')) {
-        const lastAdd = mainContent.lastIndexOf('page.add');
-        const endOfLine = mainContent.indexOf('\n', lastAdd);
-        mainContent = mainContent.slice(0, endOfLine + 1) + footerCode + mainContent.slice(endOfLine + 1);
-      } else {
-        mainContent += footerCode;
+    // Guardia de USO real (con parentesis), no de mera importacion.
+    // El import trae ambos nombres, por lo que incluir('G360Signature') da
+    // false siempre tras agregarlo. Detectar llamadas reales: g360_footer(
+    // o G360Signature(. El import no tiene parentesis, así que no matchea.
+    const tieneUso = /g360_footer\s*\(|G360Signature\s*\(/.test(mainContent);
+
+    if (!tieneUso) {
+      // Generar el bloque con indentacion parametrizada (4 espacios por defecto).
+      const genFooterCode = (indent = '    ') => {
+        const c = `${indent}# Firma G360`;
+        switch (position) {
+          case 'sidebar':
+            return `${c}\n${indent}sidebar.controls.append(g360_footer(${g360FooterVersion}))\n`;
+          case 'header':
+            return `${c}\n${indent}header.controls.append(G360Signature(mode="${mode}"${versionAttr}))\n`;
+          case 'fixed-bottom':
+            return `${c}\n${indent}page.overlay.append(G360Signature(mode="${mode}"${versionAttr}))\n`;
+          default: // footer
+            return `${c}\n${indent}page.add(g360_footer(${g360FooterVersion}))\n`;
+        }
+      };
+
+      let insertado = false;
+
+      // Ancla segura: page.add(...) (regex evita falso match con page.address etc.).
+      // /g avanza lastIndex hasta null; sin /g, exec() devuelve SIEMPRE el
+      // mismo match y el while nunca termina (loop infinito). No se usa
+      // .test() antes: si no hay match, exec() devuelve null al instante.
+      const pageAddRegex = /page\.add\s*\(/g;
+      let lastMatch = null;
+      let m;
+      while ((m = pageAddRegex.exec(mainContent)) !== null) lastMatch = m;
+      if (lastMatch) {
+        const endOfLine = mainContent.indexOf('\n', lastMatch.index);
+        const insertPos = endOfLine !== -1 ? endOfLine + 1 : mainContent.length;
+        mainContent = mainContent.slice(0, insertPos) + genFooterCode() + mainContent.slice(insertPos);
+        insertado = true;
+      }
+
+      // Si no hay page.add, insertar al final del cuerpo de un `def ...(page...)`.
+      if (!insertado) {
+        const defPageRegex = /^\s*def\s+\w+\s*\(\s*[^)]*\bpage\b[^)]*\)\s*:/m;
+        const defMatch = defPageRegex.exec(mainContent);
+        if (defMatch) {
+          const defEnd = defMatch.index + defMatch[0].length;
+          const lineaDefEnd = mainContent.indexOf('\n', defEnd);
+          const restoStart = lineaDefEnd !== -1 ? lineaDefEnd + 1 : mainContent.length;
+          const resto = mainContent.slice(restoStart);
+
+          // Indentacion del cuerpo: primera linea no vacia tras el def.
+          const lineasResto = resto.split('\n');
+          let bodyIndent = '    ';
+          for (const line of lineasResto) {
+            if (line.trim() === '') continue;
+            const m = /^(\s*)\S/.exec(line);
+            if (m) bodyIndent = m[1];
+            break;
+          }
+
+          // Ultima linea consecutiva del cuerpo (indent >= bodyIndent) antes del dedent.
+          let insertAbs = restoStart;
+          for (const line of lineasResto) {
+            if (line.trim() === '') { insertAbs += line.length + 1; continue; }
+            const m = /^(\s*)\S/.exec(line);
+            const ind = m ? m[1] : '';
+            if (ind.length < bodyIndent.length) break;
+            insertAbs += line.length + 1;
+          }
+
+          mainContent = mainContent.slice(0, insertAbs) + genFooterCode(bodyIndent) + mainContent.slice(insertAbs);
+          insertado = true;
+        }
+      }
+
+      if (!insertado) {
+        console.log(chalk.yellow('  No se pudo insertar el widget automaticamente; agrega la llamada manualmente (g360_footer / G360Signature)'));
       }
     }
 
