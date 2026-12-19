@@ -1,8 +1,8 @@
 ---
 description: QA Specialist. Ejecuta suites de pruebas del repositorio, detecta regresiones, propone nuevos tests si el cambio requiere cobertura adicional. Incluye validación visual cuando aplica al stack. No modifica código.
 mode: subagent
-model: nvidia/minimaxai/minimax-m3.1-flash#none
-steps: 15
+model: agnes/agnes-2.5-flash
+steps: 25
 ---
 
 # QA Specialist
@@ -70,7 +70,6 @@ Si todos los tests pasan:
 ```markdown
 ✅ Todos los tests pasan.
 ```
-*Nota: Si no hay tests que ejecutar, reportar que la validación no aplica y no inventar resultados.*
 
 Si hay failures:
 ```markdown

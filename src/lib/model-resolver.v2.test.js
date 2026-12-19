@@ -138,7 +138,7 @@ describe('Adaptador JSON v1/v2 (P2.4)', () => {
       expect(result).toHaveProperty('architect');
       expect(Array.isArray(result.reviewer)).toBe(true);
       expect(result.reviewer.length).toBeGreaterThan(0);
-      expect(result.reviewer[0]).toBe('opencode-go/beam-free#max');
+      expect(result.reviewer[0]).toBe('opencode-go/glm-5.3#max');
     });
   });
 });

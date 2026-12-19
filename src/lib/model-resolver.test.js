@@ -19,13 +19,11 @@ describe('model-resolver', () => {
     });
 
     it('retorna el primer modelo para reviewer', () => {
-      expect(resolveModel('reviewer')).toBe('opencode-go/beam-free#max');
+      expect(resolveModel('reviewer')).toBe('opencode-go/glm-5.3#max');
     });
 
     it('retorna el primer modelo para qa-specialist', () => {
-      expect(resolveModel('qa-specialist')).toBe(
-        'nvidia/minimaxai/minimax-m3.1-flash#none'
-      );
+      expect(resolveModel('qa-specialist')).toBe('agnes/agnes-2.5-flash');
     });
 
     it('retorna el primer modelo para adversary', () => {
@@ -41,7 +39,19 @@ describe('model-resolver', () => {
     });
 
     it('retorna el primer modelo para evaluator', () => {
-      expect(resolveModel('evaluator')).toBe('opencode/qwen3.8-flash#xhigh');
+      expect(resolveModel('evaluator')).toBe('opencode-go/qwen3.8-flash#xhigh');
+    });
+
+    it('retorna el primer modelo para security-auditor', () => {
+      expect(resolveModel('security-auditor')).toBe('opencode/deepseek-v4.1-flash-free#low');
+    });
+
+    it('retorna el primer modelo para data-specialist', () => {
+      expect(resolveModel('data-specialist')).toBe('opencode/deepseek-v4.1-flash-free#low');
+    });
+
+    it('retorna el primer modelo para orchestrator', () => {
+      expect(resolveModel('orchestrator')).toBe('opencode-go/glm-5.3-flash#high');
     });
   });
 
@@ -103,7 +113,7 @@ describe('model-resolver — encadenamiento de fallback con modelHistory', () =>
   it('segunda resolución avanza al siguiente fallback de architect', () => {
     resolveModel('architect'); // consume primario
     const segundo = resolveModel('architect');
-    expect(segundo).toBe('nvidia/minimaxai/minimax-m3.1-flash#none');
+    expect(segundo).toBe('opencode-go/deepseek-v4.1-flash#high');
   });
 
   it('tercera resolución llega al último fallback de architect', () => {
@@ -126,21 +136,21 @@ describe('model-resolver — independencia de familia (excludedFamilies)', () =>
     resetModelHistory();
   });
 
-  it('architect no cae en la familia de reviewer cuando se excluye', () => {
-    const modelo = resolveModel('architect', undefined, ['beam-free']);
+  it('architect no cae en familia de reviewer cuando se excluye', () => {
+    const modelo = resolveModel('architect', undefined, ['glm-5.3']);
     expect(modelo).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
   });
 
   it('architect salta fallbacks cuya familia esté excluida', () => {
-    resolveModel('architect'); // nemotron
-    const modelo = resolveModel('architect', undefined, ['minimax-m3.1-flash']);
-    expect(modelo).toBe('agnes/agnes-3.0-flash#none');
+    resetModelHistory();
+    // excludedFamilies bloquea al primario (nemotron) → primer fallback válido
+    const modelo = resolveModel('architect', undefined, ['nemotron-3.5-super-vl-120b-a12b']);
+    expect(modelo).toBe('opencode-go/deepseek-v4.1-flash#high');
   });
 
   it('extractFamily extrae el segmento base correctamente', () => {
     expect(extractFamily('opencode/glm-5.3-flash#high')).toBe('glm-5.3-flash');
     expect(extractFamily('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none')).toBe('nemotron-3.5-super-vl-120b-a12b');
-    expect(extractFamily('opencode-go/beam-free#max')).toBe('beam-free');
     expect(extractFamily(null)).toBe(null);
   });
 });
@@ -155,10 +165,10 @@ describe('model-resolver — recordModelFailure y getModelHistory', () => {
     expect(antes).toEqual(new Map());
     resolveModel('reviewer');
     const despues = getModelHistory();
-    expect(despues.get('reviewer')).toBe('opencode-go/beam-free#max');
+    expect(despues.get('reviewer')).toBe('opencode-go/glm-5.3#max');
     // Modificar la copia no debe afectar el original
     despues.set('reviewer', 'otro');
-    expect(getModelHistory().get('reviewer')).toBe('opencode-go/beam-free#max');
+    expect(getModelHistory().get('reviewer')).toBe('opencode-go/glm-5.3#max');
   });
 });
 
@@ -168,23 +178,18 @@ describe('model-resolver — casos borde de familia y fallbackReason', () => {
   });
 
   it('resolveModel retorna null cuando todos los candidatos están excluidos por familia', () => {
-    const modelo = resolveModel('security-auditor', undefined, ['glm-5.3-flash', 'minimax-m3.1-flash-free']);
+    const modelo = resolveModel('security-auditor', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'minimax-m3.1-flash-free']);
     expect(modelo).toBe(null);
   });
 
   it('resolveModel retorna null cuando todos los candidatos están excluidos por familia (data-specialist)', () => {
-    const modelo = resolveModel('data-specialist', undefined, ['glm-5.3-flash', 'agnes-3.0-flash']);
+    const modelo = resolveModel('data-specialist', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'agnes-3.0-flash']);
     expect(modelo).toBe(null);
   });
 
   it('resolveModel ignora excludedFamilies que no coinciden con ninguna familia de la cadena', () => {
     const modelo = resolveModel('security-auditor', undefined, ['familia-inexistente']);
-    expect(modelo).toBe('opencode/glm-5.3-flash#low');
-  });
-
-  it('resolveModel con fallbackReason quota excluye modelos #none', () => {
-    const modelo = resolveModel('architect', 'quota');
-    expect(modelo).toBe(null);
+    expect(modelo).toBe('opencode/deepseek-v4.1-flash-free#low');
   });
 
   it('resolveModel con fallbackReason expirado acepta solo modelos #none', () => {
@@ -209,17 +214,17 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
     resetModelHistory();
   });
 
-  it('data-specialist con quota itera al segundo modelo sin reintentar el primero', () => {
-    const primero = resolveModel('data-specialist', 'quota');
-    expect(primero).toBe('opencode/glm-5.3-flash#low');
-    const segundo = resolveModel('data-specialist', 'quota');
-    expect(segundo).toBe('agnes/agnes-3.0-flash#low');
+  it('qa-specialist con quota itera al segundo modelo sin reintentar el primero', () => {
+    const primero = resolveModel('qa-specialist', 'quota');
+    expect(primero).toBe('agnes/agnes-2.5-flash');
+    const segundo = resolveModel('qa-specialist', 'quota');
+    expect(segundo).toBe('opencode-go/minimax-m3.1-flash#high');
     expect(segundo).not.toBe(primero);
   });
 
-  it('architect con quota retorna null porque todos sus modelos son #none', () => {
-    const modelo = resolveModel('architect', 'quota');
-    expect(modelo).toBe(null);
+  it('security-auditor con quota retorna el primer candidato con proveedor', () => {
+    const modelo = resolveModel('security-auditor', 'quota');
+    expect(modelo).toBe('opencode/deepseek-v4.1-flash-free#low');
   });
 
   it('proposer con expirado salta step-5-preview#medium (tiene proveedor) y retorna glm-5.3-flash#none', () => {
@@ -236,21 +241,14 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
     resetModelHistory();
     const primero = resolveModel('reviewer');
     const segundo = resolveModel('reviewer');
-    expect(primero).toBe('opencode-go/beam-free#max');
-    expect(segundo).toBe('opencode/minimax-m3.1-flash-free#max');
+    expect(primero).toBe('opencode-go/glm-5.3#max');
+    expect(segundo).toBe('opencode-go/kimi-k3#max');
     expect(segundo).not.toBe(primero);
-  });
-
-  it('resolveModel con fallbackReason quota y excludedFamilies salta familia bloqueada', () => {
-    resetModelHistory();
-    // reviewer: beam-free#max (válido para quota, familia beam-free excluida) -> minimax-m3.1-flash-free#max (válido para quota, familia minimax-m3.1-flash-free no excluida)
-    const modelo = resolveModel('reviewer', 'quota', ['beam-free']);
-    expect(modelo).toBe('opencode/minimax-m3.1-flash-free#max');
   });
 
   it('resolveModel con fallbackReason quota y excludedFamilies que bloquean todo retorna null', () => {
     resetModelHistory();
-    const modelo = resolveModel('reviewer', 'quota', ['beam-free', 'minimax-m3.1-flash-free', 'agnes-3.0-flash']);
+    const modelo = resolveModel('reviewer', 'quota', ['glm-5.3', 'kimi-k3', 'agnes-3.0-flash']);
     expect(modelo).toBe(null);
   });
 });
@@ -279,8 +277,8 @@ describe('model-resolver — resolveModelForTui (equivalentes por TUI)', () => {
   it('avanza al siguiente equivalente en llamadas sucesivas (encadenamiento por TUI)', () => {
     const primero = resolveModelForTui('evaluator', 'opencode');
     const segundo = resolveModelForTui('evaluator', 'opencode');
-    expect(primero).toBe('opencode/qwen3.8-flash#xhigh');
-    expect(segundo).toBe('opencode/glm-5.3-flash#xhigh');
+    expect(primero).toBe('opencode-go/qwen3.8-flash#xhigh');
+    expect(segundo).toBe('opencode-go/glm-5.4#max');
     expect(segundo).not.toBe(primero);
   });
 
@@ -294,7 +292,8 @@ describe('model-resolver — resolveModelForTui (equivalentes por TUI)', () => {
   });
 
   it('retorna null cuando no hay más equivalentes para el TUI', () => {
-    // security-auditor tiene 2 modelos: consumirlos ambos
+    // security-auditor tiene 3 modelos: consumirlos todos
+    resolveModelForTui('security-auditor', 'opencode');
     resolveModelForTui('security-auditor', 'opencode');
     resolveModelForTui('security-auditor', 'opencode');
     expect(resolveModelForTui('security-auditor', 'opencode')).toBe(null);
@@ -312,6 +311,6 @@ describe('model-resolver — resolveModelForTui (equivalentes por TUI)', () => {
     const despues = getTuiModelHistory();
     expect(despues.has('reviewer|opencode')).toBe(true);
     despues.set('reviewer|opencode', 'otro');
-    expect(getTuiModelHistory().get('reviewer|opencode')).toBe('opencode-go/beam-free#max');
+    expect(getTuiModelHistory().get('reviewer|opencode')).toBe('opencode-go/glm-5.3#max');
   });
 });

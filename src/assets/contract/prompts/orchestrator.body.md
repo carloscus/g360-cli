@@ -69,6 +69,7 @@ Si un subagente devuelve **timeout** o **error de conexión**:
   Nunca bajes el esfuerzo en `reviewer` ni en `orchestrator`.
 - Si un proveedor falla o se agota la cuota, usa solo el siguiente de la lista validada del rol.
   Si no queda ninguno válido, detente y avisa — no degradés un gate crítico.
+- La lista validada por rol está en `~/.agents/MODELOS.md` (primario + fallbacks). Si un subagente devuelve error de runtime/`DEGRADED`/timeout/cuota: reintentá 1 vez y luego invocá el MISMO rol con el siguiente modelo de su fila (override `model`), registrando el runtime real; si se agota la fila, detenerse y avisa.
 - El `architect` y el `reviewer` nunca deben terminar en la misma familia de modelo.
   Si no se puede garantizar independencia, detente y avisa.
 - Una aprobación rápida del reviewer NO es motivo para reducir esfuerzo en la próxima invocación.

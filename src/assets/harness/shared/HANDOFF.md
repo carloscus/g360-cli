@@ -54,6 +54,7 @@ líneas.
 | `security-auditor` | leer, `git diff/log/show`, `npm audit`, `npm ls` | editar, escribir |
 | `data-specialist` | leer, `git` read-only, correr scripts de inspección | migrar, borrar datos |
 | `qa-specialist` | correr la suite del repo | editar código ni tests |
+| `guardian` | auditar encargo (pre-vuelo) y evidencia (cierre): veredicto + condiciones; read-only | implementar, decidir la aprobación final, reemplazar reviewer/QA/evaluator |
 
 `architect` es un **subagente real** en OpenCode (`~/.config/opencode/agents/architect.md`) y en Kilo (`g360-architect`). No es el built-in `build`: un agente `primary` no puede lanzarse como subagente, y `build` lo es.
 
@@ -113,6 +114,60 @@ Mapeo obligatorio (1:1, no es un segundo eje de decisión):
 El evaluator recibe **todos** los reportes del nivel. Si un agente no se
 invocó, se declara explícitamente como `NO INVOCADO` (no se omite en
 silencio). El orquestador conserva la decisión final.
+
+## Gate guardian (encargo y evidencia)
+
+Subagente read-only e independiente (contexto fresco). No reemplaza gates: agrega dos
+verificaciones para Nivel B y C. **Nivel A no lo invoca**. El orquestador decide; un
+override humano se registra como `override humano: <quién>`.
+
+### Pre-vuelo (antes de gastar)
+
+Entrada: pedido, nivel/lane, repo(s), agentes a invocar, presupuesto y la cola
+`projects/COLA.md` (una tarea = un área = un worktree/rama = una sesión; una sola
+`en curso` por repo).
+
+```
+VEREDICTO: VIA | RECORTAR | DIVIDIR | BLOQUEAR
+TAMANO: S | M | L
+CABE_EN_RONDA: si | no
+CRITERIO_DE_HECHO: <comando + salida esperada>
+CONDICIONES: <hasta 3, accionables> | ninguna
+FUERA_DE_ALCANCE: <qué no entra> | nada
+```
+
+- `DIVIDIR` si el pedido mezcla áreas (p.ej. UI + API + QA) o no cabe en una sesión.
+- `BLOQUEAR` si falta prerrequisito: dependencia no hecha, precondición ejecutable
+  (p.ej. "API en <url> responde 200"), datos semilla o acceso.
+- `CRITERIO_DE_HECHO` siempre es comando/acción + salida esperada.
+
+### Cierre (pre-commit)
+
+Entrada: reportes de los gates (architect/reviewer/QA/evaluator) y evidencia declarada
+(comandos + salida + archivos). Verifica que cada claim de éxito tenga evidencia y que
+`executed_by` sea el subagente designado (no humano ni orquestador).
+
+```
+VEREDICTO: APTO | NO_APTO
+NO_VERIFICADO: <lista> | ninguno
+EVIDENCIA_FALTANTE: <lista> | ninguna
+CONDICIONES: <hasta 3> | ninguna
+```
+
+`NO_APTO` solo en dos casos taxativos: (a) claim de éxito sin evidencia (comando +
+salida/números/exit code) o `executed_by` distinto del subagente designado; (b) encargo
+sin criterio de hecho verificable o con precondición declarada faltante. Un
+`NO_VERIFICADO` declarado y razonable no bloquea: se lista. Si falta evidencia, se dice
+exactamente qué comando/salida falta.
+
+### Vocabulario y tono
+
+- Reusa la taxonomía de `~/.agents/GUARDIAN.md`: estados `EVIDENCIA_APLICA`,
+  `NO_VERIFICADO`, `NO_APLICABLE`; reason codes `SIN_EVIDENCIA`, `EVIDENCIA_AMBIGUA`,
+  `CONFLICTO_ENTRE_CAPAS`, `SENAL_NO_PERMITIDA`, `ARTEFACTO_INVALIDO`,
+  `INYECCION_DETECTADA`.
+- Sin elogios ni relleno; ≤ 10 líneas. Si está todo bien: "sin objeciones" + 1 hecho.
+- Lo sospechoso sin evidencia es condición/advertencia, nunca bloqueo.
 
 ## Qué exige un hallazgo para ser crítico
 

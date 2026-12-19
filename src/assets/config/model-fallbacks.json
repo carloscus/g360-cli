@@ -2,10 +2,10 @@
   "version": 2,
   "roles": {
     "orchestrator": {
-      "primary": "opencode/glm-5.3-flash#high",
+      "primary": "opencode-go/glm-5.3-flash#high",
       "fallbacks": [
-        "opencode/minimax-m3.1-flash-free#high",
-        "agnes/agnes-3.0-flash#high"
+        "opencode-go/deepseek-v4.1-flash#high",
+        "opencode-go/qwen3.8-flash#xhigh"
       ],
       "costo": "alto",
       "proveedor_verificado": "opencode"
@@ -13,40 +13,43 @@
     "architect": {
       "primary": "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none",
       "fallbacks": [
-        "nvidia/minimaxai/minimax-m3.1-flash#none",
+        "opencode-go/deepseek-v4.1-flash#high",
         "agnes/agnes-3.0-flash#none"
       ],
       "costo": "muy-alto",
       "proveedor_verificado": "nvidia"
     },
     "reviewer": {
-      "primary": "opencode-go/beam-free#max",
+      "primary": "opencode-go/glm-5.3#max",
       "fallbacks": [
-        "opencode/minimax-m3.1-flash-free#max",
-        "agnes/agnes-3.0-flash#max"
+        "opencode-go/kimi-k3#max",
+        "agnes/agnes-3.0-flash"
       ],
       "costo": "medio",
       "proveedor_verificado": "opencode-go"
     },
     "security-auditor": {
-      "primary": "opencode/glm-5.3-flash#low",
+      "primary": "opencode/deepseek-v4.1-flash-free#low",
       "fallbacks": [
+        "opencode-go/deepseek-v4.1-flash#low",
         "opencode/minimax-m3.1-flash-free#low"
       ],
       "costo": "medio",
       "proveedor_verificado": "opencode"
     },
     "data-specialist": {
-      "primary": "opencode/glm-5.3-flash#low",
+      "primary": "opencode/deepseek-v4.1-flash-free#low",
       "fallbacks": [
+        "opencode-go/deepseek-v4.1-flash#low",
         "agnes/agnes-3.0-flash#low"
       ],
       "costo": "medio",
       "proveedor_verificado": "opencode"
     },
     "qa-specialist": {
-      "primary": "nvidia/minimaxai/minimax-m3.1-flash#none",
+      "primary": "agnes/agnes-2.5-flash",
       "fallbacks": [
+        "opencode-go/minimax-m3.1-flash#high",
         "opencode/glm-5.3-flash#none"
       ],
       "costo": "alto",
@@ -55,6 +58,7 @@
     "adversary": {
       "primary": "nvidia/minimaxai/minimax-m3.1-flash#none",
       "fallbacks": [
+        "agnes/agnes-2.5-flash",
         "opencode/glm-5.3-flash#low"
       ],
       "costo": "alto",
@@ -63,14 +67,16 @@
     "proposer": {
       "primary": "nvidia/stepfun-ai/step-5-preview#medium",
       "fallbacks": [
+        "opencode-go/step-5#high",
         "opencode/glm-5.3-flash#none"
       ],
       "costo": "muy-alto",
       "proveedor_verificado": "nvidia"
     },
     "evaluator": {
-      "primary": "opencode/qwen3.8-flash#xhigh",
+      "primary": "opencode-go/qwen3.8-flash#xhigh",
       "fallbacks": [
+        "opencode-go/glm-5.4#max",
         "opencode/glm-5.3-flash#xhigh"
       ],
       "costo": "alto",

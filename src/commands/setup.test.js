@@ -204,6 +204,32 @@ describe('setup funciones críticas sin cobertura directa', () => {
     expect(fs.readFileSync(goldfish, 'utf8').length).toBeGreaterThan(0);
   });
 
+  it('installSharedDocs includes MODELOS.md en .agents', async () => {
+    await setup({ platform: 'all', dryRun: false, reset: false });
+
+    const modelos = path.join(home, '.agents', 'MODELOS.md');
+    expect(fs.existsSync(modelos)).toBe(true);
+    expect(fs.readFileSync(modelos, 'utf8').length).toBeGreaterThan(0);
+  });
+
+  it('opencode agents/ tiene 9 .md sin guardian y agents-extra tiene guardian.md', () => {
+    const agentsDir = path.join(__dirname, '..', 'assets', 'harness', 'opencode', 'agents');
+    const extraDir = path.join(__dirname, '..', 'assets', 'harness', 'opencode', 'agents-extra');
+    const agentFiles = fs.readdirSync(agentsDir).filter((f) => f.endsWith('.md'));
+    const extraFiles = fs.readdirSync(extraDir).filter((f) => f.endsWith('.md'));
+    expect(agentFiles.length).toBe(9);
+    expect(agentFiles).not.toContain('guardian.md');
+    expect(extraFiles).toContain('guardian.md');
+  });
+
+  it('installPlatform opencode copia agents-extra/guardian.md a destino', async () => {
+    await setup({ platform: 'opencode', dryRun: false, reset: false });
+
+    const guardian = path.join(home, '.config', 'opencode', 'agents-extra', 'guardian.md');
+    expect(fs.existsSync(guardian)).toBe(true);
+    expect(fs.readFileSync(guardian, 'utf8').length).toBeGreaterThan(0);
+  });
+
   it('isPlatformInstalled returns true when config exists (opencode skipped)', async () => {
     const opencodeDir = path.join(home, '.config', 'opencode');
     await fs.ensureDir(opencodeDir);

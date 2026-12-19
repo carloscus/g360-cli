@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Model Fallbacks Configuration v2",
-  "description": "Esquema del archivo src/assets/config/model-fallbacks.json (contrato v2: version 2, 9 roles, 21 IDs).",
+  "description": "Esquema del archivo src/assets/config/model-fallbacks.json (contrato v2: version 2, 9 roles, 27 IDs).",
   "type": "object",
   "required": ["version", "roles"],
   "properties": {

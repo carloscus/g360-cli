@@ -63,7 +63,6 @@ Si todos los tests pasan:
 ```markdown
 ✅ Todos los tests pasan.
 ```
-*Nota: Si no hay tests que ejecutar, reportar que la validación no aplica y no inventar resultados.*
 
 Si hay failures:
 ```markdown

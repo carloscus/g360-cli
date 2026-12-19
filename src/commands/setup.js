@@ -126,6 +126,8 @@ const DEFAULT_KILO_CONFIG = {
           'git show *': 'allow',
           'git status': 'allow',
           'git status *': 'allow',
+          'npx vitest *': 'allow',
+          'node scripts/validate-assets.js *': 'allow',
         },
       },
     },
@@ -185,7 +187,7 @@ const DEFAULT_KILO_CONFIG = {
       mode: 'subagent',
       model: resolveModelForTui('qa-specialist', 'kilo') || 'kilo/kilo-auto/free',
       prompt: loadPromptBody('qa-specialist'),
-      maxSteps: 10,
+      maxSteps: 25,
       permission: {
         edit: 'deny',
         webfetch: 'deny',
@@ -197,6 +199,9 @@ const DEFAULT_KILO_CONFIG = {
 'npm run test:property': 'allow',
          'npm run test:coverage': 'allow',
           'npx vitest *': 'allow',
+          'node scripts/validate-assets.js': 'allow',
+          'node scripts/validate-assets.js *': 'allow',
+          'node src/cli.js *': 'allow',
           'pytest *': 'allow',
           'uv run pytest *': 'allow',
           'go test *': 'allow',
@@ -249,6 +254,7 @@ const DEFAULT_KILO_CONFIG = {
           'git show *': 'allow',
           'git status': 'allow',
           'git status *': 'allow',
+          'npx vitest *': 'allow',
         },
         task: {
           '*': 'deny',
@@ -295,10 +301,9 @@ const DEFAULT_OPENCODE_CONFIG = {
   agents: {
     orchestrator: {
       description:
-        'Orquestador principal: clasifica complejidad, invoca subagentes, consolida entregables. No escribe código.',
+        'Orquestador principal del sistema multiagente G360. Coordina el flujo de trabajo, decide qué subagentes invocar según la complejidad de la tarea, y presenta al usuario el plan antes de cambios estructurales.',
       mode: 'primary',
-      model: resolveModelForTui('orchestrator', 'opencode') || 'opencode/glm-5.3-flash#high',
-      prompt: loadPromptBody('orchestrator'),
+      model: resolveModelForTui('orchestrator', 'opencode') || 'opencode-go/glm-5.3-flash#high',
       steps: 40,
       permissions: [
         { action: 'subagent', resource: '*', effect: 'deny' },
@@ -321,10 +326,9 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     architect: {
       description:
-        'Arquitecto implementador. Recibe especificación y escribe código, tests y configuración. No publica ni migra.',
+        'Arquitecto implementador. Recibe una especificación del orquestador y escribe el código, tests y configuración necesarios. No publica, no despliega, no migra datos.',
       mode: 'subagent',
       model: resolveModelForTui('architect', 'opencode') || 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none',
-      prompt: loadPromptBody('architect'),
       steps: 40,
       permissions: [
         { action: 'edit', resource: '*', effect: 'allow' },
@@ -337,9 +341,9 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     reviewer: {
       description:
-        'Revisor crítico independiente (Goldfish). Revisa diffs desde perspectiva totalmente independiente. Solo lectura.',
+        'Revisor crítico independiente (Goldfish). Revisa diffs propuestos desde una perspectiva totalmente independiente, sin ver el historial de conversación del agente diseñador. Solo lectura — nunca modifica archivos.',
       mode: 'subagent',
-      model: resolveModelForTui('reviewer', 'opencode') || 'opencode-go/beam-free#max',
+      model: resolveModelForTui('reviewer', 'opencode') || 'opencode-go/glm-5.3#max',
       steps: 15,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -350,6 +354,8 @@ const DEFAULT_OPENCODE_CONFIG = {
         { action: 'shell', resource: 'git log*', effect: 'allow' },
         { action: 'shell', resource: 'git show*', effect: 'allow' },
         { action: 'shell', resource: 'git status*', effect: 'allow' },
+        { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
+        { action: 'shell', resource: 'node scripts/validate-assets.js*', effect: 'allow' },
         { action: 'read', resource: '*', effect: 'allow' },
         { action: 'glob', resource: '*', effect: 'allow' },
         { action: 'grep', resource: '*', effect: 'allow' },
@@ -357,9 +363,9 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     'security-auditor': {
       description:
-        'Auditor de seguridad y compatibilidad cross-stack. Revisa cambios en busca de vulnerabilidades y ruptura de contratos.',
+        'Auditor de seguridad y compatibilidad cross-stack. Revisa cambios en busca de vulnerabilidades, exposición de credenciales, CVEs en dependencias nuevas, y romper compatibilidad entre repositorios del ecosistema G360. Solo lectura.',
       mode: 'subagent',
-      model: resolveModelForTui('security-auditor', 'opencode') || 'opencode/glm-5.3-flash#low',
+      model: resolveModelForTui('security-auditor', 'opencode') || 'opencode/deepseek-v4.1-flash-free#low',
       steps: 12,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -379,9 +385,9 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     'data-specialist': {
       description:
-        'Especialista en datos y migraciones. Audita esquemas, procesadores ERP y contratos de intercambio.',
+        'Especialista en datos y migraciones. Audita cambios en esquemas de base de datos, procesadores de datos ERP, contratos de intercambio (Excel/CSV/JSON), y estrategias de migración incremental.',
       mode: 'subagent',
-      model: resolveModelForTui('data-specialist', 'opencode') || 'opencode/glm-5.3-flash#low',
+      model: resolveModelForTui('data-specialist', 'opencode') || 'opencode/deepseek-v4.1-flash-free#low',
       steps: 15,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -398,10 +404,10 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     'qa-specialist': {
       description:
-        'QA y pruebas de regresión. Ejecuta suites de tests, detecta regresiones, propone tests adicionales.',
+        'QA Specialist. Ejecuta suites de pruebas del repositorio, detecta regresiones, propone nuevos tests si el cambio requiere cobertura adicional. Incluye validación visual cuando aplica al stack. No modifica código.',
       mode: 'subagent',
-      model: resolveModelForTui('qa-specialist', 'opencode') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
-      steps: 10,
+      model: resolveModelForTui('qa-specialist', 'opencode') || 'agnes/agnes-2.5-flash',
+      steps: 25,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
         { action: 'write', resource: '*', effect: 'deny' },
@@ -409,6 +415,8 @@ const DEFAULT_OPENCODE_CONFIG = {
         { action: 'shell', resource: 'npm test*', effect: 'allow' },
         { action: 'shell', resource: 'npm run test*', effect: 'allow' },
         { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
+        { action: 'shell', resource: 'node scripts/validate-assets.js*', effect: 'allow' },
+        { action: 'shell', resource: 'node src/cli.js*', effect: 'allow' },
         { action: 'shell', resource: 'uv run pytest*', effect: 'allow' },
         { action: 'shell', resource: 'pytest*', effect: 'allow' },
         { action: 'shell', resource: 'go test*', effect: 'allow' },
@@ -423,7 +431,7 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     proposer: {
       description:
-        'Proposer — produce la especificación técnica. No implementa código. Read-only.',
+        'Proposer — produce la especificación técnica / propuesta. No implementa.',
       mode: 'subagent',
       model: resolveModelForTui('proposer', 'opencode') || 'nvidia/stepfun-ai/step-5-preview#medium',
       steps: 40,
@@ -439,9 +447,9 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     evaluator: {
       description:
-        'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. Read-only.',
+        'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. No implementa.',
       mode: 'subagent',
-      model: resolveModelForTui('evaluator', 'opencode') || 'opencode/qwen3.8-flash#xhigh',
+      model: resolveModelForTui('evaluator', 'opencode') || 'opencode-go/qwen3.8-flash#xhigh',
       steps: 40,
       permissions: [
         { action: 'edit', resource: '*', effect: 'deny' },
@@ -452,6 +460,7 @@ const DEFAULT_OPENCODE_CONFIG = {
         { action: 'shell', resource: 'git log*', effect: 'allow' },
         { action: 'shell', resource: 'git show*', effect: 'allow' },
         { action: 'shell', resource: 'git status*', effect: 'allow' },
+        { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
         { action: 'read', resource: '*', effect: 'allow' },
         { action: 'glob', resource: '*', effect: 'allow' },
         { action: 'grep', resource: '*', effect: 'allow' },
@@ -459,7 +468,7 @@ const DEFAULT_OPENCODE_CONFIG = {
     },
     adversary: {
       description:
-        'Adversary — ataca suposiciones de specs/plans ANTES de implementar. Read-only.',
+        'Revisor adversarial — ataca suposiciones de specs/plans ANTES de implementación',
       mode: 'subagent',
       model: resolveModelForTui('adversary', 'opencode') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
       steps: 12,
@@ -602,6 +611,7 @@ async function installPlatform(platform, options) {
         ),
       );
       console.log(chalk.gray('    opencode/skills/orchestrate/SKILL.md'));
+      console.log(chalk.gray('    opencode/agents-extra/guardian.md'));
       return { platform, status: 'dry-run' };
     }
 
@@ -630,6 +640,12 @@ async function installPlatform(platform, options) {
     const skillDst = path.join(destDir, 'skills', 'orchestrate', 'SKILL.md');
     await fs.copy(skillSrc, skillDst);
     console.log(chalk.green('  ✓ skills/orchestrate/SKILL.md'));
+
+    // Copy agents-extra (guardian) - no body, no config, no perms, no fallback
+    const agentsExtraSrc = path.join(ASSETS_DIR, 'opencode', 'agents-extra');
+    const agentsExtraDst = path.join(destDir, 'agents-extra');
+    await fs.copy(agentsExtraSrc, agentsExtraDst);
+    console.log(chalk.green('  ✓ agents-extra/guardian.md'));
 
     return { platform, status: 'installed' };
   }
@@ -702,6 +718,7 @@ async function installSharedDocs(options) {
 
   const docs = [
     { src: 'HANDOFF.md', dst: 'HANDOFF.md' },
+    { src: 'MODELOS.md', dst: 'MODELOS.md' },
     { src: 'MULTIAGENTE.md', dst: 'MULTIAGENTE.md' },
     { src: 'AGENTS.md', dst: 'AGENTS.md' },
     { src: 'MIGRACIONES.md', dst: 'MIGRACIONES.md' },
