@@ -11,6 +11,177 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![npm downloads](https://img.shields.io/npm/dm/g360-cli?color=94a3b8)](https://www.npmjs.com/package/g360-cli)
 
+## Verificación
+
+Un solo comando deja el repo listo y verifica que todo esté en verde:
+
+```bash
+npm ci && npm test
+node scripts/validate-assets.js
+```
+
+## Inicio Rápido
+
+```bash
+# 1. Inicializar nuevo proyecto
+g360 init mi-proyecto
+
+# 2. Entrar al proyecto
+cd mi-proyecto
+
+# 3. Traer assets G360
+g360 bring
+
+# 4. Ver estructura
+g360 present
+
+# 5. Auditar proyecto
+g360 audit
+
+# 6. Limpiar antes de deploy
+g360 clean
+```
+
+## Índice canónico
+
+Tabla tema → documento → contenido. Una fila por cada heading H2–H4 de `git show main:README.md` (133 filas).
+
+| Tema | Documento destino | Contenido |
+|------|-------------------|-----------|
+| [¿Cómo está organizado el proyecto?](#cómo-está-organizado-el-proyecto) | README | Sección del README |
+| Tabla de Contenidos | — | — |
+| [Descripción](#descripción) | README | Sección del README |
+| [Tecnologías](#tecnologías) | README | Sección del README |
+| [Características](#características) | README | Sección del README |
+| Versión | — | — |
+| [Instalación](#instalación) | README | Sección del README |
+| [Requisitos](#requisitos) | README | Sección del README |
+| [Instalación global](#instalación-global) | README | Sección del README |
+| [Verificar instalación](#verificar-instalación) | README | Sección del README |
+| [Publicar nueva versión](#publicar-nueva-versión) | README | Sección del README |
+| [Publicar una versión antigua como legacy (ej. 1.22.3)](#publicar-una-versión-antigua-como-legacy-ej-1223) | README | Sección del README |
+| [Inicio Rápido](#inicio-rápido) | README | Sección del README |
+| [Comandos](#comandos) | README | Sección del README |
+| [`g360 init`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 set-skill`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 tokens`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 contracts`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 mcp`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 ui`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 ui check [path]`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 ui init [path]`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 ui update [path]`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 convert`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 signature`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 bring`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 bring harness`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 bring ingestion`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360-core` — Módulos principales](#g360-core---módulos-principales) | README | Sección del README |
+| [`commercial_engine.py`](https://github.com/carloscus/g360-cli/blob/main/BUSINESS_RULES.md) | BUSINESS_RULES.md | Detalle en BUSINESS_RULES.md |
+| [`batch_processor.py`](#batch_processorpy) | README | Sección del README |
+| [`g360 list`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 memory`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 present`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 audit`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 guardian`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 push-api`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 agents`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 clean`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 health`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 update`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 config`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 setup`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 scan`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 validate`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 ingest`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [Plantillas](#plantillas) | README | Sección del README |
+| [python-flet-polished â­ (Estandar actual)](https://github.com/carloscus/g360-cli/blob/main/README.md) | README | Sección del README |
+| [web-pwa](#web-pwa) | README | Sección del README |
+| [lit-web](#lit-web) | README | Sección del README |
+| [solid-web](#solid-web) | README | Sección del README |
+| [svelte-web](#svelte-web) | README | Sección del README |
+| [web-pwa (React)](#web-pwa-react) | README | Sección del README |
+| [python-cli](#python-cli) | README | Sección del README |
+| [python-flet (LEGACY)](#python-flet-legacy) | README | Sección del README |
+| [python-flet-migrate](#python-flet-migrate) | README | Sección del README |
+| [python-customtkinter](#python-customtkinter) | README | Sección del README |
+| [Componentes](#componentes) | README | Sección del README |
+| [g360-signature](#g360-signature) | README | Sección del README |
+| [G360DragModal](#g360dragmodal) | README | Sección del README |
+| [Skills](#skills) | README | Sección del README |
+| [corporativo](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [corporativo-movil](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [corporativo-g360](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [corporativo-g360-movil](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [moderno](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [moderno-movil](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [minimalista](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [custom](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [flet-desktop](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [flet-desktop-corporativo](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [cipsa](#cipsa) | README | Sección del README |
+| [cipsa-movil](#cipsa-movil) | README | Sección del README |
+| [flet-desktop-polished](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [react-web](#react-web) | README | Sección del README |
+| [solid-web](#solid-web) | README | Sección del README |
+| [svelte-web](#svelte-web) | README | Sección del README |
+| [lit-web](#lit-web) | README | Sección del README |
+| [customtkinter](#customtkinter) | README | Sección del README |
+| [Ejemplos de uso](#ejemplos-de-uso) | README | Sección del README |
+| [Convenciones de Nombres](#convenciones-de-nombres) | README | Sección del README |
+| [Clases UI](https://github.com/carloscus/g360-cli/blob/main/FLET-NAMING-CONVENTIONS.md) | FLET-NAMING-CONVENTIONS.md | Detalle en FLET-NAMING-CONVENTIONS.md |
+| [Funciones/Metodos](https://github.com/carloscus/g360-cli/blob/main/FLET-NAMING-CONVENTIONS.md) | FLET-NAMING-CONVENTIONS.md | Detalle en FLET-NAMING-CONVENTIONS.md |
+| [Archivos](https://github.com/carloscus/g360-cli/blob/main/FLET-NAMING-CONVENTIONS.md) | FLET-NAMING-CONVENTIONS.md | Detalle en FLET-NAMING-CONVENTIONS.md |
+| [Configuración](#configuración) | README | Sección del README |
+| [g360-manifest.json](#g360-manifestjson) | README | Sección del README |
+| [Configuración Global](#configuración-global) | README | Sección del README |
+| [API](#api) | README | Sección del README |
+| [Módulo Principal](#módulo-principal) | README | Sección del README |
+| [Estructura](#estructura) | README | Sección del README |
+| [Scripts](#scripts) | README | Sección del README |
+| [Testing](#testing) | README | Sección del README |
+| [Contribución](#contribución) | README | Sección del README |
+| [Licencia](#licencia) | README | Sección del README |
+| [Ecosistema G360](#ecosistema-g360) | README | Sección del README |
+| [Identidad Visual G360](#identidad-visual-g360) | README | Sección del README |
+| [Herramientas Relacionadas](#herramientas-relacionadas) | README | Sección del README |
+| [`g360 addon`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 docs`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 lint`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 tokens --check`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 review`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 pptx`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 slides`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 report` — CSV/JSON tabular a HTML vivo autocontenido](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [Integracion con OpenCode](#integracion-con-opencode) | README | Sección del README |
+| [Archivo de Skill](#archivo-de-skill) | README | Sección del README |
+| [Configuración de OpenCode](#configuración-de-opencode) | README | Sección del README |
+| [Uso con OpenCode](#uso-con-opencode) | README | Sección del README |
+| [Ejemplos de Interacción](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Crear Nuevo Proyecto](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Agregar Componente](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Validar Compliance](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Recursos Disponibles](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Skills de Identidad Visual](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Snippets de Código](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Plantillas de Proyecto](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Actualización del Skill](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Referencias](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md) | G360-CLI-SKILL.md | Detalle en G360-CLI-SKILL.md |
+| [Sistema Multiagente](#sistema-multiagente) | README | Sección del README |
+| [Instalación rápida](#instalación-rápida) | README | Sección del README |
+| [Agentes desplegados](#agentes-desplegados) | README | Sección del README |
+| [Niveles de complejidad](#niveles-de-complejidad) | README | Sección del README |
+| [Uso desde un repo](#uso-desde-un-repo) | README | Sección del README |
+| [Protocolo de migraciones](#protocolo-de-migraciones) | README | Sección del README |
+| [Verificación](#verificación-1) | README | Sección del README |
+| [Archivos instalados](#archivos-instalados) | README | Sección del README |
+| [Enlaces](#enlaces) | README | Sección del README |
+| Advanced Testing (v2.1.0) | — | — |
+| Property-Based Testing (fast-check) | — | — |
+| Fuzzing de Seguridad | — | — |
+| End-to-End (E2E) Tests | — | — |
+| Validación Cross-Repo | — | — |
+
 ## ¿Cómo está organizado el proyecto?
 
 ```mermaid
@@ -30,34 +201,6 @@ flowchart TD
     PY --> ERP
     ASSETS --> IA
 ```
-
-## Tabla de Contenidos
-
-- [Descripción](#descripción)
-- [Características](#características)
-- [Tecnologías](#tecnologías)
-- [Instalación](#instalación)
-- [Inicio Rápido](#inicio-rápido)
-- [Comandos](#comandos)
-- [Plantillas](#plantillas)
-- [Componentes](#componentes)
-- [Skills](#skills)
-- [Convenciones de Nombres](#convenciones-de-nombres)
-- [Configuración](#configuración)
-- [API](#api)
-- [Estructura](#estructura)
-- [Reglas de negocio](#reglas-de-negocio)
-- [Scripts](#scripts)
-- [Testing](#testing)
-- [Contribución](#contribución)
-- [Licencia](#licencia)
-- [Ecosistema G360](#ecosistema-g360)
-- [Integración con OpenCode](#integración-con-opencode)
-- [Sistema Multiagente](#sistema-multiagente)
-- [Guardian](#guardian)
-- [Push API](#push-api)
-
----
 
 ## Descripción
 
@@ -79,8 +222,6 @@ CLI tool para el ecosistema G360 que permite inicializar proyectos con estructur
 - **Build**: pkg 5.8.1 (portable .exe)
 - **Distribución**: npm global
 
----
-
 ## Características
 
 - **Inicialización rápida** - Crea proyectos G360 con estructura estándar
@@ -101,12 +242,6 @@ CLI tool para el ecosistema G360 que permite inicializar proyectos con estructur
 - **Modo portable** - Proyectos Python con ejecución directa (sin PyInstaller)
 - **Modo offline** - Funciona sin conexión usando assets cacheados
 - **Preview** - Dry-run para previsualizar cambios
-
----
-
-## Versión
-
-**Current: 2.2.0** — [Ver en npm](https://www.npmjs.com/package/g360-cli)
 
 ---
 
@@ -176,1195 +311,9 @@ con CI + provenance, ver ítem de deuda: *trusted publishing con OIDC*.
 
 ---
 
-## Inicio Rápido
-
-```bash
-# 1. Inicializar nuevo proyecto
-g360 init mi-proyecto
-
-# 2. Entrar al proyecto
-cd mi-proyecto
-
-# 3. Traer assets G360
-g360 bring
-
-# 4. Ver estructura
-g360 present
-
-# 5. Auditar proyecto
-g360 audit
-
-# 6. Limpiar antes de deploy
-g360 clean
-```
-
----
-
 ## Comandos
 
-### `g360 init`
-
-Inicializa un nuevo proyecto G360.
-
-```bash
-g360 init <nombre> [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `-t, --template <tipo>` | Tipo de plantilla (default: auto segun skill) | `auto` |
-| `-s, --skill <skill>` | Skill a usar | `corporativo-movil` |
-| `-d, --dir <ruta>` | Directorio destino | `.` |
-| `--dry-run` | Previsualizar sin crear | `false` |
-| `--force` | Sobrescribir existente | `false` |
-| `--brand` | Aplicar marca G360 (logo, colores, firma) después de init | `false` |
-
-**Ejemplos:**
-
-```bash
-# Proyecto Lit para cliente móvil
-g360 init mi-proyecto --template lit-web --skill corporativo-movil
-
-# Proyecto Solid para herramienta propia
-g360 init mi-herramienta --template solid-web --skill moderno-movil
-
-# Proyecto SvelteKit minimalista
-g360 init mi-script --template svelte-web --skill minimalista
-
-# Crear proyecto con marca G360 aplicada automáticamente
-g360 init mi-proyecto --brand
-```
-
----
-
-### `g360 set-skill`
-
-Cambia el skill del proyecto actual.
-
-```bash
-g360 set-skill <skill> [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--verbose` | Mostrar detalles |
-| `--force` | Sobrescribir skill existente |
-
-**Ejemplos:**
-
-```bash
-# Cambiar a skill corporativo para PC
-g360 set-skill corporativo
-
-# Cambiar a skill moderno para móvil
-g360 set-skill moderno-movil
-
-# Ver detalles del skill
-g360 set-skill corporativo-g360 --verbose
-```
-
----
-
-### `g360 tokens`
-
-Emite los **design tokens** del proyecto en el formato de cada stack. Es la
-puente entre la fuente de diseño y el código: las plantillas ya no llevan la
-paleta escrita a mano, la reciben de acá.
-
-```bash
-g360 tokens [ruta] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--skill <name>` | Skill a aplicar (por defecto, el del `skill.json`) |
-| `--accent <familia>` | Familia de acento a aplicar |
-| `--dry-run` | Previsualizar sin escribir |
-| `--verbose` | Mostrar todos los tokens |
-
-**Destinos por stack:**
-
-| Stack | Archivo generado |
-|-------|------------------|
-| Web (React, Svelte, Solid, Lit, PWA) | `src/styles/g360-tokens.css` |
-| Tailwind v4 (CSS-first) | `src/styles/g360-tokens.tailwind.css` (bloque `@theme`) |
-| Python (Flet, CustomTkinter) | `src/core/g360_tokens.py` |
-| Go | `internal/theme/tokens.go` |
-| Rust / Tauri | `src-tauri/src/theme.rs` |
-
-**Roles emitidos** (idénticos en todos los stacks, para que los componentes
-sean simétricos):
-
-```text
-bg · surface · surfaceAlt · overlay · border · borderStrong
-text · textMuted · textInverse
-accent · accentStrong · accentBright · accentSoft · accentHover · onAccent
-success · warning · error · info
-glass · blur · radius · radiusSm
-font · fontMono · fontSize · spaceXs..spaceXl
-```
-
-En CSS se emiten como `--g360-*` (más los alias `--g360-muted` y
-`--g360-rounded` que ya usaban las plantillas y proyectos existentes).
-
-**Temas con `light-dark()`**: cada rol se declara dos veces —el valor oscuro
-como fallback y `light-dark(oscuro, claro)`— así funciona en navegadores sin
-`light-dark()` y el toggle real es `color-scheme`:
-
-```css
-:root { color-scheme: dark light; }   /* sigue al sistema */
-html[data-theme="light"] { color-scheme: light; }   /* toggle de la app */
-```
-
-**Tailwind**: con v4 (CSS-first) se emite además el bloque `@theme`, que
-expone los tokens como utilidades (`bg-g360-accent`, `text-g360-muted`,
-`border-g360-border`). En v3 el tema sigue en `tailwind.config.js` y la CLI lo
-avisa.
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--skill <name>` | Skill a aplicar (por defecto, el del `skill.json`) |
-| `--accent <familia>` | Familia de acento a aplicar |
-| `--wire-css` | Conectar el token file con las hojas de estilo del proyecto |
-| `--dry-run` | Previsualizar sin escribir |
-| `--verbose` | Mostrar todos los tokens |
-
-`--wire-css` es quirúrgico: de cada bloque `:root` retira **solo** las
-variables de paleta (las propias de la app se conservan), agrega el `@import`
-al principio del archivo (CSS exige que los imports precedan a las reglas) y
-elimina el bloque de modo claro únicamente si define paleta. No toca
-artefactos de build ni la galería `g360/`.
-
-**Ejemplos:**
-
-```bash
-g360 tokens
-g360 tokens ./mi-proyecto --skill react-web
-g360 tokens --accent cyan --dry-run
-```
-
-`g360 set-skill` y `g360 set-accent` reemiten los tokens automáticamente: la
-familia de acento llega a los estilos, no solo al `skill.json`.
-
----
-
-### `g360 contracts`
-
-Descubre, valida, chequea y scaffolea **contratos de datos G360** (JSON Schema /
-AJV, offline, read-only). Los contratos viven en `contracts/<id>.json` del
-repo y se valida el envelope con `src/schemas/contract.schema.json`.
-
-```bash
-g360 contracts check [path] [--strict] [--json]
-g360 contracts list  [path] [--json]
-g360 contracts validate <archivo.json> --contract <id> [path] [--json]
-g360 contracts init  <id> [path] [--force] [--dry-run]
-```
-
-**Acciones:**
-
-| Acción | Descripción |
-|--------|-------------|
-| `check` | Gate de validación: parse, meta-schema, compilación AJV, contención de rutas, muestras, drift de versión, IDs duplicados. Exit 0 ok / 1 hallazgos de gate / 2 error de herramienta. `--strict` además falla con hallazgos importantes. |
-| `list` | Lista contratos descubiertos (id, versión, productores, consumidores, estado). |
-| `validate` | Valida un dato JSON contra un contrato en memoria. Exit 0 válido / 1 inválido / 2 error. |
-| `init` | Scaffolea `contracts/<id>.json`. Exit 2 si ya existe sin `--force`. `--dry-run` no escribe. |
-
-**Salida `--json` (pura, sin banners):**
-
-```json
-{ "schemaVersion": "1.0.0", "exitCode": 0, "project": ".",
-  "contracts": [{ "id": "...", "file": "contracts/....json", "version": "...",
-    "producers": [], "consumers": [], "status": "ok" }],
-  "findings": [{ "severity": "critical", "contract": "...", "code": "...",
-    "message": "...", "file": "...", "detail": "..." }],
-  "summary": { "contracts": 1, "critical": 0, "important": 0, "minor": 0 } }
-```
-
----
-
-### `g360 mcp`
-
-Servidor **MCP read-only** por stdio (JSON-RPC 2.0 / NDJSON) para agentes. No
-es subcomando de `contracts`.
-
-```bash
-g360 mcp
-```
-
-**Herramientas (4, read-only):** `contracts_list`, `contract_get`,
-`contract_validate`, `contracts_check`. Cada una con `inputSchema`.
-
-**Lifecycle:** `initialize` → `notifications/initialized` → `ping` →
-`tools/list` → `tools/call`. Errores JSON-RPC: `-32700` (parse), `-32601`
-(método desconocido), `-32602` (params inválidos / contención), `-32603`
-(interno). `stdout` solo lleva frames del protocolo; los logs van a `stderr`.
-
-**Configuración OpenCode (forma verificada, `servers`):**
-
-```json
-{ "mcp": { "servers": { "g360": { "type": "local", "command": ["g360", "mcp"], "cwd": "<repo>" } } } }
-```
-
----
-
-### `g360 ui`
-
-Gate de calidad de UI/UX: manifiesto `ui-states.json`, capturas vs goldens, contraste WCAG AA y kit mínimo de componentes. Detalle completo: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md) y [`G360-CLI-SKILL.md`](./G360-CLI-SKILL.md).
-
-#### `g360 ui check [path]`
-
-Valida el manifiesto de estados de UI, compara capturas contra goldens (adaptador web con Playwright o adaptador Flet) y opcionalmente valida contraste WCAG AA.
-
-```bash
-g360 ui check [path] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--update` | Actualiza goldens faltantes desde los shots (nunca silencioso; falla si `CI=1`) | `false` |
-| `--contrast` | Valida contraste WCAG AA (dark y light) de los tokens del proyecto | `false` |
-| `--offline` | No instala browsers; falla si faltan en caché (`PLAYWRIGHT_BROWSERS_PATH`) | `false` |
-| `--strict` | Falla si falta el manifiesto `ui-states.json` | `false` |
-| `--json` | Salida en JSON | `false` |
-
-**Exit codes:** `0` OK / `1` falla de gate (diff, contraste, estado sin captura, o `--strict` sin manifiesto) / `2` error de herramienta (falta adaptador/browser/app, PNG no soportado).
-
-**Ejemplos:**
-
-```bash
-# Gate completo (shots + contraste)
-g360 ui check --contrast
-
-# Sin instalar browsers (CI offline)
-g360 ui check --offline --contrast
-
-# Establecer baseline de goldens (revisar diff en el PR)
-g360 ui check --update
-
-# Salida JSON para CI
-g360 ui check --json --strict
-```
-
-#### `g360 ui init [path]`
-
-Copia versionada del kit mínimo (web o flet) al proyecto, exige tokens v2, escribe `ui.json` y `design-lint.allow`.
-
-```bash
-g360 ui init [path] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--adapter <web\|flet>` | Forzar adaptador (por defecto se detecta) | detectado |
-| `--force` | Sobrescribir archivos del kit y `ui.json` existentes | `false` |
-| `--dry-run` | Previsualizar sin escribir archivos | `false` |
-| `--json` | Salida en JSON | `false` |
-
-**Exit codes:** `0` OK / `2` error (directorio no encontrado, tokens v2 ausentes, conflicto).
-
-**Ejemplos:**
-
-```bash
-# Inicializar kit web detectado automáticamente
-g360 ui init
-
-# Inicializar kit Flet
-g360 ui init --adapter flet
-
-# Previsualizar sin escribir
-g360 ui init --dry-run
-```
-
-#### `g360 ui update [path]`
-
-Compara copias instaladas del kit vs el kit actual y aplica los cambios tras un diff explícito.
-
-```bash
-g360 ui update [path] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--dry-run` | Previsualizar cambios sin escribir archivos | `false` |
-| `--json` | Salida en JSON | `false` |
-
-**Ejemplos:**
-
-```bash
-# Ver qué cambiaría sin aplicar
-g360 ui update --dry-run
-
-# Aplicar cambios del kit
-g360 ui update
-```
-
----
-
-### `g360 convert`
-
-Convierte un proyecto existente a identidad G360.
-
-```bash
-g360 convert [ruta] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `-s, --skill <skill>` | Skill a aplicar | `corporativo-movil` |
-| `--dry-run` | Previsualizar sin aplicar | `false` |
-| `--restructure` | Reestructurar archivos | `false` |
-| `--force` | Forzar cambios peligrosos | `false` |
-| `--backup` | Crear backup antes | `false` |
-
-**Ejemplos:**
-
-```bash
-# Preview de cambios
-g360 convert . --dry-run
-
-# Convertir proyecto existente
-g360 convert ./mi-proyecto --skill corporativo
-
-# Con backup automático
-g360 convert . --skill moderno --backup
-
-# Forzar cambios peligrosos
-g360 convert . --skill corporativo-movil --force
-```
-
----
-
-### `g360 signature`
-
-Instala el componente de firma oficial G360 en proyectos web o Flet.
-
-**Origen del asset:** los archivos se sincronizan del repo `g360-signature`
-(v1.2.0) a `src/assets/signature/` (index.js, g360_flet/g360_signature.py,
-g360_flet/__init__.py + manifest.json con sha256). El gate
-`node scripts/validate-assets` verifica que existan y que los hashes coincidan;
-para actualizar: `node scripts/sync-signature-assets.mjs --source
-<ruta-del-repo-g360-signature> [--check]`.
-
-```bash
-g360 signature install [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `-p, --path <ruta>` | Ruta al proyecto (contiene index.html) | `.` |
-| `--force` | Reinstalar si ya existe / sobrescribir | `false` |
-| `--mode <modo>` | `powered` o `own` | `powered` |
-| `--version <ver>` | Atributo version del componente | (ninguno) |
-| `--position <pos>` | Posicion web (bottom-right, bottom-left, bottom-center, footer-right, footer-left) o flet (sidebar, footer, fixed-bottom, header) | `bottom-right` |
-| `--interactive` | Elegir modo y posicion por consola | `false` |
-
-**Convencion web:**
-
-- Si el proyecto tiene carpeta `public/`: se copia solo el asset local a
-  `public/g360-signature.js` y se inserta
-  `<script type="module" src="/g360-signature.js"></script>` (offline-first,
-  sin `g360-signature/` ni carpeta flet).
-- Si no hay `public/`: se copia `src/assets/signature/` a `g360-signature/`
-  e inserta `<script src="g360-signature/index.js"></script>`.
-- El componente `<g360-signature mode="..." version="..." style="...">` se
-  inserta antes de `</body>` con la posicion elegida.
-
-**Flet:**
-
-- Copia `g360_flet/g360_signature.py` a `src/core/components/g360_signature.py`
-  (Flet >= 1.0), crea `__init__.py` y agrega import + llamada en `src/main.py`.
-
-**Ejemplos:**
-
-```bash
-# Web con public/ (convencion actual)
-g360 signature install --path ./mi-proyecto
-
-# Web legacy (sin public/)
-g360 signature install --path ./mi-proyecto --position bottom-left
-
-# Flet (pyproject.toml con flet)
-g360 signature install --path ./mi-app-flet --position footer --mode own --version 1.0
-
-# Forzar reinstalacion
-g360 signature install --force
-```
-
----
-
-### `g360 bring`
-
-Trae assets G360 al proyecto actual.
-
-```bash
-g360 bring [asset] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `-p, --path <ruta>` | Ruta destino |
-| `--dry-run` | Previsualizar |
-| `--force` | Sobrescribir |
-
-**Ejemplos:**
-
-```bash
-# Traer todos los assets
-g360 bring
-
-# Traer solo componentes
-g360 bring components
-
-# Traer solo skills
-g360 bring skills
-
-# Traer engine específico
-g360 bring engine/g360-skill-audit
-
-# Traer ingestion module ERP a proyecto Flet existente
-g360 bring ingestion
-
-# Instalar integracion IA (OpenCode + Kilo Code)
-g360 bring harness
-g360 bring harness/opencode   # solo OpenCode (.opencode/)
-g360 bring harness/kilocode   # solo Kilo Code (.kilo/ + legacy .kilocode/)
-```
-
-### `g360 bring harness`
-
-Instala los archivos de integracion con harnesses de IA en el proyecto actual.
-
-```bash
-g360 bring harness [opciones]
-```
-
-**Scopes:** `harness` (todo), `harness/opencode`, `harness/kilocode`
-
-**Archivos instalados:**
-
-| Destino | Contenido |
-|---------|-----------|
-| `src/assets/harness/opencode/skills/g360-design/SKILL.md` | Skill orquestador de diseño (politica Less is More + tokens dinamicos) |
-| `src/assets/harness/opencode/commands/g360-review.md` | Slash command de revision UI |
-| `src/assets/harness/opencode/commands/g360-ship.md` | Slash command del pipeline completo |
-| `.kilo/rules/g360-*.md` | Rules de politica + naming (Kilo Code) |
-| `.kilo/commands/g360-*.md` | Workflows de revision y ship |
-| `.kilocode/rules/` | Copia legacy para compatibilidad |
-| `kilo.jsonc` | `instructions` (merge, no sobrescribe) |
-| `AGENTS.md` | Guia agnostica (solo si no existe) |
-
-### `g360 bring ingestion`
-
-Instala el módulo de normalización de datos ERP en proyectos Flet.
-
-```bash
-g360 bring ingestion [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `-p, --path <ruta>` | Ruta al proyecto |
-| `--dry-run` | Previsualizar |
-| `--force` | Sobrescribir archivos existentes |
-
-**Archivos instalados:**
-- `src/core/ingestion.py` — Normalización de datos (estabilizar_excel_crudo)
-- `src/ui/ingestion_panel.py` — Panel Flet para carga de archivos
-
-**Importación (auto-detects pip â†’ local):**
-```python
-# Si g360-core está instalado via pip â†’ from g360_core.ingestion import ...
-# Si no â†’ from core.ingestion import ...
-from ui.ingestion_panel import IngestionPanel
-```
-
-El paquete pip acompañante `g360-core` se publica en PyPI:
-```bash
-pip install g360-core
-```
-
-### `g360-core` — Módulos principales
-
-#### `commercial_engine.py`
-
-Motor de lógica de negocio para clasificación documental. Ãšnica fuente de verdad para reglas comerciales.
-
-| Función | Propósito |
-|---------|-----------|
-| `classify_base()` | Clasificación primaria: VENTA, DEVOLUCION, AJUSTE |
-| `build_invoice_index()` | Índice de facturas para cruce de referencias |
-| `resolve_document_relationships()` | Asigna SUBTIPO_AJUSTE (PRECIO_LINEA, CARGO_FIJO, SIN_BASE) |
-| `calculate_prices()` | PRECIO_BASE, RECARGO_UNITARIO, PRECIO_EFECTIVO |
-| `parse_referencia()` | Descompone REFERENCIA "F01/204-56287" en tipo/serie/número |
-
-**Clasificación de documentos** (`classify_base` â†’ primero, `resolve_document_relationships` â†’ después para AJUSTE):
-```
-TPO_DOC          CANTIDAD   â†’  CATEGORIA_OP   SUBTIPO_AJUSTE (cruce vs índice)
-F01/BDI/F03/...  cualquiera â†’  VENTA          —
-NC*              â‰  0        â†’  DEVOLUCION     —
-NC*              = 0        â†’  AJUSTE         (ver reglas de cruce abajo)
-ND*              cualquiera â†’  AJUSTE         (ver reglas de cruce abajo)
-```
-Subtipos de AJUSTE (`resolve_document_relationships` cruza `REFERENCIA` contra `build_invoice_index`):
-```
-Clave con SKU coincide   CANTIDAD_FAE = 0            â†’ CARGO_FIJO
-Clave con SKU coincide   CANTIDAD_FAE â‰ˆ CANT_FACT    â†’ PRECIO_LINEA
-Clave con SKU coincide   CANTIDAD_FAE < CANT_FACT    â†’ PRECIO_PARCIAL
-Clave con SKU coincide   CANTIDAD_FAE > CANT_FACT    â†’ SIN_BASE
-Clave no coincide        CANTIDAD_FAE = 1            â†’ CARGO_FIJO
-Clave no coincide        CANTIDAD_FAE â‰  1            â†’ SIN_BASE
-Sin facturas en dataset  —                            â†’ SIN_BASE (todo AJUSTE)
-```
-> Ver detalle completo en [`BUSINESS_RULES.md`](./BUSINESS_RULES.md).
-
-#### `batch_processor.py`
-
-| Función | Propósito |
-|---------|-----------|
-| `read_erp_file()` | Punto único de lectura: .xls (xlrd), .xlsx (openpyxl), .csv. `dtype=str` preserva ceros a la izquierda |
-
----
-
-### `g360 list`
-
-Lista assets disponibles.
-
-```bash
-g360 list [tipo] [opciones]
-```
-
-**Tipos:**
-
-| Tipo | Descripción |
-|------|-------------|
-| `templates` | Lista de plantillas |
-| `components` | Lista de componentes |
-| `skills` | Lista de skills |
-| `ingestion` | Módulo de ingesta ERP |
-| `all` | Todo (por defecto) |
-
-**Ejemplos:**
-
-```bash
-# Listar todo
-g360 list
-
-# Solo plantillas
-g360 list templates
-
-# Solo componentes
-g360 list components
-
-# Salida JSON
-g360 list --json
-```
-
----
-
-### `g360 memory`
-
-Gestiona el **vault de memoria compartida como producto**: un directorio de notas en Markdown (una por decisión, bug, postmortem, riesgo o nota) con frontmatter YAML validable y un `INDEX.md` derivado que las indexa todas. El vault es el producto de memoria: lo genera y lo mantiene el equipo, no el asistente.
-
-```bash
-g360 memory <subcomando> [vault] [opciones]
-```
-
-**Subcomandos:**
-
-| Subcomando | Qué hace |
-|---|---|
-| `init [vault]` | Crea `notas/` y `INDEX.md` vacío en el vault |
-| `new <titulo>` | Crea una nota con frontmatter y la registra en INDEX |
-| `validate [vault]` | Valida frontmatter y concordancia con INDEX |
-| `export [vault] --out <archivo>` | Exporta notas a JSON |
-| `import <archivo> [vault]` | Importa notas desde JSON (usa `--dry-run` para prever) |
-| `sync [vault]` | Regenera `INDEX.md` desde las notas existentes |
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--tipo <tipo>` | Tipo de nota: bug, decision, postmortem, seguridad, nota | `nota` |
-| `--estado <estado>` | Estado: abierto, resuelto, riesgo-identificado, desplegado-pendiente-de-push, pendiente-de-push | `abierto` |
-| `--resumen <texto>` | Resumen de la nota (para `new`) | `` |
-| `--autor <nombre>` | Autor de la nota | `agente` |
-| `--archivo <ruta>` | Archivo JSON de origen/destino (para `import`/`export`) | `` |
-| `--out <ruta>` | Archivo de salida para `export` | `memoria-export.json` |
-| `--dry-run` | Previsualizar sin escribir archivos | `false` |
-| `--force` | Sobrescribir / importar aunque exista id duplicado | `false` |
-
-**Ruta del vault** (se resuelve en este orden):
-
-1. Argumento `[vault]` del comando.
-2. Variable de entorno `G360_MEMORIA_VAULT`.
-3. Default: `<cwd>/.memoria` (directorio oculto dentro del proyecto actual).
-
-**Ejemplos:**
-
-```bash
-# Inicializar vault en <cwd>/.memoria
-g360 memory init
-
-# Crear una nota de decisión
-g360 memory new "Decisión de arquitectura" --tipo decision --estado abierto --resumen "Usar Flet para el escritorio"
-
-# Validar todas las notas del vault
-g360 memory validate
-
-# Exportar notas a JSON
-g360 memory export --out memoria-backup.json
-
-# Importar notas (previsualizar sin escribir)
-g360 memory import memoria-backup.json --dry-run
-
-# Vault explícito
-g360 memory init C:\proyectos\mi-repo\.memoria
-g360 memory validate C:\proyectos\mi-repo\.memoria
-```
-
-Cada nota tiene frontmatter obligatorio (`id` UUID v4, `updated_at`, `titulo`, `resumen`) y `tipo`/`estado` con vocabulario controlado (ver `src/schemas/memoria-schema.json`). El `INDEX.md` es derivado: nunca se edita a mano; se regenera con `g360 memory sync`.
-
-Todos los subcomandos aceptan `--dry-run` para previsualizar sin escribir.
-
----
-
-### `g360 present`
-
-Imprime el árbol de estructura del proyecto y, si existe, su `g360-manifest.json` (nombre, plantilla, versión). **No genera presentaciones.** Para presentaciones usar `g360 slides` (HTML desde `.deck.md`) o `g360 pptx` (PowerPoint).
-
-```bash
-g360 present [ruta] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--depth <n>` | Profundidad máxima | `3` |
-
-**Ejemplo:**
-
-```bash
-g360 present
-g360 present ./mi-proyecto --depth 2
-```
-
----
-
-### `g360 audit`
-
-Audita el proyecto para compliance G360 **y autosuficiencia**: que el repo pueda
-compilar, ejecutarse y probarse sin el asistente y sin red.
-
-```bash
-g360 audit [ruta] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--verbose` | Salida detallada |
-| `--no-autonomy` | Omitir los checks de autosuficiencia |
-| `--ecosystem` | Auditar todos los repos bajo `<ruta>/projects` y mostrar un resumen |
-| `--agents` | Verificar integridad de los prompts de agentes instalados (ver abajo) |
-| `--context` | Incluir `context_manifest` en la salida JSON |
-| `--mode <modo>` | Modo de gate: `informativo` (default) o `bloqueante` |
-
-**Verificación de integridad de agentes (`--agents`):**
-
-```bash
-g360 audit --agents
-# → verifica que los prompts de agentes no fueron alterados
-# → requiere `g360 setup --platform all` (crea ~/.agents/.manifest.json)
-```
-
-Compara los hashes SHA-256 guardados en `~/.agents/.manifest.json` contra
-los archivos instalados (`~/.agents/`, `~/.config/opencode/`, `~/.config/kilo/`).
-Si un prompt cambió desde el setup, lista las rutas y falla; si el cambio es
-intencional, regenerá el manifest con `g360 setup --platform all`.
-
-**Checks de autosuficiencia:**
-
-| Check | Falla | Aviso |
-|-------|-------|-------|
-| `AGENTS.md` | No existe | — |
-| Comando de verificación | No se declara en `AGENTS.md` | Solo está en el README |
-| `README.md` | No existe | — |
-| Lockfile | — | Declara dependencias sin lockfile |
-| `.env.example` | — | El código lee variables de entorno sin documentar |
-| Tests honestos | — | Hay `skip` / `xfail` / `todo` en archivos de test |
-
-**Check de stack (`g360 audit`):**
-
-El check `stack` verifica que el proyecto use el toolkit correcto para su stack declarado, citando `stacks.json` y `project-types.json`:
-
-- `desktop-flet`: detecta imports de `customtkinter`/`ctkinter` (mezcla de toolkits) y la versión de Flet declarada en `pyproject.toml`/`requirements.txt` contra el target del catálogo (Flet 1.1.4).
-- Los hallazgos se emiten como `warning` y **no cambian el código de salida** (exit code); son informativos por defecto.
-
-Criterio: `git clone <repo>` + un comando â‡’ la app levanta y los tests pasan,
-sin red y sin intervención humana.
-
-**Ejemplo:**
-
-```bash
-g360 audit
-g360 audit ./mi-proyecto --verbose
-g360 audit --ecosystem C:\ruta\G360-ecosystem
-```
-
-**Salida en modo ecosistema:**
-
-```text
-Proyecto                     STACK   AGENTS  VERIF   README  LOCK    ENV     TESTS   Estado
--------------------------------------------------------------------------------------------
-g360-price-audit             node    âœ“       âœ“       âœ“       âœ“       âœ“       âœ“       ok
-g360-ventas-pulse            python  âœ—       !       âœ“       âœ“       âœ“       âœ“       fail
-```
-
----
-
-### `g360 guardian`
-
-Ejecuta el write-gate del agente guardian (auditor de contexto). Evalúa y
-registra la aplicación de reglas guardian. Cuando se pasa `--aplicado`,
-persiste el write-gate en `.g360/guardian/writes.json` (sidecar de filesystem
-real). `--aprobado-por` es requerido cuando `--aplicado` se pasa.
-
-```bash
-g360 guardian [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--mode <modo>` | Modo de gate: `informativo` o `bloqueante` | `informativo` |
-| `--json` | Salida resultado como JSON | `false` |
-| `--context` | Incluir `context_manifest` en la salida | `false` |
-| `--aprobado-por <nombre>` | Quién aprobó la aplicación (requerido con --aplicado) | — |
-| `--aplicado` | Marca la regla como aplicada y persiste el sidecar | `false` |
-| `--artefacto-destino <ruta>` | Ruta del artefacto destino | — |
-| `--destino-raiz <ruta>` | Raíz para validar contención del artefacto | — |
-| `--aprobado-en <iso>` | Timestamp ISO de aprobación (inyectable) | ahora |
-| `--generado-en <iso>` | Timestamp de generación (inyectable) | ahora |
-
-**Exit codes:** `0` (informativo) / `1` (bloqueante con fallo).
-
-**Ejemplos:**
-
-```bash
-# Modo informativo (default), salida de texto y persiste el sidecar
-g360 guardian --aprobado-por ana --aplicado
-
-# Salida JSON con contexto y persiste el sidecar
-g360 guardian --json --context --aprobado-por ana --aplicado
-
-# Modo bloqueante (exit code 1 si hay regla critica fallando)
-g360 guardian --mode bloqueante --aprobado-por ana --aplicado
-```
-
-La documentación versionada del guardian/write-gate vive en
-`src/assets/harness/shared/GUARDIAN.md` e se instala con
-`g360 setup` en `~/.agents/GUARDIAN.md`.
-
----
-
-### `g360 push-api`
-
-Disponible desde `g360-cli` **2.5.0**. Publica commits de una rama local (excepto `main`) vía GitHub REST API cuando
-`git push` está bloqueado. **Dry-run por defecto**: nada se escribe en el
-remoto a menos que se pase `--apply`.
-
-```bash
-g360 push-api [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `-d, --dir <ruta>` | Repo git local | `.` |
-| `--repo <owner/name>` | Slug remoto (default: parsear `remote origin`) | — |
-| `--branch <rama>` | Rama local a publicar (default: rama actual / HEAD) | — |
-| `--base <rama>` | Rama base a comparar | `main` |
-| `--apply` | Ejecuta la publicación; sin este flag es dry-run | `false` |
-| `--pr` | Crear PR tras publicar | `true` |
-| `--no-pr` | No crear PR | — |
-| `--pr-title <texto>` | Título del PR (default: asunto del último commit) | — |
-| `--pr-body <texto>` | Cuerpo del PR (default: resumen determinista de commits del rango) | — |
-| `--ff` | Permitir fast-forward de una rama remota existente | `false` |
-| `--verify <comando>` | Comando de verificación del repo; debe pasar antes de publicar | — |
-| `--no-verify` | Omitir verificación (explícito; se advierte) | `false` |
-| `--json` | Salida JSON (plan o resultado) | `false` |
-
-**Exit codes:** `0` ok (incl. dry-run, nada que hacer, PR ya existente) / `1` cualquier fallo, incluido error de uso (commander no usa `2`).
-
-**Ejemplos:**
-
-```bash
-# Dry-run default: solo planifica, no escribe nada remoto
-g360 push-api
-
-# Publicar rama actual (requiere --apply)
-g360 push-api --apply
-
-# Con verificación previa y PR
-g360 push-api --apply --verify "npm test"
-
-# Sin PR y sin verificación (no recomendado)
-g360 push-api --apply --no-pr --no-verify
-
-# Fast-forward sobre rama remota existente
-g360 push-api --apply --ff
-
-# Salida JSON del plan
-g360 push-api --json
-```
-
-**Notas de seguridad:**
-
-- **Bloqueo duro de `main`/`master`**: nunca se publica sobre `main` ni `master`. Solo ramas de feature.
-- **Nunca force**: la actualización de ref es no forzada (`force: false` con el SHA esperado); ante `422` se aborta y se relee el estado remoto.
-- **Assert de SHA**: se afirma que el árbol del commit iguala el contenido commiteado (sin cambios sin commitear) antes de publicar.
-- **PR opcional**: se publica la rama + PR; el merge y el deploy siguen el flujo normal. Con `--no-pr` se omite el PR.
-- **Token solo vía `gh`**: las credenciales salen del keyring de `gh` o de una variable de entorno; nunca del repo, de argv, de logs ni del chat. El token nunca se imprime (`redactToken`).
-
----
-
-### `g360 agents`
-
-Genera (o actualiza) el `AGENTS.md` de un repo con el comando de verificación
-real, derivado del stack: `package.json`, `pyproject.toml`, `uv.lock`,
-`go.mod` o `Cargo.toml`.
-
-```bash
-g360 agents [ruta] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--dry-run` | Simular sin escribir |
-| `--force` | Sobrescribir el `AGENTS.md` entero (pierde lo manual) |
-| `--ecosystem` | Generar para todos los repos bajo `<ruta>/projects` |
-
-El bloque generado va entre markers `<!-- g360:agents:begin -->` y
-`<!-- g360:agents:end -->`: lo que escribas **afuera** de los markers se
-conserva, y regenerar es idempotente.
-
-**Ejemplo:**
-
-```bash
-g360 agents                              # en el repo actual
-g360 agents ./mi-proyecto --dry-run
-g360 agents --ecosystem C:\ruta\G360-ecosystem
-```
-
-Comandos que detecta por stack:
-
-| Stack | Verificación |
-|-------|--------------|
-| Node + Vitest/Jest | `npm ci` + `npm test` |
-| Node sin script de test | `npm run build && npm run lint` (o los que existan) |
-| Python + uv | `uv sync` + `uv run pytest` |
-| Python + pip | `pip install -r requirements.txt` + `pytest` |
-| Go | `go build ./... && go test ./...` |
-| Rust | `cargo build && cargo test` |
-
----
-
-### `g360 clean`
-
-Limpia código muerto, duplicados y archivos huérfanos del proyecto.
-
-```bash
-g360 clean [ruta] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--dry-run` | Previsualizar archivos |
-| `--force` | Omitir confirmación |
-| `--dead` | Eliminar archivos muertos/descontinuados |
-| `--duplicates` | Eliminar archivos duplicados |
-| `--orphans` | Eliminar archivos huérfanos (sin referencias) |
-| `--organize` | Mostrar archivos descolocados |
-| `--all` | Ejecutar todas las verificaciones |
-
-**Ejemplos:**
-
-```bash
-# Preview de limpieza completa
-g360 clean --dry-run --all
-
-# Solo archivos muertos
-g360 clean --dead --force
-
-# Solo duplicados
-g360 clean --duplicates --force
-
-# Verificar huérfanos (sin eliminar)
-g360 clean --orphans --dry-run
-```
-
----
-
-### `g360 health`
-
-Verifica el estado del sistema.
-
-```bash
-g360 health [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--verbose` | Info detallada |
-
-**Ejemplo:**
-
-```bash
-g360 health
-g360 health --verbose
-```
-
----
-
-### `g360 update`
-
-Actualiza g360-cli a la última versión.
-
-```bash
-g360 update [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--check` | Solo verificar sin actualizar |
-
-**Ejemplo:**
-
-```bash
-# Verificar nueva versión
-g360 update --check
-
-# Actualizar
-g360 update
-```
-
----
-
-### `g360 config`
-
-Visualiza o modifica la configuración de g360-cli.
-
-```bash
-g360 config [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--list` | Listar todas las opciones de configuración |
-| `--get <key>` | Obtener valor de una configuración |
-| `--set <key=value>` | Establecer un valor de configuración |
-
-**Ejemplos:**
-
-```bash
-# Listar configuración disponible
-g360 config --list
-
-# Verificar skill actual
-g360 config --get skill
-```
-
----
-
-### `g360 setup`
-
-Instala la configuración global del sistema multiagente G360 en tu máquina.
-
-```bash
-g360 setup [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--platform <platform>` | Plataforma: opencode, kilo, cline, all | `all` |
-| `--reset` | Sobrescribir configuración existente | `false` |
-| `--dry-run` | Previsualizar sin escribir | `false` |
-| `--model <model>` | Modelo default (reconocido por CLI, sin efecto hasta implementación futura) | `free` |
-
-**Ejemplos:**
-
-```bash
-# Instalar todo (OpenCode + Kilo + Cline)
-g360 setup
-
-# Solo OpenCode
-g360 setup --platform opencode
-
-# Forzar reinstall
-g360 setup --platform all --reset
-
-# Preview sin escribir
-g360 setup --dry-run
-
-# Usar modelo pago
-g360 setup --model paid
-```
-
-**Qué instala:**
-
-| Plataforma | Archivos |
-|---|---|
-| OpenCode | `~/.config/opencode/opencode.json`, `agents/*.md`, `skills/orchestrate/SKILL.md` |
-| Kilo | `~/.config/kilo/kilo.jsonc` (shape V1) |
-| Cline | `~/.agents/goldfish.ps1` |
-| Docs | `~/.agents/HANDOFF.md`, `~/.agents/MULTIAGENTE.md` |
-
-**Además:** antes de escribir, `setup` crea un backup en `~/.backup/<fecha>/`,
-y al terminar genera `~/.agents/.manifest.json` (hashes SHA-256 de los archivos
-instalados) para verificar integridad con `g360 audit --agents`.
-
-**Verificación:**
-
-```bash
-opencode api get /api/agent    # OpenCode
-kilo agent list                 # Kilo
-g360 audit --agents             # Integridad de prompts instalados
-```
-
-> Nota: `--model` es un flag reconocido por la CLI pero actualmente no tiene efecto (dummy). Se acepta con valor `free`/`paid` pero no influye en la instalación. Pendiente de implementar en una versión futura.
-
----
-
----
-
-### `g360 scan`
-
-Escanea un directorio para detectar archivos ERP válidos (.xls, .xlsx, .csv).
-
-```bash
-g360 scan <directorio> [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `-r, --recursive` | Buscar recursivamente | `true` |
-| `--min-score <n>` | Puntuación mínima de coincidencia | `10` |
-
-**Ejemplos:**
-
-```bash
-# Escanear directorio actual
-g360 scan .
-
-# Escanear recursivamente con puntuación mínima
-g360 scan ./data --min-score 20
-
-# Solo directorio actual (sin recursión)
-g360 scan ./exports --no-recursive
-```
-
----
-
-### `g360 validate`
-
-Valida archivos ERP (.xls, .xlsx, .csv) sin procesar completamente.
-
-```bash
-g360 validate <archivos...> [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `-r, --recursive` | Buscar recursivamente en directorios |
-
-**Ejemplos:**
-
-```bash
-# Validar un archivo
-g360 validate factura.xlsx
-
-# Validar múltiples archivos
-g360 validate *.xlsx *.xls
-
-# Validar todos los archivos ERP en un directorio
-g360 validate ./exports --recursive
-```
-
----
-
-### `g360 ingest`
-
-Procesa archivos ERP y genera un CSV maestro normalizado.
-
-```bash
-g360 ingest <input> [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `-o, --output <archivo>` | Ruta de salida CSV | `maestro_ventas_crm.csv` |
-
-**Archivos de entrada soportados:** `.xls`, `.xlsx`, `.csv`
-
-**Ejemplos:**
-
-```bash
-# Procesar un archivo Excel
-g360 ingest ventas_sap.xlsx
-
-# Procesar directorio completo
-g360 ingest ./exports/ -o consolidado.csv
-
-# Procesar con nombre de salida personalizado
-g360 ingest reporte.xlsx -o mi_reporte.csv
-```
-
----
+La referencia completa de comandos (`g360 <cmd>`, opciones y ejemplos) se movió a [`docs/commands.md`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md).
 
 ## Plantillas
 
@@ -1601,51 +550,9 @@ G360DragModal({
 });
 ```
 
----
-
 ## Skills
 
 Los skills definen el estilo visual, dispositivo y signature del proyecto.
-
-### corporativo
-
-Proyectos para clientes - estilo corporativo conservador (PC).
-
-### corporativo-movil
-
-Proyectos para clientes - estilo corporativo - enfoque móvil.
-
-### corporativo-g360
-
-Proyectos para clientes con colores G360 vibrantes (PC).
-
-### corporativo-g360-movil
-
-Proyectos para clientes con colores G360 - enfoque móvil.
-
-### moderno
-
-Herramientas propias G360 - estilo innovador (PC).
-
-### moderno-movil
-
-Herramientas propias G360 - estilo innovador (móvil).
-
-### minimalista
-
-Proyectos minimalistas - scripts, CLI, Python.
-
-### custom
-
-Configuración personalizada - colores ajustables.
-
-### flet-desktop
-
-Aplicaciones de escritorio Flet - estilo moderno G360 (PC).
-
-### flet-desktop-corporativo
-
-Aplicaciones Flet para clientes - estilo corporativo conservador.
 
 ### cipsa
 
@@ -1654,10 +561,6 @@ Proyectos con marca CIPSA - favicon CIPSA rojo, logo corporativo, signature "pow
 ### cipsa-movil
 
 Apps móviles con marca CIPSA - favicon CIPSA rojo, logo corporativo, enfoque móvil.
-
-### flet-desktop-polished
-
-App Flet desktop con patrones UI avanzados: dual theme, auto-refresh, hash cache, search debounce, KPI glow, G360 signature widget. **Estandar actual para Flet.**
 
 ### react-web
 
@@ -1698,53 +601,13 @@ g360 bring brand/cipsa
 g360 convert . --skill flet-desktop-polished --force
 ```
 
----
+> Los skills duplicados (corporativo, flet-desktop-polished y otros) ya están documentados en [G360-CLI-SKILL.md](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md).
 
 ## Convenciones de Nombres
 
 Las aplicaciones G360 siguen un sistema de nomenclatura estandarizado para ser identificables y consistentes en el ecosistema.
 
-### Clases UI
-
-| Sufijo | Uso | Ejemplo |
-|--------|-----|---------|
-| `App` | Orquestador principal | `StockMonitorApp`, `G360App` |
-| `Dashboard` | Vista principal con KPIs | `SalesDashboard` |
-| `Card` | Tarjeta reutilizable | `KpiCard`, `WarehouseCard` |
-| `Modal` | Ventana modal | `ExportModal`, `SearchModal` |
-| `Overlay` | Capa flotante | `SearchOverlay`, `LoadingOverlay` |
-| `Badge` | Indicador pequeno | `HealthBadge` |
-| `Chip` | Tag seleccionable | `WarehouseChip` |
-| `Table` | Tabla de datos | `ProductTable` |
-
-### Funciones/Metodos
-
-| Prefijo | Uso | Ejemplo |
-|---------|-----|---------|
-| `_setup_` | Inicializacion | `_setup_page()`, `_setup_theme()` |
-| `_build_` | Construccion UI | `_build_header()`, `_build_content()` |
-| `_on_` | Event handlers | `_on_click()`, `_on_refresh()` |
-| `_fetch_` / `_download_` | Obtencion datos | `_fetch_data()`, `_download_api()` |
-| `_load_` / `_save_` | Persistencia | `_load_cache()`, `_save_data()` |
-| `_update_` / `_refresh_` | Actualizacion | `_update_ui()`, `_refresh_kpis()` |
-| `_show_` / `_hide_` | Visibilidad | `_show_loading()`, `_hide_overlay()` |
-| `_toggle_` | Cambio estado | `_toggle_theme()` |
-| `_validate_` | Validaciones | `_validate_input()` |
-
-### Archivos
-
-| Capa | Convention | Ejemplo |
-|------|------------|---------|
-| Entry | `main.py` | `main.py` |
-| App | `app.py` | `app.py` |
-| Config | `config/*.py` | `theme.py`, `constants.py` |
-| Core | `core/*.py` | `processor.py`, `downloader.py` |
-| UI | `ui/*.py` | `dashboard.py`, `kpi_card.py` |
-| Modals | `ui/modals/*.py` | `export_modal.py` |
-
-> Para mas detalles, ver [`FLET-NAMING-CONVENTIONS.md`](./FLET-NAMING-CONVENTIONS.md)
-
----
+> Tablas detalladas de clases UI, funciones/métodos y archivos: ver [FLET-NAMING-CONVENTIONS.md](https://github.com/carloscus/g360-cli/blob/main/FLET-NAMING-CONVENTIONS.md).
 
 ## Configuración
 
@@ -1777,7 +640,9 @@ Archivo de manifiesto del proyecto.
 ~/.g360/cache/
 ```
 
----
+## Reglas de negocio
+
+Las reglas de negocio (clasificación comercial, precio efectivo, cruce de documentos) viven en [BUSINESS_RULES.md](https://github.com/carloscus/g360-cli/blob/main/BUSINESS_RULES.md), junto con `commercial_engine.py`.
 
 ## API
 
@@ -1791,6 +656,18 @@ await g360.bring('components');
 await g360.audit({ path: '.', verbose: true });
 await g360.clean({ path: '.', force: true });
 ```
+
+---
+
+### g360-core - Módulos principales
+
+El paquete Python `g360-core` (publicado en PyPI) contiene `commercial_engine.py` (reglas de negocio, detalle en BUSINESS_RULES.md) y `batch_processor.py`:
+
+#### `batch_processor.py`
+
+| Función | Propósito |
+|---------|-----------|
+| `read_erp_file()` | Punto único de lectura: .xls (xlrd), .xlsx (openpyxl), .csv. `dtype=str` preserva ceros a la izquierda |
 
 ---
 
@@ -1828,15 +705,13 @@ g360-cli/
 |---------|-------------|
 | `npm run build` | Build portable con pkg (g360.exe) |
 | `npm run build:portable` | Especificar target node18-win-x64 |
-| `npm test` | Ejecutar tests con Vitest (258 tests) |
+| `npm test` | Ejecutar tests con Vitest |
 | `npm run prepublishOnly` | Validación antes de publicar en npm (tests + schemas + files + versión) |
-
----
 
 ## Testing
 
 ```bash
-npm test            # Vitest — 258 tests
+npm test            # Vitest
 npm run test:watch  # Modo watch
 npm run test:ui     # UI interactiva
 npm run test:coverage
@@ -1845,9 +720,15 @@ npm run test:coverage
 **Cobertura actual (v2.6.0):**
 - `commands/`: init, bring, list, audit, set-skill, addon
 - `lib/`: manifest, validator, asset-validator, python_runner, ui-review, version-sync
-- ****258 passing****
+- **1540 passing**
 
 ---
+
+Metodología de testing (absorbe Advanced Testing):
+- **Property-Based Testing (fast-check)**: invariantes generando cientos de casos automáticamente.
+- **Fuzzing de Seguridad**: path traversal, command injection, encoding attacks.
+- **End-to-End (E2E)**: flujo completo contra repos temporales (setup → bring harness → audit).
+- **Validación Cross-Repo**: repos downstream validados contra `g360 audit`.
 
 ## Contribución
 
@@ -1862,8 +743,6 @@ npm run test:coverage
 ## Licencia
 
 MIT License - ver [LICENSE](LICENSE) para más detalles.
-
----
 
 ## Ecosistema G360
 
@@ -1882,400 +761,6 @@ Este proyecto forma parte de la familia de microherramientas **G360** para apoyo
 - **[g360-order-xlsx](https://github.com/carloscus/g360-order-xlsx)**: Procesador de cotizaciones Excel
 - **[g360-day-calculator](https://github.com/carloscus/g360-day-calculator)**: Calculadora de días laborables
 - **[g360-master-data](https://github.com/carloscus/g360-master-data)**: Gestión de datos maestros
-
----
-
-### `g360 addon`
-
-Gestión de addons y paquetes de desarrollo.
-
-```bash
-g360 addon <comando> [paquete] [opciones]
-```
-
-**Comandos:**
-- `install <package>` - Instala un addon (core o dev-tool)
-- `list` - Lista addons instalados
-- `remove <package>` - Desinstala un addon
-
-**Opciones:**
-| Opción | Descripción |
-|--------|-------------|
-| `-p, --path <ruta>` | Ruta destino (default: `.`) |
-| `--dry-run` | Previsualizar cambios |
-| `--force` | Forzar reinstalación/remoción |
-
-**Ejemplos:**
-```bash
-# Instalar paquete de diseño (core)
-g360 addon install @google/design.md
-
-# Instalar kit de testing (dev)
-g360 addon install @g360/testing
-
-# Listar addons
-g360 addon list
-
-# Remover addon
-g360 addon remove @google/design.md
-```
-
-**Registro de addons:**
-- 🧪��›ï¸ Core Dev: Van a `dependencies` (producción)
-- 🧪��› ï¸ Dev Tools: Van a `devDependencies` (desarrollo)
-
----
-
-### `g360 docs`
-
-Genera o actualiza la documentación del proyecto.
-
-```bash
-g360 docs [level] [opciones]
-```
-
-**Niveles:**
-
-| Nivel | Archivo generado | Descripción |
-|---|---|---|
-| `readme` (default) | `README.md` | Logo, diagrama Mermaid, quick start, identidad, firma |
-| `architecture` | `ARCHITECTURE.md` | Diagrama de arquitectura general + flujo de datos |
-| `business-rules` | `BUSINESS_RULES.md` | Reglas de negocio (solo Python con commercial_engine) |
-| `dependencies` | `docs/generated/dependencies.mmd` | Dependencias entre módulos |
-| `classes` | `docs/generated/classes.mmd` | Relaciones entre clases e interfaces |
-| `code-graph` | `docs/generated/code_graph.mmd` | Grafo de código (proyectos grandes) |
-| `all` | Todos los anteriores | Todos los niveles aplicables |
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--level <nivel>` | Nivel de documentación | `readme` |
-| `--project <ruta>` | Ruta del proyecto | `.` |
-| `--dry-run` | Previsualizar sin escribir | `false` |
-
-**Ejemplos:**
-
-```bash
-# Generar README con diagrama
-g360 docs
-
-# Generar toda la documentación
-g360 docs --level all
-
-# Generar BUSINESS_RULES para un proyecto Python
-g360 docs --level business-rules --project ./mi-proyecto
-
-# Previsualizar sin escribir
-g360 docs --level all --dry-run
-```
-
----
-
-### `g360 lint`
-
-Revisa la consistencia de nomenclatura, detecta funciones duplicadas y verifica la sintaxis del proyecto.
-
-```bash
-g360 lint [level] [opciones]
-```
-
-**Niveles:**
-
-| Nivel | Qué revisa |
-|---|---|
-| `naming` | Nomenclatura de funciones, clases, variables y archivos |
-| `duplicates` | Funciones duplicadas con nombres iguales o diferentes |
-| `syntax` | Errores de sintaxis en archivos JS y Python |
-| `structure` | Archivos faltantes (README.md, skill.json, manifest) |
-| `design` | Colores literales fuera de tokens y `px` mágicos no envueltos en `var(--g360-*)` (ver `AGENTS-UIUX.md`) |
-| `all` (default) | Todas las anteriores |
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--level <nivel>` | Nivel de lint | `all` |
-| `--project <ruta>` | Ruta del proyecto | `.` |
-| `--strict` | Falla también con hallazgos importantes (nivel `design`) | `false` |
-
-**Ejemplos:**
-
-```bash
-# Revisar todo el proyecto
-g360 lint
-
-# Solo revisar nomenclatura
-g360 lint --level naming
-
-# Lint de diseño sin failar por importantes
-g360 lint --level design
-
-# Lint de diseño estricto (críticos + importantes)
-g360 lint --level design --strict
-
-# Revisar un proyecto específico
-g360 lint --project ./mi-proyecto
-```
-
-**Puntaje:** `g360 lint` asigna un puntaje de 0 a 100 basado en la cantidad de hallazgos.
-
-**Exit codes:** `0` OK / `1` hallazgos críticos de diseño (y importantes con `--strict`) / `2` error de herramienta.
-
-Detalle de reglas y allowlist (`design-lint.allow` sin wildcards): ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md).
-
----
-
-### `g360 tokens --check`
-
-Verifica que los archivos de tokens emitidos (`g360-tokens.css`, `g360_tokens.py`, `tokens.go`, `theme.rs`, `g360-tokens.json`) estén sincronizados con la configuración efectiva del proyecto, sin escribir nada.
-
-```bash
-g360 tokens --check [--project <ruta>] [--json]
-```
-
-**Opciones:**
-
-| Opción | Descripción |
-|--------|-------------|
-| `--project <ruta>` | Ruta del proyecto (default: `.`) |
-| `--json` | Salida en JSON (para CI) |
-
-**Exit codes:** `0` sincronizados / `1` drift (lista los roles que difieren) / `2` error de resolución de configuración.
-
-Los repos con artefactos de tokens v1 darán drift hasta migrar a v2 (documentado en `CHANGELOG.md`). Detalle del contrato v2: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md).
-
----
-
-
-### `g360 review`
-
-Revisa la UI del proyecto: tokens de diseño, jerarquía tipográfica y componentes esenciales. Detecta el framework (Flet, React, Solid, Svelte, Lit, Vue, CustomTkinter) y la paleta desde `skill.json`.
-
-```bash
-g360 review [level] [opciones]
-```
-
-**Niveles:**
-
-| Nivel | Qué revisa |
-|---|---|
-| `tokens` | Colores hardcodeados vs paleta de `skill.json`, `rgb()` literales, colores fuera de paleta |
-| `hierarchy` | Múltiples `<h1>`, saltos de nivel (H1â†’H3), tamaños fuera de escala 10-64, más de 6 pasos tipográficos |
-| `components` | 8 esenciales (header, KPI, tabla, drop-zone, loading, firma, export, búsqueda) + antipatrones (sin loading, errores silenciosos, `print`/`console.log` en UI, archivos >400 líneas) |
-| `all` (default) | Todas las anteriores |
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--project <ruta>` | Ruta del proyecto | `.` |
-| `--json` | Salida JSON (para agentes) | `false` |
-
-**Ejemplos:**
-
-```bash
-# Revisar todo el proyecto
-g360 review
-
-# Solo paleta de colores
-g360 review tokens
-
-# Salida JSON para un agente
-g360 review --json --project ./mi-app
-```
-
-**Puntaje:** `g360 review` asigna un puntaje de 0 a 100. Objetivo: >= 90 antes de presentar.
-
----
-
-### `g360 pptx`
-
-Genera manuales y presentaciones en PowerPoint (.pptx) desde una app G360. Detecta automáticamente el framework (Flet, SvelteKit, Lit, React, Vue), los módulos UI, las capacidades (PWA, Supabase, Excel, búsqueda) y el tema de marca. El archivo se genera **dentro del propio repo de la app**, independiente para cada proyecto.
-
-```bash
-g360 pptx [ruta] [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--mode <tipo>` | Modo de generacion (`manual`, `demo`, `onboarding`) | `manual` |
-| `--theme <nombre>` | Tema de marca (`g360`, `cipsa`, `corporate`) | auto-detectado desde `skill.json` |
-| `--out <archivo>` | Ruta del archivo de salida | `{repo}/{app-name}-manual.pptx` |
-| `--dry-run` | Solo muestra outline sin generar | `false` |
-
-**Modos:**
-
-| Modo | Proposito | Formato |
-|------|-----------|---------|
-| `manual` | Documentacion de usuario | 16:9 (compartir/imprimir) |
-| `demo` | Presentaciones comerciales | 16:9 (proyector/screens) |
-| `onboarding` | Guia de inicio rapido | 16:9 |
-
-**Detección automática por framework:**
-
-| Framework | Módulos UI | Capacidad |
-|-----------|-----------|-----------|
-| Flet | `src/ui/*.py` + `src/ui/modals/` | desde `src/app.py` (auto-refresh, search, export) |
-| SvelteKit | `src/routes/**/+page.svelte` (incluye subrutas dinámicas) | desde `package.json` |
-| Lit / React / Vue | `src/components/*.js\|ts` | desde `package.json` (supabase, PWA, exceljs, charts, tailwind) |
-
-**Ejemplos:**
-
-```bash
-# Generar manual dentro del repo de la app (theme auto-detectado)
-g360 pptx ../g360-ventas-pulse
-
-# Manual para app CIPSA (auto-detectado desde skill.json)
-g360 pptx ../mi-app --mode manual
-
-# Solo preview del outline
-g360 pptx . --dry-run
-
-# Presentacion 16:9 con tema corporate
-g360 pptx . --mode demo --theme corporate --out demo.pptx
-```
-
-**Estructura generada (16:9 widescreen 13.33x7.5in):**
-
-| # | Slide | Contenido |
-|---|-------|-----------|
-| 1 | Portada | Nombre + descripcion + tagline + version + logo |
-| 2 | ¿Que es? | Descripcion + tarjetas usuario/tecnico + capacidades |
-| 3 | Modulos | Tabla de modulos + capturas laterales |
-| 4 | Flujo de trabajo | Pasos numerados + capturas |
-| 5-N | Features | Una por modulo UI detectado |
-| N+1 | Flujos | Modals y workflows (PWA, busqueda en web) |
-| N+2 | Arquitectura | Diagrama por capas |
-| N+3 | Buenas practicas | Checklist de uso |
-| N+4 | Limites conocidos | Solo si el proyecto define `limits` |
-| N+5 | Resumen | Sintesis final |
-
-**Screenshots:**
-
-Colocar imagenes en `assets/screenshots/` para inclusion automatica con encaje proporcional (nunca distorsiona):
-- `dashboard.png` — vista principal
-- `kpi-card.png`, `modal-export.png` — componentes relevantes
-
-Si no hay screenshots, se generan placeholders-guia ("CAPTURA PENDIENTE") que indican que capturar y donde guardarlo.
-
-**Temas disponibles** (design tokens unificados en `design-tokens.js`):
-
-- **`g360`**: Esmeralda `#10B981` sobre slate (default)
-- **`cipsa`**: Verde corporativo `#008F5D`, logo CIPSA
-- **`corporate`**: Azul marino `#1E40AF`, neutral para apps sin marca
-
----
-
-### `g360 slides`
-
-Genera un archivo HTML autocontenido, responsive y offline (CSS + JS inline, sin CDN) a partir de un `.deck.md` del ecosistema G360.
-
-```bash
-g360 slides <deck.md> [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `--out <ruta>` | Ruta del HTML de salida | `<dir>/<base>.slides.html` |
-| `--out -` | Escribe el HTML puro a stdout | - |
-| `--title <texto>` | Título del documento | frontmatter `deck`/`title` |
-| `--theme <nombre>` | Tema: `g360` | nombre de `g360-skills.json` | `cipsa` | auto-detectado |
-| `--no-brand` | Sin firma/logo ni paleta de marca | `false` |
-| `--no-inline-images` | Imágenes por ruta relativa en vez de base64 | `false` |
-| `--json` | Resumen JSON `{out, slides, warnings}` a stdout | `false` |
-| `--strict` | Cualquier warning => exit 1 | `false` |
-| `--dry-run` | Parsea y reporta sin escribir | `false` |
-
-**Códigos de salida:** `0` ok · `1` ejecución (con `--strict`) · `2` uso (archivo inexistente, extensión inválida, formato no reconocido, `--out` no escribible).
-
-**Mutex:** `--json` con `--out -` y `--dry-run` con `--out -` salen con código `2`.
-
-**Formato `.deck.md` (dialecto A v1):**
-
-| Elemento | Sintaxis |
-|----------|----------|
-| Frontmatter | `---` ... `---` con pares `clave: valor` (`deck`, `title`, `theme`, `date`, `author`, `brand`, `audience`, `register`, `structure`, `motif`) |
-| Separador de slide | `## Slide N` (el orden real es de aparición; se reenumera) |
-| Layout | `layout: title\|statement\|title-content\|section\|two-column\|composed` |
-| Canvas | `Canvas: ink\|paper\|accent` |
-| Título / subtítulo | `Title:` / `Subtitle:` |
-| Statement | `Statement:` (frase grande, layout statement) |
-| Cuerpo | `Body:` con `- ítem` (lista) o párrafo libre |
-| Brief / Notes | `Brief:` / `Notes:` (panel oculto, toggle N) |
-| Imagen | `Image: ruta\|alt` (relativa al deck) |
-| Bloques | `Block: card-grid\|process\|stat-row\|table\|comparison\|icon-list\|timeline\|freeform` |
-| Filas de bloque | `celda1 \| celda2 [\| celda3]`; `!` marca celda; `->` o `↓` = flecha vertical |
-| Dos columnas | `Left:` / `Right:` (solo `two-column`) |
-
-**Ejemplos:**
-
-```bash
-# HTML junto al deck (default)
-g360 slides mi-deck.deck.md
-
-# Salida a stdout (HTML puro)
-g360 slides mi-deck.deck.md --out -
-
-# Con tema y modo estricto
-g360 slides mi-deck.deck.md --theme cipsa --strict
-
-# Resumen JSON sin escribir archivo
-g360 slides mi-deck.deck.md --dry-run --json
-```
-
-> Seguridad: las imágenes se confinan al directorio del deck (se rechazan rutas absolutas, `..` y symlinks que escapen), el MIME se detecta por magic bytes, SVG no se embebe en v1 y los límites son 2 MB por imagen / 6 MB totales. Todo el contenido del deck se escapa (sin `<a>`, sin `eval`, sin URLs ejecutables).
-
-### `g360 report` — CSV/JSON tabular a HTML vivo autocontenido
-
-Convierte un archivo CSV (RFC-4180) o JSON tabular en **UN archivo HTML autocontenido, interactivo en cliente y offline** (CSS y JS inline, payload JSON embebido, sin CDN, sin `fetch`, sin `eval`/`new Function`), con filtros automáticos, búsqueda global, orden por clic en encabezados, paginación, export CSV cliente, impresión limitada a 1000 filas y firma G360. Tokens v2 light/dark con contraste AA.
-
-```bash
-g360 report <input> [opciones]
-```
-
-**Opciones:**
-
-| Opción | Descripción | Valor por defecto |
-|--------|-------------|-------------------|
-| `<input>` | Archivo CSV/JSON tabular (obligatorio) | — |
-| `-o, --out <ruta\|->` | Ruta de salida HTML; `-` = stdout | `<dir input>/<base>.report.html` |
-| `--title <texto>` | Título del reporte | base sin extensión |
-| `--kpi <col>` | Columna KPI numérica (repetible; reemplaza selección default) | primeras 4 numéricas |
-| `--sort <col[:asc\|desc]>` | Columna y dirección de orden inicial | null |
-| `--page-size <N>` | Filas por página (5..200) | 25 |
-| `--delimiter <,\|;\|tab>` | Delimitador CSV | detección automática |
-| `--encoding <utf8\|latin1>` | Codificación de entrada | utf8 |
-| `--strict` | Cualquier aviso → exit 1 | false |
-| `--json` | Resumen JSON en stdout | false |
-| `--dry-run` | Parsear y reportar sin escribir | false |
-
-**Ejemplos:**
-
-```bash
-# Reporte por defecto: genera ventas.report.html junto al CSV
-g360 report ventas.csv
-
-# Resumen JSON (el archivo se escribe igual)
-g360 report ventas.csv --json --out reporte.html
-
-# Orden inicial descendente por la columna "monto"
-g360 report ventas.csv --sort monto:desc --out reporte.html
-
-# Modo estricto: falla si hay avisos de calidad (irregular_rows, mixed_column, unsafe_number)
-g360 report ventas.csv --strict
-
-# HTML completo a stdout (sin escribir archivo)
-g360 report ventas.csv --out -
-```
-
-**Límites y exit codes:** `0` ok · `1` datos (CSV/JSON inválido, sin filas, columna de KPI/sort inexistente o no numérica, `--strict` con avisos) · `2` uso, input inexistente/ilegible, límites (50 000 filas / 8 MB payload embebido) o escritura. Errores a stderr `error: ...`; avisos a stderr `aviso: <code>: <detalle>`. XLSX no es entrada directa: usa `g360 ingest` → CSV y luego `g360 report`.
-
-> Ver detalle completo: [`docs/report-format.md`](./docs/report-format.md).
 
 ---
 
@@ -2324,83 +809,7 @@ Para usar g360-cli con OpenCode:
    - Componentes G360 predefinidos
    - Convenciones de desarrollo
 
-### Ejemplos de Interacción
-
-#### Crear Nuevo Proyecto
-
-```
-Usuario: "Quiero crear una app web para un cliente corporativo"
-OpenCode: "Te recomiendo usar el skill 'corporativo-movil' con la plantilla 'web-pwa'. 
-¿Quieres que inicialice el proyecto con g360 init mi-proyecto --skill corporativo-movil --template web-pwa?"
-```
-
-#### Agregar Componente
-
-```
-Usuario: "Necesito un botón con estilo G360"
-OpenCode: "Puedo usar el snippet 'g360-button' que incluye los estilos G360 estándar. 
-Aquí está el código: <button class='g360-btn'>Click</button>"
-```
-
-#### Validar Compliance
-
-```
-Usuario: "Verifica si este proyecto cumple con los estándares G360"
-OpenCode: "Ejecutaré g360 audit para verificar compliance y te reportaré cualquier problema encontrado."
-```
-
-### Recursos Disponibles
-
-#### Skills de Identidad Visual
-
-- `corporativo` - Proyectos para clientes - estilo corporativo conservador (PC)
-- `corporativo-movil` - Proyectos para clientes - estilo corporativo - enfoque móvil
-- `corporativo-g360` - Proyectos para clientes con colores G360 vibrantes (PC)
-- `corporativo-g360-movil` - Proyectos para clientes con colores G360 - enfoque móvil
-- `moderno` - Herramientas propias G360 - estilo innovador (PC)
-- `moderno-movil` - Herramientas propias G360 - estilo innovador (móvil)
-- `minimalista` - Proyectos minimalistas - scripts, CLI, Python
-- `custom` - Configuración personalizada - colores ajustables
-- `flet-desktop` - Aplicaciones de escritorio Flet - estilo moderno G360 (PC)
-- `flet-desktop-corporativo` - Aplicaciones Flet para clientes - estilo corporativo conservador
-- `cipsa` - Proyectos con marca CIPSA - favicon CIPSA rojo, logo corporativo
-- `cipsa-movil` - Apps móviles con marca CIPSA - enfoque móvil
-
-#### Snippets de Código
-
-**Python CLI**: `cli-argparse-basic`, `cli-subcommands`, `cli-logging`, `cli-config-json`, `cli-progress-bar`, `cli-env-config`, `cli-exit-codes`
-
-**Web Components**: `g360-header`, `g360-button`, `g360-card`, `g360-badge`
-
-**Flet Components**: `flet-page`, `flet-card`, `flet-button`, `flet-nav-rail`, `flet-datatable`, `flet-dialog`, `flet-chart-bar`
-
-#### Plantillas de Proyecto
-
-- `web-pwa` - Progressive Web App with offline support
-- `svelte-web` - Svelte web application
-- `solid-web` - SolidJS web application
-- `lit-web` - Lit web application
-- `python-cli` - Python command-line tool
-- `python-flet` - Python desktop app with Flet framework
-- `python-flet-migrate` - Migrate tkinter/ctkinter app to Flet
-- `python-customtkinter` - Python desktop app with CustomTkinter
-
-### Actualización del Skill
-
-Para mantener la integración con OpenCode actualizada:
-
-1. **Sincronizar con g360-cli**: Actualizar `G360-CLI-SKILL.md` cuando se agreguen nuevos skills o snippets
-2. **Validar comandos**: Verificar que los comandos de g360-cli funcionen correctamente
-3. **Documentar cambios**: Agregar nuevas funcionalidades a la documentación
-4. **Testing**: Probar las integraciones con OpenCode regularmente
-
-### Referencias
-
-- **G360-CLI-SKILL.md**: Documentación completa del skill para OpenCode
-- **opencode-config.json**: Configuración de integración con OpenCode
-- **AGENTS.md**: Guías de desarrollo para agentes en el ecosistema G360
-
----
+> Los duplicados de G360-CLI-SKILL.md (ejemplos de interacción, recursos, snippets, plantillas, actualización, referencias) se mantienen únicamente en [G360-CLI-SKILL.md](https://github.com/carloscus/g360-cli/blob/main/G360-CLI-SKILL.md).
 
 ## Sistema Multiagente
 
@@ -2480,13 +889,13 @@ g360 setup --dry-run           # Preview sin escribir
 | `~/.agents/goldfish.ps1` | Revisor emulado para Cline |
 | `~/.agents/.manifest.json` | Hashes SHA-256 de integridad (ver `g360 audit --agents`) |
 
----
+> Decisiones de arquitectura y niveles: ver [docs/decisions.md](https://github.com/carloscus/g360-cli/blob/main/docs/decisions.md).
 
 ## Enlaces
 
 - [npm](https://www.npmjs.com/package/g360-cli)
 - [GitHub](https://github.com/carloscus/g360-cli)
-- [Documentación](#)
+- [Documentación](#índice-canónico)
 - [Reportar Issue](https://github.com/carloscus/g360-cli/issues)
 ---
 
@@ -2498,62 +907,3 @@ g360 setup --dry-run           # Preview sin escribir
 > Identidad generada desde `src/assets/brand/brand.json` (Brand System v2.0.0).
 > El logo arriba usa `<picture>` con `prefers-color-scheme` para light/dark.
 
-
----
-
-## Advanced Testing (v2.1.0)
-
-Esta versión introduce metodologías avanzadas de testing para mayor robustez:
-
-### Property-Based Testing (fast-check)
-
-Verifica invariantes del sistema generando cientos de casos automáticamente:
-
-`ash
-npm run test:property  # 6 propiedades verificadas
-`
-
-**Propiedades actuales:**
-- ersion-sync: package.json y opencode-config.json siempre sincronizados
-- platform-enum: --platform solo acepta valores válidos
-- uditor-status: Siempre retorna pass/warn/fail
-- color-hex-format: Todos los colores en palette son #RRGGBB
-- gent-model-format: Modelos siguen formato provider/model
-- manifest-integrity: Archivos listados existen en filesystem
-
-### Fuzzing de Seguridad
-
-Tests adversariales que buscan vulnerabilidades:
-
-`ash
-npm test  # Incluye 14 casos de fuzzing
-`
-
-**Cobertura:**
-- **Path traversal**: Detecta intentos de escape con ../, %2f, null bytes
-- **Command injection**: Verifica que spawnSync/execSync no interpolen input usuario
-- **Encoding attacks**: Prueba double-encoding y Unicode normalization
-
-### End-to-End (E2E) Tests
-
-Flujo completo validado contra repos reales:
-
-`ash
-npm test  # 4 tests E2E
-`
-
-**Flujos probados:**
-1. setup → ring harness → udit en repo temporal
-2. Creación estructura G360 sin config global previa
-3. Cross-platform path resolution (Windows/Unix)
-4. Repo-only mode funciona sin HOME configurado
-
-### Validación Cross-Repo
-
-Los 3 repos downstream validados contra g360 audit:
-
-| Repo | Passed | Failed | Estado |
-|------|--------|--------|--------|
-| g360-price-audit | 10 | 0 | ✅ Compliant |
-| g360-ventas-pulse | 10 | 0 | ✅ Compliant |
-| g360-order-xlsx | 10 | 0 | ✅ Compliant |
