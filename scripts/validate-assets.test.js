@@ -3,31 +3,71 @@ import fs from 'fs-extra';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
+import crypto from 'crypto';
 
 const ROOT = path.resolve(__dirname, '..');
 
+// Archivos y carpetas que el script de validación lee del ROOT y que deben
+// existir en la copia temporal para que `--root <tmp>` pase entero.
+const FILES_TO_COPY = [
+  'package.json',
+  'opencode-config.json',
+  'LICENSE',
+  'README.md',
+  'CHANGELOG.md',
+  'G360-CLI-SKILL.md',
+  'AGENTS-UIUX.md',
+  'FLET-NAMING-CONVENTIONS.md',
+  'FLET-DESKTOP-FEEDBACK.md',
+];
+const DIRS_TO_COPY = ['src', 'py'];
+
 describe('scripts/validate-assets', () => {
-  let dir;
-  let originalFallbacks;
+  let tmpRoot;
+  let fallbacksTmpPath;
   let originalFallbacksPath;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-assets-test-'));
+    // Cada test construye su propia copia temporal. Las mutaciones se hacen
+    // SOLO sobre la copia; el asset real nunca se toca.
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-assets-test-'));
+
+    // Archivos sueltos declarados en `files` que el script lee del ROOT.
+    for (const f of FILES_TO_COPY) {
+      fs.copySync(path.join(ROOT, f), path.join(tmpRoot, f));
+    }
+
+    // Carpetas que `files` solo verifica que existan (pueden estar vacías).
+    fs.ensureDirSync(path.join(tmpRoot, 'src'));
+    fs.ensureDirSync(path.join(tmpRoot, 'py'));
+
+    // Assets de configuración y schemas que el script lee del ROOT (-> tmp).
+    fs.copySync(path.join(ROOT, 'src/assets/config/g360-skills.json'), path.join(tmpRoot, 'src/assets/config/g360-skills.json'));
+    fs.copySync(path.join(ROOT, 'src/assets/config/model-equivalences.json'), path.join(tmpRoot, 'src/assets/config/model-equivalences.json'));
+    fs.copySync(path.join(ROOT, 'src/schemas/model-fallbacks-schema.json'), path.join(tmpRoot, 'src/schemas/model-fallbacks-schema.json'));
+    fs.copySync(path.join(ROOT, 'src/schemas/model-equivalences-schema.json'), path.join(tmpRoot, 'src/schemas/model-equivalences-schema.json'));
+    fs.copySync(path.join(ROOT, 'src/schemas/contract.schema.json'), path.join(tmpRoot, 'src/schemas/contract.schema.json'));
+    const snippetsSrc = path.join(ROOT, 'src/assets/snippets/snippets.json');
+    if (fs.existsSync(snippetsSrc)) {
+      fs.copySync(snippetsSrc, path.join(tmpRoot, 'src/assets/snippets/snippets.json'));
+    }
+
+    fallbacksTmpPath = path.join(tmpRoot, 'src/assets/config/model-fallbacks.json');
+    // Copia del model-fallbacks (el que se muta por test).
+    fs.copySync(path.join(ROOT, 'src/assets/config/model-fallbacks.json'), fallbacksTmpPath);
+
     originalFallbacksPath = path.join(ROOT, 'src/assets/config/model-fallbacks.json');
-    originalFallbacks = fs.readJsonSync(originalFallbacksPath);
   });
 
   afterEach(() => {
-    // Restaurar el JSON original si se modificó durante la prueba
-    try {
-      fs.writeJsonSync(originalFallbacksPath, originalFallbacks, { spaces: 2 });
-    } catch {}
-    fs.removeSync(dir);
+    fs.removeSync(tmpRoot);
   });
 
-  function runValidate() {
+  function runValidate(tmpRootArg) {
     return new Promise((resolve) => {
-      const child = spawn('node', [path.join(ROOT, 'scripts/validate-assets.js')], {
+      const args = [path.join(ROOT, 'scripts/validate-assets.js')];
+      if (tmpRootArg) args.push('--root', tmpRootArg);
+      const child = spawn('node', args, {
         cwd: ROOT,
         stdio: ['ignore', 'pipe', 'pipe']
       });
@@ -40,35 +80,51 @@ describe('scripts/validate-assets', () => {
   }
 
   it('sale con exit 0 cuando el JSON de fallbacks es válido', async () => {
-    const { code, out } = await runValidate();
+    const { code, out } = await runValidate(tmpRoot);
     expect(code).toBe(0);
     expect(out).toContain('listo para publicar');
   });
 
   it('sale con exit 1 cuando model-fallbacks.json tiene version invalida', async () => {
-    const invalido = { ...originalFallbacks, version: 3 };
-    fs.writeJsonSync(originalFallbacksPath, invalido, { spaces: 2 });
-    const { code, err } = await runValidate();
+    const invalido = { ...fs.readJsonSync(fallbacksTmpPath), version: 3 };
+    fs.writeJsonSync(fallbacksTmpPath, invalido, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
     expect(code).toBe(1);
     expect(err).toContain('model-fallbacks-schema');
     expect(err).toContain('version');
   });
 
   it('sale con exit 1 cuando roles esta vacio (minProperties 1)', async () => {
-    const invalido = { ...originalFallbacks, roles: {} };
-    fs.writeJsonSync(originalFallbacksPath, invalido, { spaces: 2 });
-    const { code, err } = await runValidate();
+    const invalido = { ...fs.readJsonSync(fallbacksTmpPath), roles: {} };
+    fs.writeJsonSync(fallbacksTmpPath, invalido, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
     expect(code).toBe(1);
     expect(err).toContain('model-fallbacks-schema');
   });
 
   it('sale con exit 1 cuando un primary tiene whitespace', async () => {
-    const invalido = JSON.parse(JSON.stringify(originalFallbacks));
+    const invalido = JSON.parse(JSON.stringify(fs.readJsonSync(fallbacksTmpPath)));
     const rol = Object.keys(invalido.roles)[0];
     invalido.roles[rol].primary = 'modelo con espacio#x';
-    fs.writeJsonSync(originalFallbacksPath, invalido, { spaces: 2 });
-    const { code, err } = await runValidate();
+    fs.writeJsonSync(fallbacksTmpPath, invalido, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
     expect(code).toBe(1);
     expect(err).toContain('model-fallbacks-schema');
+    expect(err).toContain('whitespace');
+  });
+
+  it('no modifica el asset real: version 2 y bytes idénticos antes/despues', async () => {
+    const antes = fs.readFileSync(originalFallbacksPath);
+    const { code, out } = await runValidate(tmpRoot);
+    const despues = fs.readFileSync(originalFallbacksPath);
+    expect(code).toBe(0);
+    expect(out).toContain('listo para publicar');
+    // El asset real debe seguir siendo version 2 y bit-a-bit igual.
+    expect(crypto.createHash('sha256').update(despues).digest('hex')).toBe(
+      crypto.createHash('sha256').update(antes).digest('hex')
+    );
+    const contenido = JSON.parse(despues.toString('utf8'));
+    expect(contenido.version).toBe(2);
+    expect(Object.keys(contenido.roles || {}).length).toBe(9);
   });
 });

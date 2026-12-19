@@ -12,7 +12,15 @@ import { loadEquivalences } from '../src/lib/model-equivalences.js';
 import { listPromptRoles, loadPromptBody, PROMPTS_DIR } from '../src/lib/prompt-catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.join(__dirname, '..');
+// --root <dir> opcional: valida una copia del repo (fixtures temporales) en lugar
+// del repo real. Default: la carpeta padre de este script (repo real).
+// Uso: `--root <dir>` opcional (valida contra una copia del repo, p.ej. fixtures
+// temporales). Si `--root` no recibe valor o el dir no existe, falla ruidoso
+// (exit != 0; TypeError/ENOENT sin mensaje accionable).
+// Alcance: `--root` solo afecta lecturas relativas a ROOT; el gate prompt-bodies
+// lee PROMPTS_DIR module-relative de src/lib/prompt-catalog.js (repo real).
+const rootArg = process.argv.findIndex((a) => a === '--root');
+const ROOT = rootArg !== -1 ? path.resolve(process.argv[rootArg + 1]) : path.join(__dirname, '..');
 
 let failed = false;
 function fail(msg) {
