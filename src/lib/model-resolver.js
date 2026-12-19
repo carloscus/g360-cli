@@ -1,26 +1,12 @@
-/**
- * @file model-resolver.js
- * @description Resuelve el modelo candidato para un rol dado siguiendo una
- * cadena de fallback priorizada definida en model-fallbacks.json.
- *
- * Por ahora retorna el primer modelo de la lista (simulado). En futuro se
- * verificará quota / disponibilidad / estado del proveedor antes de devolver.
- *
- * Expone:
- *   resolveModel(role)  -> string | null
- *   getAllFallbacks()   -> object con todos los roles y sus listas
- */
-
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import { normalizeFallbacks } from './model-config.js';
+import { loadEquivalences, VALID_TUIS } from './model-equivalences.js';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * Ruta al archivo de fallbacks de modelos. Resuelta en tiempo de ejecución
- * para que funcione tanto en dev como en instalación global (pkg).
- */
 const FALLBACKS_PATH = path.resolve(
   __dirname,
   '..',
@@ -29,36 +15,216 @@ const FALLBACKS_PATH = path.resolve(
   'model-fallbacks.json'
 );
 
-/**
- * Carga la cadena de fallbacks desde el JSON. Si el archivo no existe
- * (backward compat), retorna un objeto vacío.
- * @returns {Record<string, string[]>}
- */
+const modelHistory = new Map();
+const tuiModelHistory = new Map();
+
 function loadFallbacks() {
-  try {
-    return fs.readJsonSync(FALLBACKS_PATH);
-  } catch {
-    // Archivo ausente: sin fallbacks definidos. El llamador decide el default.
-    return {};
-  }
+  const raw = fs.readJsonSync(FALLBACKS_PATH);
+  return normalizeFallbacks(raw);
 }
 
 /**
- * Dado un rol, retorna el primer modelo de su lista de fallback.
- * @param {string} role - Rol del agente (architect, reviewer, etc.)
- * @returns {string|null} El primer modelo candidato o null si no hay lista.
+ * Shim D-5: re-exporta normalizeFallbacks desde model-config.js para
+ * compatibilidad con model-resolver.v2.test.js y consumidores import-time.
+ * model-config.js es el normalizador puro (0 imports); este módulo conserva
+ * la API pública histórica de model-resolver.js sin Change-1 (E-2).
  */
-export function resolveModel(role) {
+export { normalizeFallbacks } from './model-config.js';
+
+function isModelValid(model, fallbackReason) {
+  if (!fallbackReason) return true;
+
+  const reasonLower = fallbackReason.toLowerCase();
+
+  // Clasificación determinista de errores por razón, no por patrón de nombre de modelo
+  if (reasonLower.includes('expirado') || reasonLower.includes('credencial')) {
+    // Credencial inválida o expirada: excluir modelos sin proveedor disponible
+    if (!model.includes('#none')) {
+      return false;
+    }
+  }
+
+  if (reasonLower.includes('quota')) {
+    // Cuota agotada: excluir modelos con proveedor no disponible
+    if (model.includes('#none')) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Extrae la "familia base" de un modelo para aplicar reglas de independencia.
+ * Ejemplos:
+ *   'opencode/glm-5.3-flash#high'      → 'glm-5.3-flash'
+ *   'nvidia/nvidia/nemotron-...#none'   → 'nemotron-3.5-super-vl-120b-a12b'
+ *   'opencode-go/beam-free#max'         → 'beam-free'
+ */
+function extractFamily(model) {
+  if (typeof model !== 'string') return null;
+  const base = model.split('#')[0];
+  const segments = base.split('/');
+  return segments[segments.length - 1] || null;
+}
+
+/**
+ * Resuelve el siguiente modelo válido para un rol, iterando la cadena de fallbacks.
+ *
+ * Comportamiento:
+ * 1. Si el rol ya fue resuelto antes, avanza al modelo siguiente al último usado (evita reintentar el mismo modelo agotado).
+ * 2. Aplica `isModelValid(model, fallbackReason)` para saltar automáticamente modelos incompatibles con la razón de fallo (quota, expirado, credencial).
+ * 3. Aplica `excludedFamilies` para saltar familias bloqueadas.
+ * 4. Si ningún candidato es válido, retorna `null` sin registrar nada en el historial (no se marca un modelo que nunca fue retornado).
+ *
+ * @param {string} role - Nombre del rol (architect, reviewer, data-specialist, etc.)
+ * @param {string} [fallbackReason] - Motivo del fallo previo: 'quota', 'expirado', 'credencial' o undefined
+ * @param {string[]} [excludedFamilies] - Familias de modelo a excluir
+ * @returns {string|null} ID del modelo resuelto o null si no hay candidato válido
+ */
+function resolveModel(role, fallbackReason, excludedFamilies = []) {
   const fallbacks = loadFallbacks();
   const models = fallbacks[role];
-  if (!Array.isArray(models) || models.length === 0) return null;
-  return models[0];
+
+  if (!Array.isArray(models) || models.length === 0) {
+    return null;
+  }
+
+  let startIndex = 0;
+
+  if (modelHistory.has(role)) {
+    const previousModel = modelHistory.get(role);
+    const prevIndex = models.indexOf(previousModel);
+    // Si el modelo previo ya no está en la cadena (cambio en model-fallbacks.json),
+    // reiniciar desde el principio en lugar de romper el encadenamiento.
+    startIndex = prevIndex >= 0 ? prevIndex + 1 : 0;
+  }
+
+  const excludedSet = new Set(excludedFamilies);
+
+  for (let i = startIndex; i < models.length; i++) {
+    const model = models[i];
+    if (!isModelValid(model, fallbackReason)) continue;
+    const family = extractFamily(model);
+    if (family && excludedSet.has(family)) continue;
+    modelHistory.set(role, model);
+    return model;
+  }
+
+  // Ningún candidato válido: no registrar nada. No se marca un modelo
+  // que nunca fue retornado como "último usado".
+  return null;
 }
 
 /**
- * Retorna todas las cadenas de fallback cargadas.
- * @returns {Record<string, string[]>}
+ * Resuelve el siguiente ID de modelo para un rol y un TUI dado (opencode | kilo),
+ * iterando la lista de modelos equivalentes de ese rol para ese TUI.
+ *
+ * Mantiene un historial separado por par (rol, TUI) para no reintentar el mismo
+ * ID de modelo dos veces (encadenamiento de equivalentes). Lanza si el TUI no es
+ * soportado.
+ *
+ * @param {string} role - Nombre del rol (architect, reviewer, etc.)
+ * @param {'opencode'|'kilo'} tui - TUI destino
+ * @returns {string|null} ID del modelo para ese TUI, o null si no hay candidato
+ * @throws {Error} si tui no es 'opencode' ni 'kilo'
  */
-export function getAllFallbacks() {
+function resolveModelForTui(role, tui) {
+  if (!VALID_TUIS.has(tui)) {
+    throw new Error(
+      `model-resolver: TUI '${tui}' no soportado. Use uno de: ${[...VALID_TUIS].join(', ')}.`
+    );
+  }
+
+  let catalog;
+  try {
+    catalog = loadEquivalences();
+  } catch {
+    return null;
+  }
+
+  const models = catalog.roles[role];
+  if (!Array.isArray(models) || models.length === 0) {
+    return null;
+  }
+
+  const ids = models.map((m) => m.tui_ids[tui]).filter(Boolean);
+  if (ids.length === 0) {
+    return null;
+  }
+
+  const key = `${role}|${tui}`;
+  let startIndex = 0;
+
+  if (tuiModelHistory.has(key)) {
+    const previous = tuiModelHistory.get(key);
+    const prevIndex = ids.indexOf(previous);
+    startIndex = prevIndex >= 0 ? prevIndex + 1 : 0;
+  }
+
+  for (let i = startIndex; i < ids.length; i++) {
+    const id = ids[i];
+    tuiModelHistory.set(key, id);
+    return id;
+  }
+
+  // Ningún candidato disponible: registrar el último para trazabilidad y retornar null
+  tuiModelHistory.set(key, ids[ids.length - 1]);
+  return null;
+}
+
+function recordModelFailure(role, reason) {
+  if (modelHistory.has(role)) {
+    const current = modelHistory.get(role);
+    console.log(`📝 Registrado fallo de modelo ${current} para role '${role}': ${reason}`);
+  }
+  // Mantener el modelo actual en el historial para que resolveModel()
+  // pueda avanzar al siguiente modelo en la próxima resolución.
+  // No se establece '' porque models.indexOf('') devuelve -1,
+  // lo que impediría avanzar en la cadena de fallbacks.
+}
+
+/**
+ * Limpia el historial de modelos resueltos. Útil en tests para aislar
+ * cada escenario de encadenamiento de fallbacks.
+ */
+function resetModelHistory() {
+  modelHistory.clear();
+}
+
+function getModelHistory() {
+  return new Map(modelHistory);
+}
+
+/**
+ * Limpia el historial de modelos resueltos por TUI. Útil en tests para aislar
+ * cada escenario de encadenamiento de equivalentes por TUI.
+ */
+function resetTuiModelHistory() {
+  tuiModelHistory.clear();
+}
+
+/**
+ * Retorna una copia del historial de modelos resueltos por TUI.
+ */
+function getTuiModelHistory() {
+  return new Map(tuiModelHistory);
+}
+
+function getAllFallbacks() {
   return loadFallbacks();
 }
+
+export {
+  resolveModel,
+  resolveModelForTui,
+  recordModelFailure,
+  getModelHistory,
+  getAllFallbacks,
+  isModelValid,
+  loadFallbacks,
+  extractFamily,
+  resetModelHistory,
+  resetTuiModelHistory,
+  getTuiModelHistory,
+};

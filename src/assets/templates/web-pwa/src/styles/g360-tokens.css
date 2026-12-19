@@ -1,3 +1,6 @@
+/* schema: 2.0
+ * inputs-hash: a594727000c3 */
+
 /* ============================================
  * G360 Design Tokens
  * Generado por `g360 tokens` — no editar a mano.
@@ -14,8 +17,10 @@
   --g360-bg: light-dark(#ffffff, #0b1220);
   --g360-surface: #1a2332;
   --g360-surface: light-dark(#f8fafc, #1a2332);
+  --g360-surface-1: #1a2332;
   --g360-surface-alt: #1c2941;
   --g360-surface-alt: light-dark(#eef2f7, #1c2941);
+  --g360-surface-2: #1c2941;
   --g360-overlay: rgba(11, 18, 32, 0.90);
   --g360-overlay: light-dark(rgba(255, 255, 255, 0.92), rgba(11, 18, 32, 0.90));
   --g360-border: rgba(255, 255, 255, 0.10);
@@ -37,8 +42,12 @@
   --g360-accent-soft: rgba(0, 208, 132, 0.12);
   --g360-accent-hover: #34d399;
   --g360-accent-hover: light-dark(#047857, #34d399);
+  --g360-accent-active: #00d084;
+  --g360-accent-active: light-dark(#047857, #00d084);
   --g360-on-accent: #06281c;
   --g360-on-accent: light-dark(#ffffff, #06281c);
+  --g360-focus: #34d399;
+  --g360-focus: light-dark(#047857, #34d399);
   --g360-success: #22c55e;
   --g360-success: light-dark(#15803d, #22c55e);
   --g360-warning: #f59e0b;
@@ -47,6 +56,14 @@
   --g360-error: light-dark(#dc2626, #ef4444);
   --g360-info: #3b82f6;
   --g360-info: light-dark(#0369a1, #3b82f6);
+  --g360-success-soft: rgba(34, 197, 94, 0.12);
+  --g360-success-soft: light-dark(rgba(34, 197, 94, 0.10), rgba(34, 197, 94, 0.12));
+  --g360-warning-soft: rgba(245, 158, 11, 0.12);
+  --g360-warning-soft: light-dark(rgba(245, 158, 11, 0.10), rgba(245, 158, 11, 0.12));
+  --g360-error-soft: rgba(239, 68, 68, 0.12);
+  --g360-error-soft: light-dark(rgba(239, 68, 68, 0.10), rgba(239, 68, 68, 0.12));
+  --g360-info-soft: rgba(59, 130, 246, 0.12);
+  --g360-info-soft: light-dark(rgba(59, 130, 246, 0.10), rgba(59, 130, 246, 0.12));
   --g360-glass: rgba(21, 30, 46, 0.75);
   --g360-glass: light-dark(rgba(255, 255, 255, 0.75), rgba(21, 30, 46, 0.75));
   --g360-blur: 12px;
@@ -55,14 +72,63 @@
   --g360-radius: light-dark(16px, 12px);
   --g360-rounded: 12px;
   --g360-radius-sm: 8px;
+  --g360-radius-lg: 20px;
+  --g360-radius-full: 999px;
   --g360-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --g360-font-mono: 'JetBrains Mono', 'Consolas', monospace;
   --g360-font-size: 14px;
+  --g360-font-size-md: 14px;
+  --g360-font-size-xs: 12px;
+  --g360-font-size-sm: 13px;
+  --g360-font-size-md: 14px;
+  --g360-font-size-lg: 16px;
+  --g360-font-size-xl: 20px;
+  --g360-font-size2xl: 28px;
+  --g360-line-height-tight: 1.25;
+  --g360-line-height-normal: 1.5;
+  --g360-font-weight-medium: 500;
+  --g360-font-weight-semibold: 600;
   --g360-space-xs: 4px;
   --g360-space-sm: 8px;
   --g360-space-md: 16px;
   --g360-space-lg: 24px;
   --g360-space-xl: 32px;
+  --g360-space2xs: 2px;
+  --g360-space2xl: 48px;
+  --g360-space3xl: 64px;
+  --g360-hover-overlay: rgba(255, 255, 255, 0.08);
+  --g360-hover-overlay: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  --g360-pressed-overlay: rgba(255, 255, 255, 0.12);
+  --g360-pressed-overlay: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.12));
+  --g360-disabled-bg: rgba(255, 255, 255, 0.05);
+  --g360-disabled-bg: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.05));
+  --g360-disabled-text: rgba(255, 255, 255, 0.40);
+  --g360-disabled-text: light-dark(rgba(0, 0, 0, 0.40), rgba(255, 255, 255, 0.40));
+  --g360-shadow1: 0 1px 2px rgba(0, 0, 0, 0.10);
+  --g360-shadow2: 0 4px 6px rgba(0, 0, 0, 0.10);
+  --g360-shadow3: 0 10px 15px rgba(0, 0, 0, 0.10);
+  --g360-duration-fast: 120ms;
+  --g360-duration-base: 200ms;
+  --g360-duration-slow: 320ms;
+  --g360-duration-toast: 4000ms;
+  --g360-ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --g360-ease-emphasized: cubic-bezier(0.4, 0, 1, 1);
+  --g360-bp-sm: 640px;
+  --g360-bp-md: 768px;
+  --g360-bp-lg: 1024px;
+  --g360-bp-xl: 1280px;
+  --g360-bp2xl: 1536px;
+  --g360-control-height-sm: 32px;
+  --g360-control-height-md: 40px;
+  --g360-control-height-lg: 48px;
+  --g360-z-dropdown: 40px;
+  --g360-z-modal: 50px;
+  --g360-z-toast: 60px;
+  --g360-surface-inset: #1c2941;
+  --g360-surface-inset: light-dark(#eef2f7, #1c2941);
+  --g360-surface-3: #1c2941;
+  --g360-divider: rgba(255, 255, 255, 0.10);
+  --g360-divider: light-dark(rgba(0, 0, 0, 0.10), rgba(255, 255, 255, 0.10));
   --g360-chart-1: #06b6d4;
   --g360-chart-1: light-dark(#0891b2, #06b6d4);
   --g360-chart-2: #8b5cf6;

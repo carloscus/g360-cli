@@ -1,10 +1,42 @@
-import json
+"""G360Theme — shim de migracion (v2).
+
+DEPRECADO: este modulo es solo un puente de compatibilidad para
+python-flet-migrate. Toda la logica de colores/espaciado ahora vive en
+`src/core/g360_tokens.py` (emitido por `g360 tokens`) y se consume a traves
+del helper funcional `src/core/g360_ui_theme.py` (color/space/radius).
+
+Migracion pendiente: reemplazar G360Theme por consumir directamente
+g360_ui_theme y eliminar este shim. No editar a mano salvo para el shim.
+
+Mantiene la API de G360Theme (atributos bg, surface, accent, ... y metodos
+container/accent_button/styled_text/logo_component/footer_signature/build_name)
+delegando los colores en g360_tokens para no duplicar paleta.
+"""
+
+from __future__ import annotations
+
 import base64
 from pathlib import Path
 
+# Tokens generados por `g360 tokens` (fuente unica de colores).
+from core.g360_tokens import TOKENS  # noqa: E402
+# Helper funcional v2 (color/space/radius leen de TOKENS sin duplicar valores).
+from core.g360_ui_theme import color as _color  # noqa: E402
+
+_MODE = 'dark'  # tema por defecto del shim; mantener hasta la migracion plena.
+
+
+def _tok(role: str) -> str:
+    return TOKENS[_MODE][role]
+
 
 class G360Theme:
+    """Shim: atributos de color leen de g360_tokens (sin hex propios)."""
+
     def __init__(self, skill_path=None):
+        # skill_path se mantiene por compatibilidad de firma; los colores ya
+        # no se leen de skill.json (migracion pendiente a tokens v2).
+        self.skill_path = skill_path
         self._search_paths(skill_path)
         self._load_colors()
         self._load_effects()
@@ -19,59 +51,56 @@ class G360Theme:
             Path("src/core/skill.json"),
             Path(__file__).resolve().parent.parent.parent / "skill.json",
             Path(__file__).resolve().parent / "skill.json",
-            Path(__file__).resolve().parent.parent
-            / "g360"
-            / "skills"
-            / "flet-desktop.json",
         ]
         for c in candidates:
             if c.exists():
                 self.config_path = c
                 return
-        raise FileNotFoundError(
-            "skill.json not found. Run: g360 init <name> --skill flet-desktop"
-        )
+        self.config_path = None
 
     def _load_colors(self):
-        with open(self.config_path, encoding="utf-8") as f:
-            self.config = json.load(f)
-        colors = self.config.get("colors", {})
-        self.bg = colors.get("bg", "#0b1220")
-        self.surface = colors.get("surface", "#1a2332")
-        self.accent = colors.get("accent", "#00d084")
-        self.accent_strong = colors.get("accentStrong", "#047857")
-        self.accent_bright = colors.get("accentBright", "#34d399")
-        self.accent_soft = colors.get("accentSoft", "rgba(0, 208, 132, 0.12)")
-        self.on_accent = colors.get("onAccent", "#06281c")
-        self.text = colors.get("text", "#f0f4f8")
-        self.muted = colors.get("muted", "#94a3b8")
-        self.border = colors.get("border", "rgba(255, 255, 255, 0.10)")
-        self.info = colors.get("info", "#3b82f6")
-        self.success = colors.get("success", "#22c55e")
-        self.warning = colors.get("warning", "#f59e0b")
-        self.error = colors.get("error", "#ef4444")
-        self.overlay = colors.get("overlay", "rgba(11, 18, 32, 0.90)")
-        self.brand = self.config.get("brand", "g360")
+        # Colores desde g360_tokens (nunca hex literales aqui).
+        self.bg = _tok("bg")
+        self.surface = _tok("surface")
+        self.accent = _tok("accent")
+        self.accent_strong = _tok("accentStrong")
+        self.accent_bright = _tok("accentBright")
+        self.accent_soft = _tok("accentSoft")
+        self.on_accent = _tok("onAccent")
+        self.text = _tok("text")
+        self.muted = _tok("textMuted")
+        self.border = _tok("border")
+        self.info = _tok("info")
+        self.success = _tok("success")
+        self.warning = _tok("warning")
+        self.error = _tok("error")
+        self.overlay = _tok("overlay")
+        self.brand = "g360"
+
+        # config (para signature/build) si existe skill.json
+        self.config = {}
+        if self.config_path and self.config_path.exists():
+            import json
+
+            with open(self.config_path, encoding="utf-8") as f:
+                self.config = json.load(f)
 
     def _load_effects(self):
         effects = self.config.get("effects", {})
         self.glassmorphism = effects.get("glassmorphism", True)
         self.blur = effects.get("blur", "12px")
-        self.rounded = int(effects.get("rounded", "12px").replace("px", ""))
+        try:
+            self.rounded = int(str(effects.get("rounded", "12px")).replace("px", ""))
+        except (ValueError, AttributeError):
+            self.rounded = 12
 
     def _load_logo(self):
-        logo_name = None
-        guidelines = self.config.get("guidelines", {})
-        if guidelines.get("logo"):
-            logo_name = guidelines["logo"]
+        logo_name = (self.config.get("guidelines") or {}).get("logo")
         if not logo_name:
             logo_name = "logo-g360-dark.svg"
         paths = [
             Path("assets/images") / logo_name,
-            Path(__file__).resolve().parent.parent.parent
-            / "assets"
-            / "images"
-            / logo_name,
+            Path(__file__).resolve().parent.parent.parent / "assets" / "images" / logo_name,
         ]
         self._logo_path = None
         for p in paths:
@@ -93,14 +122,6 @@ class G360Theme:
             ext = self._logo_path.suffix.lower()
             mime = "image/svg+xml" if ext == ".svg" else f"image/{ext[1:]}"
             self._logo_b64 = f"data:{mime};base64,{base64.b64encode(raw).decode()}"
-            return self._logo_b64
-        brand_dir = Path(__file__).resolve().parent.parent.parent / "assets" / "images"
-        fallback = brand_dir / "logo-g360-dark.svg"
-        if fallback.exists():
-            raw = fallback.read_bytes()
-            self._logo_b64 = (
-                f"data:image/svg+xml;base64,{base64.b64encode(raw).decode()}"
-            )
             return self._logo_b64
         return None
 
@@ -137,8 +158,8 @@ class G360Theme:
     def accent_button(self, text="", on_click=None, **kwargs):
         import flet as ft
 
-        return ft.ElevatedButton(
-            text=text,
+        return ft.Button(
+            text,
             on_click=on_click,
             style=ft.ButtonStyle(
                 bgcolor=self.accent,

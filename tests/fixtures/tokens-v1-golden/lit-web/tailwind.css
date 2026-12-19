@@ -1,0 +1,51 @@
+/* ============================================
+ * G360 Design Tokens — tema Tailwind v4
+ * Generado por `g360 tokens` — no editar a mano.
+ *
+ * Uso (en el CSS principal del proyecto):
+ *   @import "tailwindcss";
+ *   @import "./styles/g360-tokens.tailwind.css";
+ *
+ * A partir de aca: bg-g360-accent, text-g360-muted, border-g360-border, ...
+ * ============================================ */
+
+@theme {
+  --color-g360-bg: var(--g360-bg);
+  --color-g360-surface: var(--g360-surface);
+  --color-g360-surface-alt: var(--g360-surface-alt);
+  --color-g360-overlay: var(--g360-overlay);
+  --color-g360-border: var(--g360-border);
+  --color-g360-border-strong: var(--g360-border-strong);
+  --color-g360-text: var(--g360-text);
+  --color-g360-text-muted: var(--g360-text-muted);
+  --color-g360-text-inverse: var(--g360-text-inverse);
+  --color-g360-accent: var(--g360-accent);
+  --color-g360-accent-strong: var(--g360-accent-strong);
+  --color-g360-accent-bright: var(--g360-accent-bright);
+  --color-g360-accent-soft: var(--g360-accent-soft);
+  --color-g360-accent-hover: var(--g360-accent-hover);
+  --color-g360-on-accent: var(--g360-on-accent);
+  --color-g360-success: var(--g360-success);
+  --color-g360-warning: var(--g360-warning);
+  --color-g360-error: var(--g360-error);
+  --color-g360-info: var(--g360-info);
+  --color-g360-glass: var(--g360-glass);
+  --color-g360-chart-1: var(--g360-chart-1);
+  --color-g360-chart-2: var(--g360-chart-2);
+  --color-g360-chart-3: var(--g360-chart-3);
+  --color-g360-chart-4: var(--g360-chart-4);
+  --color-g360-chart-5: var(--g360-chart-5);
+  --color-g360-chart-6: var(--g360-chart-6);
+  --color-g360-chart-7: var(--g360-chart-7);
+  --color-g360-chart-8: var(--g360-chart-8);
+
+  --font-g360: var(--g360-font);
+  --font-g360-mono: var(--g360-font-mono);
+  --radius-g360: var(--g360-radius);
+  --radius-g360-sm: var(--g360-radius-sm);
+  --spacing-g360-xs: var(--g360-space-xs);
+  --spacing-g360-sm: var(--g360-space-sm);
+  --spacing-g360-md: var(--g360-space-md);
+  --spacing-g360-lg: var(--g360-space-lg);
+  --spacing-g360-xl: var(--g360-space-xl);
+}

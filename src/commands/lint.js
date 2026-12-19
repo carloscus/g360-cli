@@ -2,6 +2,7 @@ import chalk from 'chalk';
 import fs from 'fs-extra';
 import path from 'path';
 import { walkProject } from '../lib/file-utils.js';
+import { runDesignLint } from '../lib/design-lint.js';
 
 const SEVERITY = {
   CRITICAL: 'critical',
@@ -27,9 +28,20 @@ const PYTHON_NAMING_RULES = {
 
 const GENERIC_NAMES = ['result', 'data', 'info', 'val', 'obj', 'tmp', 'aux', 'value', 'x', 'y', 'z', 'item', 'elem', 'entry', 'output', 'input', 'res', 'dt'];
 
-export async function lint(targetPath, options) {
-  const { level = 'all', project } = options;
-  const targetDir = project ? path.resolve(project) : path.resolve(targetPath || '.');
+export async function lint(firstArg, options = {}) {
+  const VALID_LEVELS = ['naming', 'duplicates', 'syntax', 'structure', 'encoding', 'design', 'all'];
+  const isLevel = typeof firstArg === 'string' && VALID_LEVELS.includes(firstArg);
+  const opts = (options && typeof options === 'object' && !Array.isArray(options)) ? options : {};
+  const level = isLevel ? firstArg : (typeof opts.level === 'string' && VALID_LEVELS.includes(opts.level) ? opts.level : 'all');
+  const targetPath = isLevel ? (typeof opts.targetPath === 'string' ? opts.targetPath : '.') : (typeof firstArg === 'string' ? firstArg : '.');
+  const { project, strict } = opts;
+  const targetDir = (typeof project === 'string') ? path.resolve(project) : path.resolve(targetPath || '.');
+
+
+  if (typeof targetDir !== 'string') {
+    console.error(chalk.red(`❌ targetDir debe ser una cadena de texto`));
+    return;
+  }
 
   if (!fs.existsSync(targetDir)) {
     console.error(chalk.red(`❌ Directorio no encontrado: ${targetDir}`));
@@ -62,9 +74,33 @@ export async function lint(targetPath, options) {
     findings.push(...checkProjectStructure(targetDir));
   }
 
+  if (level === 'all' || level === 'design') {
+    const design = runDesignLint(targetDir, { strict });
+    findings.push(...design.findings.map((f) => ({
+      severity: f.severity,
+      file: f.file,
+      type: f.rule,
+      message: f.message,
+      current: f.message,
+      recommended: 'Usar var(--g360-*) o valor permitido',
+      line: f.line,
+    })));
+    // configErrors del allowlist se reportan como críticos
+    for (const err of design.configErrors) {
+      findings.push({
+        severity: SEVERITY.CRITICAL,
+        file: 'design-lint.allow',
+        type: 'config-error',
+        message: err,
+        current: err,
+        recommended: 'Corregir design-lint.allow (solo paths literales o prefijos, sin wildcards)',
+      });
+    }
+  }
+
   if (findings.length === 0) {
     console.log(chalk.green('✅ No se encontraron problemas.\n'));
-    return;
+    return { exitCode: 0 };
   }
 
   const critical = findings.filter(f => f.severity === SEVERITY.CRITICAL);
@@ -89,6 +125,11 @@ export async function lint(targetPath, options) {
   const score = Math.max(0, 100 - (critical.length * 10) - (important.length * 3) - (minor.length * 1));
   console.log(chalk.bold(`\n📊 Puntaje: ${score}/100`));
   console.log(chalk.gray(`   Críticos: ${critical.length} | Importantes: ${important.length} | Menores: ${minor.length}\n`));
+
+  const designExit = level === 'all' || level === 'design'
+    ? (critical.length > 0 || (strict && important.length > 0) ? 1 : 0)
+    : 0;
+  return { exitCode: designExit };
 }
 
 function checkNamingConventions(dir) {

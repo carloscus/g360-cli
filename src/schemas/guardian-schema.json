@@ -1,0 +1,90 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "G360 Guardian Rule Descriptor",
+  "type": "object",
+  "required": ["id", "titulo", "capa", "alcance", "obligatoriedad", "severidad", "evidence_rules", "descripcion"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "minLength": 1
+    },
+    "titulo": {
+      "type": "string",
+      "minLength": 1
+    },
+    "capa": {
+      "type": "string",
+      "enum": ["repo", "ecosistema", "global", "harness"]
+    },
+    "alcance": {
+      "type": "object",
+      "required": ["archivos"],
+      "properties": {
+        "archivos": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "obligatoriedad": {
+      "type": "string",
+      "enum": ["mandatoria", "opcional"]
+    },
+    "severidad": {
+      "type": "string",
+      "enum": ["CRITICO", "ALTO", "MEDIO", "BAJO"]
+    },
+    "alias": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true
+    },
+    "evidence_rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["seniales", "predicados"],
+        "properties": {
+          "seniales": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["top-level", "blockquote", "fenced-code", "example-heading", "third-party-citation"]
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "predicados": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["tipo", "valor"],
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "enum": ["ruta-existe", "encabezado-presente", "lista-no-vacia", "seccion-presente", "contiene-texto", "sin-patron"]
+                },
+                "valor": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "descripcion": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false
+}

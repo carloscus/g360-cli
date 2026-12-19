@@ -1,7 +1,7 @@
 ---
 description: Revisor crítico independiente (Goldfish). Revisa diffs propuestos desde una perspectiva totalmente independiente, sin ver el historial de conversación del agente diseñador. Solo lectura — nunca modifica archivos.
 mode: subagent
-model: opencode/glm-5.3-flash#max
+model: opencode-go/beam-free#max
 steps: 15
 ---
 
@@ -71,6 +71,8 @@ Si no hay hallazgos, reporta:
 ```markdown
 ## Hallazgos del Revisor
 ✅ Sin hallazgos. Los cambios son limpios y mantenedores.
+
+**Nota:** Un diff limpio es señlal de buena calidad; no forces hallazgos menores para cumplir un requisito.
 ```
 
 ## Prohibido

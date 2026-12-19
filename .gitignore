@@ -16,3 +16,52 @@ AUDITOR-RESUMEN.md
 
 # Test artifacts
 src/commands/__tmp_out.csv
+*.slides.html
+
+.tmp-test-home/
+.tmp-test-home-oc/
+
+# Debug / execution artifacts (not part of the repo)
+.tmp-scan-regression-*/
+resolver-*.txt
+sync-*.txt
+suite-*.txt
+test-*.txt
+test-output*.txt
+v2-test-output.txt
+run-tests.*
+test-results*.json
+test-results*.txt
+
+# Residuos temporales de depuracion
+diff-*.txt
+*diff.txt
+evaluator-test-*.txt
+test-proj-*/
+*-output.txt
+*-result.txt
+node-version.txt
+syntax-check.txt
+files.txt
+proposals.json
+test-*.mjs
+
+.g360/
+g360/
+
+# Residuos de auditoría / dry-run / tarbal (borrados en chore/limpieza)
+_audit-*.txt
+_audit-*/
+_dry-run*
+.audit-*
+_tarball-*.txt
+.audit-tarball-inventory*
+vitest-report*.json
+vitest-full-report.json
+*.tgz
+_check.mjs
+_gen-assets.mjs
+CHANGELOG_new.txt
+review.diff
+.tmp-scan-*/
+src/commands/__tmp_out.csv

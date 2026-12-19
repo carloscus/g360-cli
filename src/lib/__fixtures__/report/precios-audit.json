@@ -1,0 +1,17 @@
+[
+  {"sku":"000123","precio_lista":1200.00,"costo":850.00,"margen_pct":29.17,"estado":"activo","fecha":"2026-01-10"},
+  {"sku":"000456","precio_lista":25.00,"costo":15.00,"margen_pct":40.00,"estado":"activo","fecha":"2026-01-12"},
+  {"sku":"000789","precio_lista":45.00,"costo":30.00,"margen_pct":33.33,"estado":"activo","fecha":"2026-01-15"},
+  {"sku":"001001","precio_lista":300.00,"costo":200.00,"margen_pct":33.33,"estado":"activo","fecha":"2026-01-18"},
+  {"sku":"001002","precio_lista":15.50,"costo":8.00,"margen_pct":48.39,"estado":"activo","fecha":"2026-01-20"},
+  {"sku":"001003","precio_lista":1200.00,"costo":750.00,"margen_pct":37.50,"estado":"descontinuado","fecha":"2026-01-22"},
+  {"sku":"001004","precio_lista":45.00,"costo":25.00,"margen_pct":44.44,"estado":"activo","fecha":"2026-01-25"},
+  {"sku":"001005","precio_lista":300.00,"costo":180.00,"margen_pct":40.00,"estado":"activo","fecha":"2026-01-28"},
+  {"sku":"001006","precio_lista":15.50,"costo":9.00,"margen_pct":41.94,"estado":"activo","fecha":"2026-02-02"},
+  {"sku":"001007","precio_lista":1200.00,"costo":800.00,"margen_pct":33.33,"estado":"activo","fecha":"2026-02-05"},
+  {"sku":"001008","precio_lista":25.00,"costo":12.00,"margen_pct":52.00,"estado":"descontinuado","fecha":"2026-02-08"},
+  {"sku":"001009","precio_lista":45.00,"costo":22.00,"margen_pct":51.11,"estado":"activo","fecha":"2026-02-10"},
+  {"sku":"001010","precio_lista":300.00,"costo":150.00,"margen_pct":50.00,"estado":"activo","fecha":"2026-02-12"},
+  {"sku":"001011","precio_lista":15.50,"costo":10.00,"margen_pct":35.48,"estado":"activo","fecha":"2026-02-15"},
+  {"sku":"001012","precio_lista":1200.00,"costo":700.00,"margen_pct":41.67,"estado":"activo","fecha":"2026-02-18"}
+]

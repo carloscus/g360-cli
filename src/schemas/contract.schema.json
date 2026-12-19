@@ -1,0 +1,103 @@
+{
+  "$schema": "http://json-schema.org/draft-2020-12/schema#",
+  "$id": "https://g360.cusi.dev/schemas/contract.schema.json",
+  "title": "Envelope de contrato de datos G360 v1.0.0",
+  "description": "Meta-schema del envelope `contracts/<id>.json`. Versión del envelope: schemaVersion 1.0.0. V1 acepta SOLO kind json (JSON Schema / AJV).",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "title",
+    "producers",
+    "samples"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0",
+      "description": "Versión del envelope del contrato. Solo se acepta 1.0.0 en v1."
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "Identificador kebab-case del contrato. Debe coincidir con el nombre de archivo (sin .json)."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "description": "Versión semver MAJOR.MINOR.PATCH del contrato."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Título legible del contrato."
+    },
+    "kind": {
+      "const": "json",
+      "default": "json",
+      "description": "Tipo de contrato. V1 solo acepta 'json' (default si falta)."
+    },
+    "schema": {
+      "description": "JSON Schema inline (alternativa a schemaRef). Cuando está presente, schemaRef debe faltar."
+    },
+    "schemaRef": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Path relativo al repo del schema JSON a reutilizar (no se mueve). Cuando está presente, schema debe faltar."
+    },
+    "schemaDialect": {
+      "enum": ["2020-12", "draft-07"],
+      "default": "2020-12",
+      "description": "Dialecto del schema para compilar con AJV (2020-12 default, draft-07 opcional)."
+    },
+    "producers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Repositorios productores (al menos uno obligatorio)."
+    },
+    "consumers": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Repositorios consumidores (puede estar vacío)."
+    },
+    "samples": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Rutas relativas al repo de muestras JSON existentes (< 100 KB)."
+    },
+    "dataVersionPointer": {
+      "type": "string",
+      "description": "JSON Pointer RFC6901 dentro del documento de datos donde el productor escribe su versión (p.ej. /metadata/contract_version)."
+    },
+    "status": {
+      "enum": ["active", "deprecated"],
+      "default": "active",
+      "description": "Estado del contrato (active | deprecated). Default active."
+    }
+  },
+  "dependencies": {
+    "schema": {
+      "not": {
+        "required": ["schemaRef"]
+      }
+    },
+    "schemaRef": {
+      "not": {
+        "required": ["schema"]
+      }
+    }
+  },
+  "additionalProperties": false
+}

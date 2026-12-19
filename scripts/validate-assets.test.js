@@ -1,0 +1,158 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'fs-extra';
+import os from 'os';
+import path from 'path';
+import { spawn } from 'child_process';
+import crypto from 'crypto';
+
+const ROOT = path.resolve(__dirname, '..');
+
+// Archivos y carpetas que el script de validación lee del ROOT y que deben
+// existir en la copia temporal para que `--root <tmp>` pase entero.
+const FILES_TO_COPY = [
+  'package.json',
+  'opencode-config.json',
+  'LICENSE',
+  'README.md',
+  'CHANGELOG.md',
+  'G360-CLI-SKILL.md',
+  'AGENTS-UIUX.md',
+  'FLET-NAMING-CONVENTIONS.md',
+  'FLET-DESKTOP-FEEDBACK.md',
+];
+const DIRS_TO_COPY = ['src', 'py'];
+
+describe('scripts/validate-assets', () => {
+  let tmpRoot;
+  let fallbacksTmpPath;
+  let originalFallbacksPath;
+
+  beforeEach(() => {
+    // Cada test construye su propia copia temporal. Las mutaciones se hacen
+    // SOLO sobre la copia; el asset real nunca se toca.
+    tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'validate-assets-test-'));
+
+    // Archivos sueltos declarados en `files` que el script lee del ROOT.
+    for (const f of FILES_TO_COPY) {
+      fs.copySync(path.join(ROOT, f), path.join(tmpRoot, f));
+    }
+
+    // Carpetas que `files` solo verifica que existan (pueden estar vacías).
+    fs.ensureDirSync(path.join(tmpRoot, 'src'));
+    fs.ensureDirSync(path.join(tmpRoot, 'py'));
+
+    // Assets de configuración y schemas que el script lee del ROOT (-> tmp).
+    fs.copySync(path.join(ROOT, 'src/assets/config/g360-skills.json'), path.join(tmpRoot, 'src/assets/config/g360-skills.json'));
+    fs.copySync(path.join(ROOT, 'src/assets/config/model-equivalences.json'), path.join(tmpRoot, 'src/assets/config/model-equivalences.json'));
+    fs.copySync(path.join(ROOT, 'src/schemas/model-fallbacks-schema.json'), path.join(tmpRoot, 'src/schemas/model-fallbacks-schema.json'));
+    fs.copySync(path.join(ROOT, 'src/schemas/model-equivalences-schema.json'), path.join(tmpRoot, 'src/schemas/model-equivalences-schema.json'));
+    fs.copySync(path.join(ROOT, 'src/schemas/contract.schema.json'), path.join(tmpRoot, 'src/schemas/contract.schema.json'));
+
+    // Assets de signature (manifest + 3 archivos) para el gate signature-assets.
+    fs.copySync(path.join(ROOT, 'src/assets/signature/manifest.json'), path.join(tmpRoot, 'src/assets/signature/manifest.json'));
+    fs.copySync(path.join(ROOT, 'src/assets/signature/index.js'), path.join(tmpRoot, 'src/assets/signature/index.js'));
+    fs.copySync(path.join(ROOT, 'src/assets/signature/g360_flet/g360_signature.py'), path.join(tmpRoot, 'src/assets/signature/g360_flet/g360_signature.py'));
+    fs.copySync(path.join(ROOT, 'src/assets/signature/g360_flet/__init__.py'), path.join(tmpRoot, 'src/assets/signature/g360_flet/__init__.py'));
+
+    const snippetsSrc = path.join(ROOT, 'src/assets/snippets/snippets.json');
+    if (fs.existsSync(snippetsSrc)) {
+      fs.copySync(snippetsSrc, path.join(tmpRoot, 'src/assets/snippets/snippets.json'));
+    }
+
+    fallbacksTmpPath = path.join(tmpRoot, 'src/assets/config/model-fallbacks.json');
+    // Copia del model-fallbacks (el que se muta por test).
+    fs.copySync(path.join(ROOT, 'src/assets/config/model-fallbacks.json'), fallbacksTmpPath);
+
+    originalFallbacksPath = path.join(ROOT, 'src/assets/config/model-fallbacks.json');
+  });
+
+  afterEach(() => {
+    fs.removeSync(tmpRoot);
+  });
+
+  function runValidate(tmpRootArg) {
+    return new Promise((resolve) => {
+      const args = [path.join(ROOT, 'scripts/validate-assets.js')];
+      if (tmpRootArg) args.push('--root', tmpRootArg);
+      const child = spawn('node', args, {
+        cwd: ROOT,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+      let out = '';
+      let err = '';
+      child.stdout.on('data', (d) => (out += d.toString()));
+      child.stderr.on('data', (d) => (err += d.toString()));
+      child.on('close', (code) => resolve({ code, out, err }));
+    });
+  }
+
+  it('sale con exit 0 cuando el JSON de fallbacks es válido', async () => {
+    const { code, out } = await runValidate(tmpRoot);
+    expect(code).toBe(0);
+    expect(out).toContain('listo para publicar');
+  });
+
+  it('sale con exit 1 cuando model-fallbacks.json tiene version invalida', async () => {
+    const invalido = { ...fs.readJsonSync(fallbacksTmpPath), version: 3 };
+    fs.writeJsonSync(fallbacksTmpPath, invalido, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('model-fallbacks-schema');
+    expect(err).toContain('version');
+  });
+
+  it('sale con exit 1 cuando roles esta vacio (minProperties 1)', async () => {
+    const invalido = { ...fs.readJsonSync(fallbacksTmpPath), roles: {} };
+    fs.writeJsonSync(fallbacksTmpPath, invalido, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('model-fallbacks-schema');
+  });
+
+  it('sale con exit 1 cuando un primary tiene whitespace', async () => {
+    const invalido = JSON.parse(JSON.stringify(fs.readJsonSync(fallbacksTmpPath)));
+    const rol = Object.keys(invalido.roles)[0];
+    invalido.roles[rol].primary = 'modelo con espacio#x';
+    fs.writeJsonSync(fallbacksTmpPath, invalido, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('model-fallbacks-schema');
+    expect(err).toContain('whitespace');
+  });
+
+  it('no modifica el asset real: version 2 y bytes idénticos antes/despues', async () => {
+    const antes = fs.readFileSync(originalFallbacksPath);
+    const { code, out } = await runValidate(tmpRoot);
+    const despues = fs.readFileSync(originalFallbacksPath);
+    expect(code).toBe(0);
+    expect(out).toContain('listo para publicar');
+    // El asset real debe seguir siendo version 2 y bit-a-bit igual.
+    expect(crypto.createHash('sha256').update(despues).digest('hex')).toBe(
+      crypto.createHash('sha256').update(antes).digest('hex')
+    );
+    const contenido = JSON.parse(despues.toString('utf8'));
+    expect(contenido.version).toBe(2);
+    expect(Object.keys(contenido.roles || {}).length).toBe(9);
+  });
+
+  it('sale con exit 1 cuando un hash de signature-assets no coincide', async () => {
+    const manifestPath = path.join(tmpRoot, 'src/assets/signature/manifest.json');
+    const manifest = fs.readJsonSync(manifestPath);
+    const firstFile = Object.keys(manifest.files)[0];
+    manifest.files[firstFile] = '0000000000000000000000000000000000000000000000000000000000000000';
+    fs.writeJsonSync(manifestPath, manifest, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('signature-assets');
+  });
+
+  it('sale con exit 1 cuando manifest.files esta vacio (files:{})', async () => {
+    const manifestPath = path.join(tmpRoot, 'src/assets/signature/manifest.json');
+    const manifest = fs.readJsonSync(manifestPath);
+    manifest.files = {};
+    fs.writeJsonSync(manifestPath, manifest, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('signature-assets');
+  });
+});

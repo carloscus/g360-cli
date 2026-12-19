@@ -1,8 +1,11 @@
 import fs from 'fs-extra';
 import path from 'path';
 import { walkProject } from './file-utils.js';
+import { runDesignLint } from './design-lint.js';
+import { validateContrast } from './color-contrast.js';
+import { resolveTokens } from './token-generator.js';
 
-export const REVIEW_LEVELS = ['tokens', 'hierarchy', 'components', 'all'];
+export const REVIEW_LEVELS = ['tokens', 'hierarchy', 'components', 'all', 'ui'];
 
 const SEVERITY = {
   CRITICAL: 'critical',
@@ -399,6 +402,80 @@ function checkComponents(files, framework) {
   return { findings, found, missing: ESSENTIALS.filter((e) => !found[e.key]).map((e) => e.key) };
 }
 
+/**
+ * Nivel `ui` de review (opt-in explícito, NO está en `all`).
+ * Ejecuta lint de diseño + contraste + ui check (sin captura real: usa
+ * runCheck con adaptadores inyectados nulos para no requerir Playwright/Flet)
+ * y suma los findings al score/JSON de review.
+ * @param {string} dir
+ * @param {Object} [options] - { fsLike, strict }
+ * @returns {{findings: Array, contrast: {ok, issues}, lint: {exitCode, summary}, uiCheck: {ok, error}}}
+ */
+export function reviewLevelUi(dir, options = {}) {
+  const { fsLike = fs, strict = false } = options;
+
+  // Lint de diseño sobre el proyecto.
+  const lint = runDesignLint(dir, { strict, fsLike });
+
+  // Contraste WCAG AA de los tokens del proyecto (resueltos).
+  let contrast = { ok: true, issues: [], resolved: null };
+  try {
+    const resolved = resolveTokens({ projectDir: dir });
+    const { ok, issues } = validateContrast(
+      { dark: resolved.dark, light: resolved.light },
+      { modes: ['dark', 'light'], base: 'surface' }
+    );
+    contrast = { ok, issues, resolved: { dark: resolved.dark, light: resolved.light } };
+  } catch (err) {
+    contrast = { ok: false, issues: [], error: String(err), resolved: null };
+  }
+
+  // ui check sin captura: los adaptadores no están disponibles en review, así
+  // que solo reportamos si falta el manifiesto (falla de gate, exit 1-equivalente)
+  // sin lanzar procesos reales (offline-first, sin red).
+  const manifestPath = path.join(dir, '.g360', 'ui-states.json');
+  let uiCheck = { ok: true, error: null, skipped: false };
+  if (!fsLike.existsSync(manifestPath)) {
+    uiCheck = { ok: false, error: 'Falta .g360/ui-states.json (g360 ui init para crear)', skipped: true };
+  }
+
+  const uiFindings = [...lint.findings];
+  for (const iss of contrast.issues) {
+    uiFindings.push({
+      severity: 'critical',
+      file: '.g360/tokens',
+      type: 'contrast',
+      message: `Contraste ${iss.theme} ${iss.pair}: ratio ${iss.ratio} < ${iss.required}`,
+      recommended: 'Ajustá los tokens para cumplir WCAG AA',
+    });
+  }
+  if (!uiCheck.ok) {
+    uiFindings.push({
+      severity: 'critical',
+      file: '.g360/ui-states.json',
+      type: 'missing-manifest',
+      message: uiCheck.error,
+    });
+  }
+  if (lint.configErrors && lint.configErrors.length) {
+    for (const ce of lint.configErrors) {
+      uiFindings.push({
+        severity: 'important',
+        file: 'design-lint.allow',
+        type: 'config-error',
+        message: ce,
+      });
+    }
+  }
+
+  return {
+    findings: uiFindings,
+    contrast,
+    lint: { exitCode: lint.exitCode, summary: lint.summary, configErrors: lint.configErrors },
+    uiCheck,
+  };
+}
+
 export function reviewProject(dir, level = 'all') {
   const files = collectUiFiles(dir);
   const framework = detectFramework(dir, files);
@@ -434,6 +511,13 @@ export function reviewProject(dir, level = 'all') {
     componentStats = { found: r.found, missing: r.missing };
   }
 
+  // Nivel `ui`: opt-in explícito, NO entra en `all`.
+  let uiReview = null;
+  if (level === 'ui') {
+    uiReview = reviewLevelUi(dir, { fsLike: fs });
+    findings.push(...uiReview.findings);
+  }
+
   const critical = findings.filter((f) => f.severity === SEVERITY.CRITICAL).length;
   const important = findings.filter((f) => f.severity === SEVERITY.IMPORTANT).length;
   const minor = findings.filter((f) => f.severity === SEVERITY.MINOR).length;
@@ -444,6 +528,7 @@ export function reviewProject(dir, level = 'all') {
     palette: palette ? { file: palette.file, colors: [...palette.colors] } : null,
     findings,
     score,
+    uiReview,
     summary: {
       filesScanned: files.length,
       critical,

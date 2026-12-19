@@ -8,9 +8,10 @@ const PAD_REPO = 32;
 const PAD_ROLE = 14;
 
 export async function registry(options = {}) {
-  const { schema, external, cross } = options;
+  const { schema, external, cross, all } = options;
   if (schema) return showSchema(schema);
-  if (external !== undefined) return listExternals(external);
+  if (all && external === undefined) { console.error("Error: --all requires --external"); process.exit(1); }
+  if (external !== undefined) return listExternals(all === true);
   if (cross) return showCross(cross);
   listRegistry();
 }

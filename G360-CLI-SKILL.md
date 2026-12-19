@@ -369,6 +369,8 @@ g360 plan-ui <layout> --app "Nombre pantalla" --sections "KPIs,Grafico,Tabla" --
 
 # 3. VER (captura screenshot de la app Flet corriendo)
 g360 capture --project <ruta> [--wait 3] [--timeout 45]
+# Nota: para el gate/loop visual (goldens + Flet web/Playwright) usar `g360 ui check`;
+# `capture` queda para captura ad-hoc (legacy/desktop).
 
 # 4. El agente LEE el PNG, compara contra UI-PLAN.md y corrige desviaciones
 
@@ -379,6 +381,9 @@ g360 review --project <ruta>
 **Regla**: UI nueva nunca empieza en codigo. Primero plan-ui (aprobacion),
 despues codigo, despues capture + comparacion, despues review. Repetir
 hasta que captura == plan y review >= 90.
+
+`g360 evaluator`: evalúa propuestas de modelo/rol (confidence, riesgo, campos requeridos) y sugiere el modelo a usar.
+No confundir con el rol `evaluator` del método multiagente.
 
 ### Inicialización de Proyectos
 
@@ -411,6 +416,74 @@ semánticos fijos (`success #22c55e`, `warning #f59e0b`, `error #ef4444`,
 `info #3b82f6`), solo cambia el hue. Invariantes validadas por test:
 contraste AA (≥4.5) y `dHue(accent, success) ≥ 25°` salvo excepciones de
 marca (emerald/teal/cipsa, donde `accent === success` sigue prohibido).
+
+### Tokens v2, Lint de diseño y Gate UI
+
+#### `g360 tokens --check [--project <ruta>] [--json]`
+
+Verifica que los archivos de tokens emitidos (`g360-tokens.css`, `g360_tokens.py`, `tokens.go`, `theme.rs`, `g360-tokens.json`) estén sincronizados con la configuración efectiva del proyecto, sin escribir nada.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--project <ruta>` | Ruta del proyecto (default: `.`) |
+| `--json` | Salida en JSON (para CI) |
+
+**Exit codes:** `0` sincronizados / `1` drift (lista los roles que difieren) / `2` error de resolución de configuración.
+
+Los repos con artefactos de tokens v1 dan drift hasta migrar a v2 (documentado en `CHANGELOG.md`).
+
+#### `g360 lint --level design [--strict]`
+
+Nivel de diseño del linter: detecta colores literales fuera de tokens y `px` mágicos no envueltos en `var(--g360-*)`. Usa `design-lint.allow` (solo paths literales o prefijos; **wildcards rechazados**) y valores allowlist `0, 1px, 50%, 100%, auto, calc(...)`.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--level design` | Activa el nivel de diseño |
+| `--strict` | Falla también con hallazgos importantes (no solo críticos) |
+
+**Exit codes:** `0` OK / `1` críticos (y importantes con `--strict`) / `2` error de herramienta.
+
+Reglas de consumo: texto sobre acento usa SIEMPRE `onAccent`; foco = `focus` (nunca `outline:none` sin reemplazo); `fontMono` solo números/KPIs/código. Detalle: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md) §13 y §17.
+
+#### `g360 ui check [path] [--update] [--contrast] [--offline] [--strict] [--json]`
+
+Gate de calidad de UI/UX: manifiesto `ui-states.json`, capturas vs goldens (adaptador web con Playwright o adaptador Flet) y contraste WCAG AA opcional.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--update` | Actualiza goldens faltantes desde los shots (nunca silencioso; falla si `CI=1`) |
+| `--contrast` | Valida contraste WCAG AA (dark y light) de los tokens |
+| `--offline` | No instala browsers; falla si faltan en caché (`PLAYWRIGHT_BROWSERS_PATH`) |
+| `--strict` | Falla si falta el manifiesto `ui-states.json` |
+| `--json` | Salida en JSON |
+
+**Exit codes:** `0` OK / `1` falla de gate / `2` error de herramienta.
+
+#### `g360 ui init [path] [--adapter web|flet] [--force] [--dry-run]`
+
+Copia versionada del kit mínimo (web o flet) al proyecto, exige tokens v2, escribe `ui.json` y `design-lint.allow`.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--adapter <web\|flet>` | Forzar adaptador (por defecto se detecta) |
+| `--force` | Sobrescribir archivos del kit y `ui.json` existentes |
+| `--dry-run` | Previsualizar sin escribir archivos |
+| `--json` | Salida en JSON |
+
+**Exit codes:** `0` OK / `2` error (directorio no encontrado, tokens v2 ausentes, conflicto).
+
+#### `g360 ui update [path] [--dry-run]`
+
+Compara copias instaladas del kit vs el kit actual y aplica cambios tras diff explícito.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--dry-run` | Previsualizar cambios sin escribir archivos |
+| `--json` | Salida en JSON |
+
+**Kit y manifest:** el kit mínimo tiene 8 componentes (AppShell, PageHeader, KpiCard, DataTable, FormSet, Modal, Toast, States) en `src/assets/kit/`, consumen solo tokens v2. `ui.json` registra `kitVersion`, `tokenSchema` y `adapter`.
+
+Detalle completo: ver [`AGENTS-UIUX.md`](./AGENTS-UIUX.md) §14-17.
 
 ### Gestión de Skills
 
@@ -480,6 +553,8 @@ g360 audit [ruta] [opciones]
 # Opciones:
 # --verbose    Salida detallada
 # --no-autonomy    Omitir los checks de autosuficiencia
+# --context    Incluir context_manifest en la salida JSON
+# --mode <modo>    Modo de gate: informativo (default) o bloqueante
 
 # Check de stack:
 # - desktop-flet: detecta imports de customtkinter/ctkinter (mezcla de toolkits)
@@ -497,6 +572,190 @@ g360 clean [ruta] [opciones]
 # --orphans        Eliminar archivos huérfanos
 # --organize       Mostrar archivos descolocados
 # --all            Ejecutar todas las verificaciones
+```
+
+### Guardian (write-gate del agente guardian)
+
+```bash
+# Ejecutar el write-gate del agente guardian (auditor de contexto)
+g360 guardian [opciones]
+
+# Opciones:
+# --mode <modo>        informativo (default) o bloqueante
+# --json               Salida resultado como JSON
+# --context            Incluir context_manifest en la salida
+# --aprobado-por <nombre>  Quien aprobo la aplicacion (requerido)
+# --aplicado           Marca la regla como aplicada
+# --artefacto-destino <ruta>  Ruta del artefacto destino
+# --destino-raiz <ruta>  Raiz para validar contencion
+# --aprobado-en <iso>  Timestamp ISO de aprobacion (inyectable)
+# --generado-en <iso>  Timestamp de generacion (inyectable)
+
+# Exit codes: 0 (informativo) / 1 (bloqueante con fallo)
+
+### Contratos de datos y MCP
+
+Valida contratos de datos declarados en `contracts/<id>.json` (JSON Schema /
+AJV, offline, read-only) y expónlos vía MCP a agentes.
+
+```bash
+# Gate de validación (exit 0 ok / 1 hallazgos de gate / 2 error de herramienta)
+g360 contracts check [ruta] [--strict] [--json]
+
+# Listar contratos descubiertos
+g360 contracts list [ruta] [--json]
+
+# Validar un dato contra un contrato (exit 0 válido / 1 inválido / 2 error)
+g360 contracts validate <archivo.json> --contract <id> [ruta] [--json]
+
+# Scaffolear contracts/<id>.json (exit 2 si existe sin --force)
+g360 contracts init <id> [ruta] [--force] [--dry-run]
+
+# Servidor MCP read-only por stdio (JSON-RPC 2.0 / NDJSON)
+g360 mcp
+```
+
+**MCP:** herramientas read-only `contracts_list`, `contract_get`,
+`contract_validate`, `contracts_check` con `inputSchema`. Lifecycle:
+`initialize` → `notifications/initialized` → `ping` → `tools/list` →
+`tools/call`. Errores JSON-RPC: `-32700`, `-32601`, `-32602`, `-32603`.
+`stdout` solo frames del protocolo; logs a `stderr`.
+
+**Config OpenCode (forma verificada, `servers`):**
+
+```json
+{ "mcp": { "servers": { "g360": { "type": "local", "command": ["g360", "mcp"], "cwd": "<repo>" } } } }
+```
+
+### Push API (publicar rama vía GitHub REST API)
+
+Disponible desde `g360-cli` **2.5.0**. Publica commits de una rama local (excepto `main`) vía GitHub REST API cuando
+`git push` está bloqueado. Dry-run por defecto.
+
+```bash
+# Uso
+g360 push-api [opciones]
+
+# Opciones:
+# -d, --dir <ruta>    Repo git local (default: .)
+# --repo <owner/name> Slug remoto (default: parsear remote origin)
+# --branch <rama>     Rama local a publicar (default: HEAD)
+# --base <rama>       Rama base a comparar (default: main)
+# --apply             Ejecuta la publicación; sin este flag es dry-run
+# --pr                Crear PR tras publicar (default: true)
+# --no-pr             No crear PR
+# --pr-title <texto>  Título del PR (default: asunto del último commit)
+# --pr-body <texto>   Cuerpo del PR (default: resumen de commits del rango)
+# --ff                Permitir fast-forward de rama remota existente
+# --verify <comando>  Comando de verificación del repo antes de publicar
+# --no-verify         Omitir verificación (explícito, no recomendado)
+# --json              Salida JSON (plan o resultado)
+
+# Exit codes: 0 ok (incl. dry-run / nada que hacer / PR existente) /
+#               1 cualquier fallo, incluido error de uso (commander no usa 2).
+
+# Ejemplos:
+g360 push-api                              # dry-run, solo plan
+g360 push-api --apply                      # publicar rama actual
+g360 push-api --apply --verify "npm test"  # verificar antes de publicar
+g360 push-api --apply --no-pr --no-verify  # sin PR, sin verify
+g360 push-api --apply --ff                 # fast-forward sobre remoto existente
+g360 push-api --json                       # salida JSON del plan
+
+# Seguridad: nunca publicar sobre main/master, nunca force, token solo vía gh,
+# assert de SHA del árbol antes de publicar, PR opcional.
+```
+
+### `g360 slides` — HTML autocontenido desde `.deck.md`
+
+Convierte un archivo `.deck.md` (DSL G360 v1) en **UN archivo HTML autocontenido, responsive y offline** (CSS y JS inline, sin CDN, sin `eval`, sin red), en paralelo a `g360 present` y `g360 pptx`.
+
+```bash
+g360 slides <deck.md> [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `<deck.md>` | Ruta al archivo `.deck.md` (obligatorio) | — |
+| `-o, --out <ruta>` | Ruta del HTML de salida (default: `<dir>/<base>.slides.html`) | — |
+| `--out -` | Escribe solo HTML a stdout (logs/warnings a stderr) | — |
+| `--title <texto>` | Título del documento (sobreescribe frontmatter) | — |
+| `--theme <nombre>` | Tema: `g360` | nombre de `g360-skills.json` | `cipsa` | auto-detectado |
+| `--no-brand` | Sin firma/logo ni paleta de marca (solo tokens base) | false |
+| `--no-inline-images` | Imágenes por ruta relativa en vez de base64 | false |
+| `--json` | Resumen JSON `{out, slides, warnings}` en stdout | false |
+| `--strict` | Cualquier warning => exit 1 | false |
+| `--dry-run` | Parsea y reporta sin escribir | false |
+
+**Formato `.deck.md` (dialecto A, v1):**
+- Frontmatter opcional entre `---` ... `---` (pares `clave: valor`).
+- Separación de slides: línea `## Slide N`.
+- Claves por slide (case-insensitive): `layout`, `Canvas`, `Title`, `Subtitle`, `Statement`, `Body`, `Brief`, `Notes`, `Block`, `Image`.
+- Layouts: `title`, `statement`, `title-content`, `section`, `two-column` (con `Left:`/`Right:`), `composed`.
+- Bloques: `card-grid`, `process`, `stat-row`, `table`, `comparison`, `icon-list`, `timeline`, `freeform`; filas `a | b [| c]`, `!` marca, `->` o `↓` flecha vertical.
+- `Image: ruta|alt` (solo PNG/JPEG/GIF/WEBP, ≤2 MB/img, ≤6 MB total, SVG no embebido en v1).
+
+**Salida:** HTML UTF-8, `lang="es"`, `<title>`, navegación por teclado (flechas, Space, PageUp/Down, Home/End, F, N, ?, 1-9), hash `#N` con botón atrás, contador `N / M`, print (`@page 297mm 167mm`, notas ocultas), `prefers-color-scheme`, `prefers-reduced-motion`, contraste AA, `<section role="region" aria-label="Slide N de M">`. Determinista: sin timestamps ni rutas absolutas.
+
+**Exit codes:** `0` ok / `1` ejecución o `--strict` / `2` uso (archivo inexistente, extensión inválida, formato no reconocido, `--json` + `--out -`).
+
+El dialecto B de outlook-extractor (`# Slide N - ...`, YAML anidado) está **fuera de alcance v1**: sin `## Slide N` => error de formato (exit 2) con hint de dialecto.
+
+**Ver detalle completo:** [`docs/slides-format.md`](./docs/slides-format.md).
+
+### `g360 report` — CSV/JSON tabular a HTML vivo autocontenido
+
+Convierte un CSV (RFC-4180) o JSON tabular en **UN archivo HTML autocontenido, interactivo en cliente y offline** (CSS/JS inline, payload JSON embebido, sin CDN/eval/fetch), con filtros automáticos, búsqueda, orden, paginación, export CSV cliente e impresión limitada.
+
+```bash
+g360 report <input> [opciones]
+```
+
+**Opciones clave:** `<input>` (obligatorio), `--out <ruta|->` (default `<dir>/<base>.report.html`), `--title`, `--kpi <col>` (repetible), `--sort <col[:asc|desc]>`, `--page-size <N>` (5..200, default 25), `--delimiter <,|;|tab>`, `--encoding <utf8|latin1>`, `--strict`, `--json`, `--dry-run`.
+
+**Exit codes:** `0` ok · `1` datos (CSV/JSON inválido, sin filas, columna de KPI/sort inexistente o no numérica, `--strict` con avisos) · `2` uso, input inexistente/ilegible, límites (50 000 filas / 8 MB payload) o escritura. Errores a stderr `error: ...`; avisos a stderr `aviso: <code>: <detalle>` (`irregular_rows`, `mixed_column`, `unsafe_number`).
+
+**No-objetivos v2:** XLSX directo (ruta: `g360 ingest` → CSV), manifiesto `.report.json`, gráficos, moneda/marca, virtualización, folding de acentos, `--filter` CLI, range.
+
+**Ver detalle completo:** [`docs/report-format.md`](./docs/report-format.md).
+
+### Memoria compartida (vault de memoria como producto)
+
+```bash
+# Gestionar el vault de memoria compartida (notas, INDEX, export/import)
+g360 memory <subcomando> [vault] [opciones]
+
+# Subcomandos:
+# init [vault]          Crea notas/ y INDEX.md vacío en el vault
+# new <titulo>          Crea una nota con frontmatter y la registra en INDEX
+# validate [vault]      Valida frontmatter y concordancia con INDEX
+# export [vault] --out  Exporta notas a JSON
+# import <archivo>      Importa notas desde JSON (usa --dry-run para prever)
+# sync [vault]          Regenera INDEX.md desde las notas existentes
+
+# Opciones:
+# --tipo <tipo>         bug, decision, postmortem, seguridad, nota (default: nota)
+# --estado <estado>     abierto, resuelto, ... (default: abierto)
+# --resumen <texto>     Resumen de la nota (para new)
+# --autor <nombre>      Autor de la nota (default: agente)
+# --archivo <ruta>      Archivo JSON de origen/destino (import/export)
+# --out <ruta>          Archivo de salida para export (default: memoria-export.json)
+# --dry-run             Previsualizar sin escribir archivos
+# --force               Sobrescribir / importar aunque exista id duplicado
+
+# Ruta del vault:
+# 1. Argumento [vault] del comando
+# 2. Variable de entorno G360_MEMORIA_VAULT
+# 3. Default: <cwd>/.memoria
+
+# Ejemplos:
+g360 memory init
+g360 memory new "Decisión de arquitectura" --tipo decision --estado abierto
+g360 memory validate
+g360 memory export --out memoria-backup.json
+g360 memory import memoria-backup.json --dry-run
 ```
 
 ### Conversión de Proyectos

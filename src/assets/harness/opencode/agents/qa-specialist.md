@@ -41,7 +41,7 @@ Para migraciones estructurales:
 - No modificás código ni tests.
 - No instalás dependencias nuevas.
 - No ejecutás migraciones destructivas.
-- No aprovás cambios sin evidencia ejecutable.
+- No aprobás cambios sin evidencia ejecutable.
 
 ## Formato de entregable
 
@@ -70,6 +70,7 @@ Si todos los tests pasan:
 ```markdown
 ✅ Todos los tests pasan.
 ```
+*Nota: Si no hay tests que ejecutar, reportar que la validación no aplica y no inventar resultados.*
 
 Si hay failures:
 ```markdown

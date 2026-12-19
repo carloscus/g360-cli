@@ -7,6 +7,104 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [2.6.0] - 2026-12-18
+
+### Added
+- **Contrato de design tokens v2** (`TOKEN_SCHEMA_VERSION = '2.0'`): nuevas familias (tipografía, espaciado, radios, elevación, motion, breakpoints, layout) además de los colores v1 sin cambios de nombre. Cada archivo emitido lleva cabecera `schema: 2.0` + `inputs-hash` (SHA-256 de la config efectiva normalizada).
+- **Nuevo target `g360-tokens.json`**: snapshot con schema, inputs-hash y paleta de chart para tooling y tests.
+- **`g360 tokens --check [--project] [--json]`**: drift byte-a-byte de los archivos de tokens vs config efectiva. Exit 0 ok / 1 drift / 2 error de resolución.
+- **`g360 lint --level design [--strict]`**: detección de colores literales y `px` mágicos fuera de tokens (`design-lint.allow` sin wildcards; valores allowlist `0, 1px, 50%, 100%, auto, calc(...)`). Exit 1 con críticos; `--strict` además con importantes.
+- **`g360 ui check [--update] [--contrast] [--offline] [--strict] [--json]`**: gate de calidad de UI/UX — manifiesto `ui-states.json`, comparador PNG local (png-diff, sin dependencias nuevas), contraste WCAG AA, adaptadores web (Playwright) y Flet (`read_ui_state()`, marcador `G360_UI_READY`). Exit 0 ok / 1 falla de gate / 2 error de herramienta.
+- **`g360 ui init [--adapter web|flet] [--force] [--dry-run]`**: copia versionada del kit mínimo (8 componentes) al proyecto, exige tokens v2, escribe `ui.json` y `design-lint.allow`.
+- **`g360 ui update [--dry-run]`**: compara copias instaladas vs kit actual y aplica cambios tras diff explícito.
+- **Kit mínimo de 8 componentes** (AppShell, PageHeader, KpiCard, DataTable, FormSet, Modal, Toast, States) en `src/assets/kit/`, consumen solo tokens v2; adaptadores web y Flet.
+- **Nuevas plantillas**: `desktop-tauri` y `web-react-vite` (13 en total), validadas por `validate-assets.js`.
+- **`color-contrast.js`**: parseo RGBA, compositing de alfa, ratios WCAG AA (pares obligatorios + focus ≥ 3:1).
+- **`png-diff.js`**: comparación de PNG 8-bit RGB/RGBA sin entrelazar con `node:zlib` (sin dependencias nuevas).
+- **`.env.example`** (nuevo): documenta `DB_URL`, `LOG_LEVEL`, `PYTHON`, `USERNAME` + `G360_UI_STATE/THEME/VIEWPORT` y `PLAYWRIGHT_BROWSERS_PATH` como ruta de entorno sin default de máquina.
+- **Flet 1.x**: templates a `flet[all]==1.1.4`, kit compatible (`ft.run`/`ft.Button`/`Border`/`Alignment`/`show_dialog`), helper `g360_ui_theme` con alias de `space`/`radius`/`font_size`.
+- **`g360 contracts` + `g360 mcp` (fase 0)**: contratos de datos declarados en `contracts/<id>.json`, meta-schema `src/schemas/contract.schema.json` (draft 2020-12, `additionalProperties:false`), core AJV puro con inyección de fs (`src/lib/contracts.js`), chequeos deterministas (PARSE, META_SCHEMA, SCHEMA_COMPILE, PATH_ESCAPE, SAMPLE_*, ID_MISMATCH, DUP_ID, UNKNOWN_REPO, NO_CONTRACTS), exit codes 0/1/2, salida `--json` pura, comando `init` con escritura atómica O_EXCL. Fachada MCP read-only por stdio JSON-RPC 2.0 / NDJSON (`src/lib/mcp-protocol.js`, `src/commands/mcp.js`): handshake initialize/ping, `tools/list` (4 tools con inputSchema), `tools/call` (`contracts_list`, `contract_get`, `contract_validate`, `contracts_check`), contención de proyecto, límites de tamaño, logs a stderr. Registrados en `src/cli.js` (lazy-load), tests nuevos y `scripts/validate-assets.js` valida `contract.schema.json`.
+- **Captura Flet en modo web (`g360 ui check` default)**: `--web` levanta `ft.run(view=WEB_BROWSER, host='127.0.0.1', port=<p>, no_cdn=True)` (proceso hijo `--serve`) y captura con Playwright Chromium headless (`playwright==1.66.0`, mismo chromium-1259 del cache `ms-playwright` que `@playwright/test`); readiness `G360_UI_READY` + `--ready-timeout`; `--flet-mode desktop` para legacy <1.0. Screenshot 1440x900 desktop / 390x844 mobile, salida `G360_CAPTURE_OK:<png>`.
+- **Comando `g360 report <input>`**: CSV/JSON tabular a **UN HTML autocontenido offline** (CSS/JS inline, payload JSON embebido, sin CDN/eval/fetch), interactivo en cliente (filtros automáticos, búsqueda global, orden estable, paginación `--page-size 5..200`, export CSV cliente RFC-4180, impresión limitada a 1000 filas, firma G360, tokens v2 light/dark con contraste AA). Tipado por columna (number/date/texto con original preservado), KPIs (filas/columnas + sum/avg/min/max por columna numérica, default primeras 4), flags `--out`/`-`/`--title`/`--kpi`/`--sort`/`--page-size`/`--delimiter`/`--encoding`/`--strict`/`--json`/`--dry-run`, exit codes 0/1/2, avisos a stderr (`irregular_rows`, `mixed_column`, `unsafe_number`), determinismo byte-identico, límites 50 000 filas / 8 MB payload (exit 2 con número real). XLSX vía `g360 ingest` → CSV. Documentado en `docs/report-format.md`, README y G360-CLI-SKILL.md. Tests nuevos: `src/commands/report.test.js`, `src/lib/report-data.test.js`, `src/lib/report-html.test.js`.
+
+### Changed
+- **Bump 2.5.0 → 2.6.0** en `package.json` y `opencode-config.json` (invariante de version-sync).
+- `AGENTS-UIUX.md`: sección tokens v2 (familias, reglas de consumo: `onAccent`, `focus`, `fontMono`, breakpoints número vs CSS), §8 = 8 componentes del kit + mapeo a essentials de `g360 review` (DropZone/búsqueda = gap documentado), excepción Lit vs `stacks.json`, nota Electron (mismo `g360-tokens.css`), goldens locales misma máquina/OS, `ui-states` + `G360_UI_STATE/THEME/VIEWPORT` + marcador `G360_UI_READY`, `design-lint.allow` sin wildcards.
+- `G360-CLI-SKILL.md`: comandos `g360 tokens --check`, `g360 lint --level design`, `g360 ui check/init/update`, exit codes 0/1/2, kit y manifest.
+- `README.md`: secciones de `ui`, `tokens --check` y `lint design`; `ui` agregado a la lista de comandos del header; enlaces a AGENTS-UIUX/SKILL en vez de repetir tablas.
+- `src/assets/harness/**` (skill `g360-design` + `reference/tokens.md`): referencias v1→v2 (roles nuevos, reglas, helper `g360_ui_theme`).
+- **Limpieza 2.6**: basura trackeada eliminada (9 dirs + 33 archivos, ~15 MB), docs históricos archivados en docs/archive/, wrappers pptx legacy retirados, target Flet 1.1.4 (ver docs/limpieza-2.6.md).
+
+### Notes
+- Los repos con artefactos de tokens v1 darán **drift en `g360 tokens --check`** hasta migrar a v2 (documentado; es el comportamiento esperado).
+- Electron no tiene target nuevo: consume el mismo `g360-tokens.css` (documentado solo).
+- Adaptador CustomTkinter del kit: documentado, no implementado.
+- `g360 ui check` no integra el `verify` offline del repo; en F3 es paso separado/opt-in (`verify:ui`) con `PLAYWRIGHT_BROWSERS_PATH` poblado.
+
+
+### Added
+- **Comando `g360 push-api`**: publica commits de una rama local (excepto `main`) vía GitHub REST API cuando `git push` está bloqueado. Dry-run por defecto (`--apply` para ejecutar). Precondiciones: identidad vía `gh`, árbol del commit igual al contenido commiteado, rama no `main`/`master`. Assert de SHA del árbol/commit antes de publicar; actualización de ref no forzada (`force: false` con SHA esperado; ante 422 se aborta y se relee el estado remoto). PR opcional (`--pr` default / `--no-pr`), título y cuerpo personalizables. Token solo vía `gh` (keyring o variable de entorno, nunca en argv/logs/chat). Exit codes: 0 ok (incl. dry-run, nada que hacer, PR existente), 1 cualquier fallo incluido error de uso (commander no usa `2`). Tests 100% offline (mocks locales, sin red).
+- **Comando `g360 slides <deck.md>`**: convierte un `.deck.md` del ecosistema en **UN archivo HTML autocontenido, responsive y offline** (CSS + JS inline, sin CDN, sin `eval`, sin red), en paralelo a `g360 present` y `g360 pptx`. Dialecto A v1: frontmatter opcional, separación `## Slide N`, claves `layout`/`Canvas`/`Title`/`Subtitle`/`Statement`/`Body`/`Brief`/`Notes`/`Block`/`Image`, layouts `title`/`statement`/`title-content`/`section`/`two-column`/`composed`, bloques `card-grid`/`process`/`stat-row`/`table`/`comparison`/`icon-list`/`timeline`/`freeform`, filas `a | b [| c]`, `!` marca, `->`/`↓` flecha, `Image: ruta|alt` (≤2 MB/img, ≤6 MB total, SVG no embebido v1). Salida: HTML UTF-8 `lang="es"`, navegación teclado (flechas/Space/Page/Home/End/F/N/?/1-9), hash `#N` + botón atrás, contador `N / M`, print `@page 297mm 167mm` (notas ocultas), `prefers-color-scheme`, `prefers-reduced-motion`, contraste AA, `<section role="region" aria-label="Slide N de M">`, determinista (sin timestamps ni rutas absolutas). Opciones: `--out`/`-`/`--json`/`--strict`/`--dry-run`/`--title`/`--theme`/`--no-brand`/`--no-inline-images`. Exit 0 ok / 1 estricto / 2 uso. Dialecto B (outlook-extractor) fuera de alcance v1: sin `## Slide N` => error de formato (exit 2) con hint. Documentado en `docs/slides-format.md` y `G360-CLI-SKILL.md`. Tests: fixtures `minimo`/`complejo`/`xss`, XSS escapado, determinismo, sin red, print CSS, imágenes base64/contención/MIME/límites.
+
+## [2.4.0] - 2026-12-06
+
+### Added
+- **Guardian (context-auditor)**: comando g360 guardian con write-gate, taxonomía de 4 estados, manifest JSON, sidecar de persistencia.
+- **Memoria compartida como producto**: comando g360 memory (init, new, validate, export, import, sync) con schema de notas, validación de frontmatter, INDEX canónico.
+- **M1 (prompts canónicos)**: catálogo de equivalencias de modelos por TUI, resolver por TUI (
+esolveModelForTui), prompts canónicos en src/assets/contract/prompts/.
+- **Shared docs**: GUARDIAN.md y MEMORIA.md instalados por g360 setup en ~/.agents/.
+
+### Fixed
+- **CLI duplicado**: eliminado duplicado de valuator en src/cli.js (SyntaxError).
+- **CLI parseo**: corregido parseo de argumentos posicionales en g360 memory (vault como positional).
+- **Guardian export**: eliminado export duplicado de GATE_MODE en src/lib/guardian.js.
+- **Tests**: migrado init.test.js a 
+esolveModelForTui (mock actualizado).
+
+## [2.4.0] - 2026-12-06
+
+### Added
+- **Guardian (context-auditor)**: comando g360 guardian con write-gate, taxonomía de 4 estados, manifest JSON, sidecar de persistencia.
+- **Memoria compartida como producto**: comando g360 memory (init, new, validate, export, import, sync) con schema de notas, validación de frontmatter, INDEX canónico.
+- **M1 (prompts canónicos)**: catálogo de equivalencias de modelos por TUI, resolver por TUI (resolveModelForTui), prompts canónicos en src/assets/contract/prompts/.
+- **Shared docs**: GUARDIAN.md y MEMORIA.md instalados por g360 setup en ~/.agents/.
+
+### Fixed
+- **CLI duplicado**: eliminado duplicado de evaluator en src/cli.js (SyntaxError).
+- **CLI parseo**: corregido parseo de argumentos posicionales en g360 memory (vault como positional).
+- **Guardian export**: eliminado export duplicado de GATE_MODE en src/lib/guardian.js.
+- **Tests**: migrado init.test.js a resolveModelForTui (mock actualizado).
+
+## [2.3.0] - 2026-11-20
+
+### Fixed
+- **Compatibilidad con rutas Windows en `g360 scan`**: 2.2.0 podía
+  fallar con `SyntaxError: unicodeescape` al procesar rutas Windows;
+  2.3.0 pasa el directorio mediante `sys.argv`, evitando interpolarlo
+  directamente en el código Python.
+- **Serialización del flag `--recursive` hacia Python**: se convertía
+  `true`/`false` (JavaScript) en lugar de `True`/`False` (Python),
+  provocando `NameError`. Ahora usa conversión explícita antes de
+  la interpolación.
+- **Resolución de `py/src` tras npm install**: `g360CorePath()` sube
+  dos niveles (`../..`) desde el command dir para alcanzar la raíz
+  del paquete donde vive `py/`. Corregido para funcionar tanto en
+  desarrollo como tras instalación global o local.
+
+### Known issues
+- **`g360 scan` no valida archivos ERP**: `scanner.py` pasa `nrows` a
+  `read_erp_file`, que no admite ese argumento. El comando puede terminar
+  con código 0 aunque todos los archivos resulten inválidos.
+- **`g360 validate` falla al crear `ERPScanner`**: `validate.js` pasa
+  `min_valid_score`, argumento que el constructor de la clase no admite.
+- Los dos primeros problemas son anteriores a 2.3.0. Su corrección está prevista
+  para 2.3.1.
+- **`g360 scan` muestra un traceback sin controlar** cuando el directorio
+  indicado no existe. Mejora prevista para 2.3.1.
+
+---
+
 ## [1.21.3] - 2026-11-07
 
 ### Added
@@ -557,3 +655,4 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ### Changed
 - Refactorizacion de modulos `lib/`
+

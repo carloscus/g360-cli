@@ -3,8 +3,8 @@
  * @description Tests para la cadena de fallback de modelos por rol.
  */
 
-import { describe, it, expect } from 'vitest';
-import { resolveModel, getAllFallbacks } from './model-resolver.js';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { resolveModel, resolveModelForTui, getAllFallbacks, isModelValid, extractFamily, resetModelHistory, getModelHistory, resetTuiModelHistory, getTuiModelHistory } from './model-resolver.js';
 
 describe('model-resolver', () => {
   describe('resolveModel', () => {
@@ -19,13 +19,29 @@ describe('model-resolver', () => {
     });
 
     it('retorna el primer modelo para reviewer', () => {
-      expect(resolveModel('reviewer')).toBe('opencode/glm-5.3-flash#max');
+      expect(resolveModel('reviewer')).toBe('opencode-go/beam-free#max');
     });
 
-    it('retorna el primer modelo para qa_specialist', () => {
-      expect(resolveModel('qa_specialist')).toBe(
+    it('retorna el primer modelo para qa-specialist', () => {
+      expect(resolveModel('qa-specialist')).toBe(
         'nvidia/minimaxai/minimax-m3.1-flash#none'
       );
+    });
+
+    it('retorna el primer modelo para adversary', () => {
+      expect(resolveModel('adversary')).toBe(
+        'nvidia/minimaxai/minimax-m3.1-flash#none'
+      );
+    });
+
+    it('retorna el primer modelo para proposer', () => {
+      expect(resolveModel('proposer')).toBe(
+        'nvidia/stepfun-ai/step-5-preview#medium'
+      );
+    });
+
+    it('retorna el primer modelo para evaluator', () => {
+      expect(resolveModel('evaluator')).toBe('opencode/qwen3.8-flash#xhigh');
     });
   });
 
@@ -35,9 +51,12 @@ describe('model-resolver', () => {
       expect(all).toHaveProperty('orchestrator');
       expect(all).toHaveProperty('architect');
       expect(all).toHaveProperty('reviewer');
-      expect(all).toHaveProperty('security_auditor');
-      expect(all).toHaveProperty('data_specialist');
-      expect(all).toHaveProperty('qa_specialist');
+      expect(all).toHaveProperty('security-auditor');
+      expect(all).toHaveProperty('data-specialist');
+      expect(all).toHaveProperty('qa-specialist');
+      expect(all).toHaveProperty('adversary');
+      expect(all).toHaveProperty('proposer');
+      expect(all).toHaveProperty('evaluator');
     });
 
     it('cada rol tiene al menos un modelo', () => {
@@ -47,5 +66,252 @@ describe('model-resolver', () => {
         expect(models.length).toBeGreaterThan(0);
       }
     });
+  });
+});
+
+describe('model-resolver — isModelValid por razón de fallo', () => {
+  it('quota: acepta solo modelos con proveedor (sin #none)', () => {
+    expect(isModelValid('opencode/glm-5.3-flash#high', 'quota')).toBe(true);
+    expect(isModelValid('nvidia/nemotron#none', 'quota')).toBe(false);
+  });
+
+  it('expirado: acepta solo modelos sin proveedor (#none)', () => {
+    expect(isModelValid('nvidia/nemotron#none', 'expirado')).toBe(true);
+    expect(isModelValid('opencode/glm-5.3-flash#high', 'expirado')).toBe(false);
+  });
+
+  it('credencial: acepta solo modelos sin proveedor (#none)', () => {
+    expect(isModelValid('nvidia/nemotron#none', 'credencial')).toBe(true);
+    expect(isModelValid('opencode/glm-5.3-flash#high', 'credencial')).toBe(false);
+  });
+
+  it('sin razón: acepta cualquier modelo', () => {
+    expect(isModelValid('cualquier/modelo#x', undefined)).toBe(true);
+    expect(isModelValid('cualquier/modelo#x', '')).toBe(true);
+  });
+});
+
+describe('model-resolver — encadenamiento de fallback con modelHistory', () => {
+  beforeEach(() => {
+    resetModelHistory();
+  });
+
+  it('primera resolución retorna el primario de architect', () => {
+    expect(resolveModel('architect')).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+  });
+
+  it('segunda resolución avanza al siguiente fallback de architect', () => {
+    resolveModel('architect'); // consume primario
+    const segundo = resolveModel('architect');
+    expect(segundo).toBe('nvidia/minimaxai/minimax-m3.1-flash#none');
+  });
+
+  it('tercera resolución llega al último fallback de architect', () => {
+    resolveModel('architect');
+    resolveModel('architect');
+    const tercero = resolveModel('architect');
+    expect(tercero).toBe('agnes/agnes-3.0-flash#none');
+  });
+
+  it('cuarta resolución retorna null (sin más fallbacks)', () => {
+    resolveModel('architect');
+    resolveModel('architect');
+    resolveModel('architect');
+    expect(resolveModel('architect')).toBe(null);
+  });
+});
+
+describe('model-resolver — independencia de familia (excludedFamilies)', () => {
+  beforeEach(() => {
+    resetModelHistory();
+  });
+
+  it('architect no cae en la familia de reviewer cuando se excluye', () => {
+    const modelo = resolveModel('architect', undefined, ['beam-free']);
+    expect(modelo).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+  });
+
+  it('architect salta fallbacks cuya familia esté excluida', () => {
+    resolveModel('architect'); // nemotron
+    const modelo = resolveModel('architect', undefined, ['minimax-m3.1-flash']);
+    expect(modelo).toBe('agnes/agnes-3.0-flash#none');
+  });
+
+  it('extractFamily extrae el segmento base correctamente', () => {
+    expect(extractFamily('opencode/glm-5.3-flash#high')).toBe('glm-5.3-flash');
+    expect(extractFamily('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none')).toBe('nemotron-3.5-super-vl-120b-a12b');
+    expect(extractFamily('opencode-go/beam-free#max')).toBe('beam-free');
+    expect(extractFamily(null)).toBe(null);
+  });
+});
+
+describe('model-resolver — recordModelFailure y getModelHistory', () => {
+  beforeEach(() => {
+    resetModelHistory();
+  });
+
+  it('getModelHistory devuelve copia del mapa interno', () => {
+    const antes = getModelHistory();
+    expect(antes).toEqual(new Map());
+    resolveModel('reviewer');
+    const despues = getModelHistory();
+    expect(despues.get('reviewer')).toBe('opencode-go/beam-free#max');
+    // Modificar la copia no debe afectar el original
+    despues.set('reviewer', 'otro');
+    expect(getModelHistory().get('reviewer')).toBe('opencode-go/beam-free#max');
+  });
+});
+
+describe('model-resolver — casos borde de familia y fallbackReason', () => {
+  beforeEach(() => {
+    resetModelHistory();
+  });
+
+  it('resolveModel retorna null cuando todos los candidatos están excluidos por familia', () => {
+    const modelo = resolveModel('security-auditor', undefined, ['glm-5.3-flash', 'minimax-m3.1-flash-free']);
+    expect(modelo).toBe(null);
+  });
+
+  it('resolveModel retorna null cuando todos los candidatos están excluidos por familia (data-specialist)', () => {
+    const modelo = resolveModel('data-specialist', undefined, ['glm-5.3-flash', 'agnes-3.0-flash']);
+    expect(modelo).toBe(null);
+  });
+
+  it('resolveModel ignora excludedFamilies que no coinciden con ninguna familia de la cadena', () => {
+    const modelo = resolveModel('security-auditor', undefined, ['familia-inexistente']);
+    expect(modelo).toBe('opencode/glm-5.3-flash#low');
+  });
+
+  it('resolveModel con fallbackReason quota excluye modelos #none', () => {
+    const modelo = resolveModel('architect', 'quota');
+    expect(modelo).toBe(null);
+  });
+
+  it('resolveModel con fallbackReason expirado acepta solo modelos #none', () => {
+    const modelo = resolveModel('architect', 'expirado');
+    expect(modelo).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+  });
+
+  it('resolveModel con fallbackReason credencial acepta solo modelos #none', () => {
+    const modelo = resolveModel('architect', 'credencial');
+    expect(modelo).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+  });
+
+  it('extractFamily retorna null para modelo sin segmento de familia', () => {
+    expect(extractFamily('solo-un-segmento#x')).toBe('solo-un-segmento');
+    expect(extractFamily('')).toBe(null);
+    expect(extractFamily(123)).toBe(null);
+  });
+});
+
+describe('model-resolver — encadenamiento multi-salto con fallbackReason', () => {
+  beforeEach(() => {
+    resetModelHistory();
+  });
+
+  it('data-specialist con quota itera al segundo modelo sin reintentar el primero', () => {
+    const primero = resolveModel('data-specialist', 'quota');
+    expect(primero).toBe('opencode/glm-5.3-flash#low');
+    const segundo = resolveModel('data-specialist', 'quota');
+    expect(segundo).toBe('agnes/agnes-3.0-flash#low');
+    expect(segundo).not.toBe(primero);
+  });
+
+  it('architect con quota retorna null porque todos sus modelos son #none', () => {
+    const modelo = resolveModel('architect', 'quota');
+    expect(modelo).toBe(null);
+  });
+
+  it('proposer con expirado salta step-5-preview#medium (tiene proveedor) y retorna glm-5.3-flash#none', () => {
+    const modelo = resolveModel('proposer', 'expirado');
+    expect(modelo).toBe('opencode/glm-5.3-flash#none');
+  });
+
+  it('proposer con credencial retorna glm-5.3-flash#none (modelo sin proveedor válido para credencial)', () => {
+    const modelo = resolveModel('proposer', 'credencial');
+    expect(modelo).toBe('opencode/glm-5.3-flash#none');
+  });
+
+  it('resolveModel no reintenta el mismo modelo dos veces cuando hay más de un candidato', () => {
+    resetModelHistory();
+    const primero = resolveModel('reviewer');
+    const segundo = resolveModel('reviewer');
+    expect(primero).toBe('opencode-go/beam-free#max');
+    expect(segundo).toBe('opencode/minimax-m3.1-flash-free#max');
+    expect(segundo).not.toBe(primero);
+  });
+
+  it('resolveModel con fallbackReason quota y excludedFamilies salta familia bloqueada', () => {
+    resetModelHistory();
+    // reviewer: beam-free#max (válido para quota, familia beam-free excluida) -> minimax-m3.1-flash-free#max (válido para quota, familia minimax-m3.1-flash-free no excluida)
+    const modelo = resolveModel('reviewer', 'quota', ['beam-free']);
+    expect(modelo).toBe('opencode/minimax-m3.1-flash-free#max');
+  });
+
+  it('resolveModel con fallbackReason quota y excludedFamilies que bloquean todo retorna null', () => {
+    resetModelHistory();
+    const modelo = resolveModel('reviewer', 'quota', ['beam-free', 'minimax-m3.1-flash-free', 'agnes-3.0-flash']);
+    expect(modelo).toBe(null);
+  });
+});
+
+describe('model-resolver — resolveModelForTui (equivalentes por TUI)', () => {
+  beforeEach(() => {
+    resetTuiModelHistory();
+  });
+
+  it('retorna el id opencode del primer modelo equivalente de architect', () => {
+    const id = resolveModelForTui('architect', 'opencode');
+    expect(typeof id).toBe('string');
+    expect(id).toBe('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none');
+  });
+
+  it('retorna el id kilo del primer modelo equivalente de architect', () => {
+    const id = resolveModelForTui('architect', 'kilo');
+    expect(typeof id).toBe('string');
+    expect(id).toBe('kilo/nvidia/nemotron-3.5-lightning:free');
+  });
+
+  it('retorna null para rol inexistente', () => {
+    expect(resolveModelForTui('rol-inexistente', 'opencode')).toBe(null);
+  });
+
+  it('avanza al siguiente equivalente en llamadas sucesivas (encadenamiento por TUI)', () => {
+    const primero = resolveModelForTui('evaluator', 'opencode');
+    const segundo = resolveModelForTui('evaluator', 'opencode');
+    expect(primero).toBe('opencode/qwen3.8-flash#xhigh');
+    expect(segundo).toBe('opencode/glm-5.3-flash#xhigh');
+    expect(segundo).not.toBe(primero);
+  });
+
+  it('mantiene historial separado por par (rol, TUI)', () => {
+    const opencode = resolveModelForTui('architect', 'opencode');
+    const kilo = resolveModelForTui('architect', 'kilo');
+    // El historial de opencode no avanza al pedir kilo
+    const opencodeNuevo = resolveModelForTui('architect', 'opencode');
+    expect(opencodeNuevo).not.toBe(opencode);
+    expect(kilo).toBe('kilo/nvidia/nemotron-3.5-lightning:free');
+  });
+
+  it('retorna null cuando no hay más equivalentes para el TUI', () => {
+    // security-auditor tiene 2 modelos: consumirlos ambos
+    resolveModelForTui('security-auditor', 'opencode');
+    resolveModelForTui('security-auditor', 'opencode');
+    expect(resolveModelForTui('security-auditor', 'opencode')).toBe(null);
+  });
+
+  it('lanza error para TUI no soportado', () => {
+    expect(() => resolveModelForTui('architect', 'cursor')).toThrow(/TUI 'cursor' no soportado/);
+    expect(() => resolveModelForTui('architect', 'kilo')).not.toThrow();
+  });
+
+  it('getTuiModelHistory devuelve copia del mapa interno', () => {
+    const antes = getTuiModelHistory();
+    expect(antes).toEqual(new Map());
+    resolveModelForTui('reviewer', 'opencode');
+    const despues = getTuiModelHistory();
+    expect(despues.has('reviewer|opencode')).toBe(true);
+    despues.set('reviewer|opencode', 'otro');
+    expect(getTuiModelHistory().get('reviewer|opencode')).toBe('opencode-go/beam-free#max');
   });
 });

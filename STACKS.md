@@ -1,7 +1,6 @@
 # Stacks G360
 
 > **Fuente de verdad:** `src/assets/config/stacks.json` — editar solo ahí.
-> Este archivo se genera automáticamente con `node scripts/gen-stacks-md.js`.
 
 - Versión del catálogo: **1.0.0**
 - Última revisión: **2026-11-07**

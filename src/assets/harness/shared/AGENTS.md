@@ -89,3 +89,14 @@ Protocolo especializado de migraciones: `~/.agents/MIGRACIONES.md`.
 
 - En cada respuesta o Pull Request, resumí la decisión de diseño tomada para
   que el desarrollador entienda el cambio al 100%.
+
+## Memoria compartida (producto del equipo)
+
+La memoria compartida se gestiona con `g360 memory` y vive en un vault
+(`G360_MEMORIA_VAULT` o `<cwd>/.memoria`). No es contexto del asistente entre
+invocaciones: cada subagente arranca vacío. El vault es el producto de memoria
+del equipo, documentado en `~/.agents/MEMORIA.md` e
+`src/assets/MEMORIA.md`.
+
+Comandos: `init`, `new`, `validate`, `export`, `import`, `sync` (todos con
+`--dry-run`). El `INDEX.md` es derivado: nunca se edita a mano.

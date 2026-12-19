@@ -46,6 +46,7 @@ El código lee estas variables: documentá cada una con su default en `.env.exam
 - Tests con Vitest/Jest junto al módulo (`*.test.js`).
 - Comentarios que expliquen el *por qué*, no el *qué*.
 - Tests de filesystem: usar `fs.mkdtemp` para crear un directorio temporal real en `beforeEach` y `fs.remove` en `afterEach`. No usar `vi.mock('fs-extra')` ni `vi.mock('fs')`, ya que generan falsos positivos/negativos y contaminación entre tests.
+- **Generación de archivos desde scripts**: usar arrays de líneas, UTF-8 explícito y evitar here-strings con acentos/backticks (patrones seguros en Windows).
 
 ## Reglas de este repo
 

@@ -57,8 +57,8 @@ class TestG360App(unittest.TestCase):
             self.assertIsNotNone(value)
 
     def test_button_styles(self):
-        button = ft.ElevatedButton(
-            text="Test",
+        button = ft.Button(
+            "Test",
             bgcolor="#00d084",
             color="#0b1220",
         )
@@ -79,7 +79,7 @@ class TestMigration(unittest.TestCase):
     def test_convert_tkinter_widgets(self):
         mapping = {
             "tk.Label": "ft.Text",
-            "tk.Button": "ft.ElevatedButton",
+            "tk.Button": "ft.Button",
             "tk.Entry": "ft.TextField",
             "tk.Frame": "ft.Container",
         }

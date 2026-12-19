@@ -1,6 +1,57 @@
-import json
+"""Tema G360 para Flet (desktop).
+
+Los colores se leen de ``src/core/g360_tokens.py`` (generado por
+``g360 tokens``). Este modulo solo adapta los tokens a los roles que usa la
+app: no hay paleta escrita a mano. Los hex que aparecen son solo de helpers
+de mezcla/opacidad, nunca una paleta propia.
+
+    from core.g360_theme import G360Theme
+    theme = G360Theme()   # misma API que antes
+"""
+
 import base64
+import logging
 from pathlib import Path
+
+_logger = logging.getLogger("g360.app")
+
+try:
+    from core.g360_tokens import TOKENS
+except ImportError as _exc:  # pragma: no cover
+    raise ImportError(
+        "Faltan los design tokens (src/core/g360_tokens.py). "
+        "Generalos con: g360 tokens --project ."
+    ) from _exc
+
+
+def _mix(a: str, b: str, ratio: float) -> str:
+    """Mezcla dos colores hex (ratio 0 = a, 1 = b)."""
+
+    def channels(value):
+        value = value.lstrip("#")
+        if len(value) == 3:
+            value = "".join(c * 2 for c in value)
+        return [int(value[i : i + 2], 16) for i in (0, 2, 4)]
+
+    ca, cb = channels(a), channels(b)
+    mixed = [round(ca[i] * (1 - ratio) + cb[i] * ratio) for i in range(3)]
+    return "#" + "".join(f"{c:02X}" for c in mixed)
+
+
+def _rgba(hex_color: str, opacity: float) -> str:
+    """Color hex con alpha en formato #RRGGBBAA."""
+    value = hex_color.lstrip("#")
+    if len(value) == 8:
+        return f"#{value.upper()}"
+    alpha = int(max(0.0, min(1.0, opacity)) * 255)
+    return f"#{alpha:02X}{value.upper()}"
+
+
+_TOKENS_DARK = TOKENS["dark"]
+
+
+def _token(role: str) -> str:
+    return _TOKENS_DARK[role]
 
 
 class G360Theme:
@@ -33,24 +84,26 @@ class G360Theme:
         )
 
     def _load_colors(self):
+        # Los tokens son la fuente de verdad de los colores; el skill.json solo
+        # se consulta para metadatos (brand, build, signature).
         with open(self.config_path, encoding="utf-8") as f:
-            self.config = json.load(f)
-        colors = self.config.get("colors", {})
-        self.bg = colors.get("bg", "#0b1220")
-        self.surface = colors.get("surface", "#1a2332")
-        self.accent = colors.get("accent", "#00d084")
-        self.accent_strong = colors.get("accentStrong", "#047857")
-        self.accent_bright = colors.get("accentBright", "#34d399")
-        self.accent_soft = colors.get("accentSoft", "rgba(0, 208, 132, 0.12)")
-        self.on_accent = colors.get("onAccent", "#06281c")
-        self.text = colors.get("text", "#f0f4f8")
-        self.muted = colors.get("muted", "#94a3b8")
-        self.border = colors.get("border", "rgba(255, 255, 255, 0.10)")
-        self.info = colors.get("info", "#3b82f6")
-        self.success = colors.get("success", "#22c55e")
-        self.warning = colors.get("warning", "#f59e0b")
-        self.error = colors.get("error", "#ef4444")
-        self.overlay = colors.get("overlay", "rgba(11, 18, 32, 0.90)")
+            self.config = __import__("json").load(f)
+        tokens = _TOKENS_DARK
+        self.bg = tokens["bg"]
+        self.surface = tokens["surface"]
+        self.accent = tokens["accent"]
+        self.accent_strong = tokens["accentStrong"]
+        self.accent_bright = tokens["accentBright"]
+        self.accent_soft = tokens["accentSoft"]
+        self.on_accent = tokens["onAccent"]
+        self.text = tokens["text"]
+        self.muted = tokens["textMuted"]
+        self.border = tokens["border"]
+        self.info = tokens["info"]
+        self.success = tokens["success"]
+        self.warning = tokens["warning"]
+        self.error = tokens["error"]
+        self.overlay = tokens["overlay"]
         self.brand = self.config.get("brand", "g360")
 
     def _load_effects(self):
@@ -137,8 +190,8 @@ class G360Theme:
     def accent_button(self, text="", on_click=None, **kwargs):
         import flet as ft
 
-        return ft.ElevatedButton(
-            text=text,
+        return ft.Button(
+            text,
             on_click=on_click,
             style=ft.ButtonStyle(
                 bgcolor=self.accent,

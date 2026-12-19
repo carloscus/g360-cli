@@ -25,15 +25,17 @@ NO lo uses para correcciones menores (typos, ajuste de estilos, una sola línea)
 Correcciones puntuales, typos, ajuste de estilos, dependencia menor.
 - **Flujo:** orquestador directo → (qa opcional)
 - **Duración estimada:** 1-2 rondas
+- **Roles:** `architect` (implementa), `qa-specialist` (verifica). **Sin** `proposer`, `adversary` ni `evaluator`.
 
 ### Nivel B — Desarrollo de módulos
 Nuevas funcionalidades, pantallas, componentes, APIs.
-- **Flujo:** orquestador → `architect` → reviewer → qa
+- **Flujo:** `proposer` (spec) → `adversary` (ataca spec) → `architect` (implementa con feedback) → `reviewer` (revisa) → `qa-specialist` (verifica) → `evaluator` (consolida) → **orquestador decide**
 - **Duración estimada:** 3-6 rondas
+- **Roles:** `proposer`, `adversary`, `architect`, `reviewer`, `qa-specialist`, `evaluator`
 
 ### Nivel C — Cambios estructurales
 Migraciones, modificación de arquitectura, bases de datos, contratos de datos.
-- **Flujo:** orquestador → data-specialist (inventario) → `architect` (spec) → reviewer ×2 → security-auditor → data-specialist (plan migración + rollback) → **aprobación humana** → `architect` (implementa en worktree) → qa-specialist (funcional + visual) → **aprobación humana final**
+- **Flujo:** `data-specialist` (inventario) → `proposer` (spec; **reemplaza** al antiguo "architect (especificación técnica)") → `adversary` (ataca spec) → `reviewer` ×2 → `security-auditor` → `data-specialist` (plan migración + rollback) → **aprobación humana** → `architect` (implementa en worktree) → `qa-specialist` (funcional + visual) → `evaluator` (consolida) → **aprobación humana final**
 - **Duración estimada:** 8-20 rondas
 - **Protocolo detallado:** `~/.agents/MIGRACIONES.md`
 
@@ -70,11 +72,14 @@ Consolida los entregables en formato markdown con estado final.
 ## Subagentes invocados
 | Agente | Rol | Resultado |
 |---|---|---|
+| proposer | [especificación] | [spec entregada] |
+| adversary | [ataque a supuestos] | [hallazgos ADV-xxx] |
 | architect | [implementó] | [qué hizo] |
 | reviewer | [revitó] | [hallazgos críticos / advertencias / notas] |
 | security-auditor | [auditoría] | [checklist completado] |
 | data-specialist | [impacto datos] | [plan de migración] |
 | qa-specialist | [tests] | [X passed / Y failed] |
+| evaluator | [consolidó] | [veredicto + recomendación] |
 
 ## Verificación
 ```bash
@@ -146,3 +151,19 @@ campo declarado, el silencio se vuelve explícito.
 4. **Cada cambio va en branch propio.** Si hay worktree existente, úsalo.
 5. **Si el reviewer marca un hallazgo CRÍTICO, el architect debe revisar antes de continuar.**
 6. **El comando de verificación declarado en `AGENTS.md` es la fuente de verdad** para validar que el repo sigue funcionando.
+
+## Memoria compartida (producto del equipo)
+
+La memoria compartida no es contexto del asistente entre invocaciones: cada
+subagente arranca vacío. Se gestiona como producto con `g360 memory`:
+
+- `g360 memory init [vault]` — crea `notas/` y `INDEX.md`
+- `g360 memory new <titulo>` — crea una nota con frontmatter y la registra en INDEX
+- `g360 memory validate [vault]` — valida frontmatter y concordancia con INDEX
+- `g360 memory export [vault] --out <archivo>` — exporta notas a JSON
+- `g360 memory import <archivo> [vault]` — importa notas desde JSON (`--dry-run` para prever)
+- `g360 memory sync [vault]` — regenera INDEX.md desde las notas
+
+La ruta del vault se resuelve con `--vault` > `G360_MEMORIA_VAULT` > `<cwd>/.memoria`.
+El `INDEX.md` es derivado: nunca se edita a mano. Véase `src/assets/MEMORIA.md` y
+`src/schemas/memoria-schema.json`.

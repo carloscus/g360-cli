@@ -28,14 +28,22 @@ const validate = lazy('./commands/validate.js', 'validate');
 const ingest = lazy('./commands/ingest.js', 'ingest');
 const addon = lazy('./commands/addon.js', 'addon');
 const docs = lazy('./commands/docs.js', 'docs');
+const evaluator = lazy('./commands/evaluator.js', 'evaluator');
 const lint = lazy('./commands/lint.js', 'lint');
 const review = lazy('./commands/review.js', 'review');
 const pptx = lazy('./commands/pptx.js', 'pptx');
+const slides = lazy('./commands/slides.js', 'slides');
 const capture = lazy('./commands/capture.js', 'capture');
 const planUi = lazy('./commands/plan-ui.js', 'planUi');
 const setAccent = lazy('./commands/set-accent.js', 'setAccent');
 const setup = lazy('./commands/setup.js', 'setup');
 const registry = lazy('./commands/registry.js', 'registry');
+const guardian = lazy('./commands/guardian.js', 'guardian');
+const contracts = lazy('./commands/contracts.js', 'contracts');
+const mcp = lazy('./commands/mcp.js', 'mcp');
+const memory = lazy('./commands/memory.js', 'memory');
+const pushApi = lazy('./commands/push-api.js', 'pushApi');
+const report = lazy('./commands/report.js', 'report');
 
 // Comando config (no requiere archivo separado)
 function configAction(options) {
@@ -85,19 +93,6 @@ program
   .version(pkg.version);
 
 program
-  .command('init')
-  .argument('<name>', 'Project name')
-    .option('-t, --template <type>', 'Project template type (default: auto segun skill — python-flet-polished para Flet)', 'auto')
-    .option('-s, --skill <skill>', 'Skill to use (corporativo, corporativo-movil, moderno, moderno-movil, minimalista, custom, flet-desktop, flet-desktop-corporativo, flet-desktop-polished, cipsa, cipsa-movil)', 'corporativo-movil')
-  .option('-d, --dir <path>', 'Target directory', '.')
-  .option('--dry-run', 'Preview without creating files')
-  .option('--force', 'Overwrite existing files')
-  .option('--portable', 'Create portable version (for python-flet, python-cli)')
-  .option('--no-portable', 'Skip portable version creation')
-  .option('--brand', 'Apply G360 branding (logo, colors, signature) after init')
-  .action(init);
-
-program
   .command('set-skill')
   .argument('<skill>', 'Skill name to set')
   .option('--verbose', 'Show detailed output')
@@ -132,6 +127,9 @@ program
   .option('--ecosystem', 'Auditar todos los repos bajo <path>/projects y mostrar un resumen')
   .option('--agents', 'Verificar integridad de los prompts de agentes instalados (manifest)')
   .option('--json', 'Output results as JSON')
+  .option('--context', 'Incluir context_manifest en la salida JSON')
+  .option('--mode <modo>', 'Modo de gate: informativo (default) o bloqueante', 'informativo')
+  .option('--memoria', 'Auditar el vault de memoria compartida del proyecto (G360_MEMORIA_VAULT o <cwd>/.memoria)')
   .action(audit);
 
 program
@@ -151,7 +149,12 @@ program
   .option('--dry-run', 'Preview without writing')
   .option('--wire-css', 'Conectar el token file con las hojas de estilo del proyecto')
   .option('--verbose', 'Show detailed output')
-  .action(tokens);
+  .option('--check', 'Verificar que los archivos de tokens estén sincronizados (no escribe)')
+  .option('--json', 'Salida en JSON (solo con --check)')
+  .action(async (projectPath, options) => {
+    const code = await tokens(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
 
 program
   .command('clean')
@@ -253,17 +256,77 @@ program
   .action(docs);
 
 program
+  .command('evaluator')
+  .description('Evalúa propuestas técnicas y sugiere el mejor modelo')
+  .option('--proposals <path>', 'Ruta al archivo JSON con propuestas')
+  .option('--dry-run', 'Modo preview sin escribir archivos')
+  .option('--use-model-resolver', 'Usar resolutor de modelos', false)
+  .action(evaluator);
+
+
+program
   .command('lint')
-  .argument('[level]', 'Lint level: naming, duplicates, syntax, structure, all', 'all')
+  .argument('[level]', 'Lint level: naming, duplicates, syntax, structure, encoding, design, all', 'all')
   .option('--project <path>', 'Project path', '.')
-  .action(lint);
+  .option('--strict', 'Falla tambien con hallazgos importantes (nivel design)')
+  .action(async (level, options) => {
+    const code = await lint(level, options);
+    if (typeof code === 'number') process.exitCode = code;
+    else if (code && typeof code.exitCode === 'number') process.exitCode = code.exitCode;
+  });
 
 program
   .command('review')
-  .argument('[level]', 'Review level: tokens, hierarchy, components, all', 'all')
+  .argument('[level]', 'Review level: tokens, hierarchy, components, all, ui', 'all')
   .option('--project <path>', 'Project path', '.')
   .option('--json', 'Output as JSON')
   .action(review);
+
+const uiCmd = program.command('ui').description('Gate de calidad de UI/UX: check de shots (manifiesto ui-states) y contraste WCAG AA');
+
+uiCmd
+  .command('check')
+  .argument('[path]', 'Ruta del proyecto', '.')
+  .option('--update', 'Actualiza goldens faltantes desde los shots (nunca silencioso; falla si CI=1)')
+  .option('--contrast', 'Valida contraste WCAG AA (dark y light) de los tokens del proyecto')
+  .option('--offline', 'No instala browsers (adaptador web); falla si faltan en caché')
+  .option('--strict', 'Falla si falta el manifiesto ui-states (exit 1)')
+  .option('--json', 'Salida en JSON')
+  .option('--ready-timeout <ms>', 'Espera el marcador G360_UI_READY (adaptador Flet), ms')
+  .option('--flet-mode <web|desktop>', 'Modo de captura Flet: web (default, flet 1.x + Playwright) o desktop (legacy ft.app)', 'web')
+  .action(async (projectPath, options) => {
+    const code = await uiCheck(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+uiCmd
+  .command('init')
+  .description('Copia versionada del kit minimo (web o flet) al proyecto; exige tokens v2 y escribe ui.json')
+  .argument('[path]', 'Ruta del proyecto', '.')
+  .option('--adapter <web|flet>', 'Forzar adaptador (por defecto se detecta)')
+  .option('--force', 'Sobrescribir archivos del kit y ui.json existentes')
+  .option('--dry-run', 'Previsualizar sin escribir archivos')
+  .option('--json', 'Salida en JSON')
+  .action(async (projectPath, options) => {
+    const code = await uiInit(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+uiCmd
+  .command('update')
+  .description('Compara copias instaladas vs kit actual y aplica cambios (--dry-run para solo listar)')
+  .argument('[path]', 'Ruta del proyecto', '.')
+  .option('--dry-run', 'Previsualizar cambios sin escribir archivos')
+  .option('--json', 'Salida en JSON')
+  .action(async (projectPath, options) => {
+    const code = await uiUpdate(projectPath ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+const uiCheck = lazy('./commands/ui.js', 'uiCheck');
+const uiInit = lazy('./commands/ui.js', 'uiInit');
+const uiUpdate = lazy('./commands/ui.js', 'uiUpdate');
+
 
 program
   .command('pptx')
@@ -274,6 +337,79 @@ program
   .option('--dry-run', 'Preview outline without generating')
   .option('--screenshots <dir>', 'Custom screenshots directory', 'assets/screenshots')
   .action(pptx);
+
+program
+  .command('slides')
+  .argument('<deck.md>', 'Ruta al archivo .deck.md')
+  .option('-o, --out <ruta>', 'Ruta del HTML de salida (default: <dir>/<base>.slides.html)', null)
+  .option('--title <texto>', 'Titulo del documento (sobreescribe frontmatter)', null)
+  .option('--theme <nombre>', 'Tema: g360 | nombre de g360-skills.json | cipsa', null)
+  .option('--no-brand', 'Sin firma/logo ni paleta de marca (solo tokens base)')
+  .option('--no-inline-images', 'Imagenes por ruta relativa en vez de base64')
+  .option('--json', 'Resumen JSON en stdout ({out, slides, warnings})')
+  .option('--strict', 'Cualquier warning => exit 1')
+  .option('--dry-run', 'Parsea y reporta sin escribir')
+  .action(async (deck, options) => {
+    const code = await slides(deck, {
+      out: options.out,
+      title: options.title,
+      theme: options.theme,
+      noBrand: !!options.noBrand,
+      noInlineImages: !!options.noInlineImages,
+      json: !!options.json,
+      strict: !!options.strict,
+      dryRun: !!options.dryRun,
+    });
+    if (typeof code === 'number') process.exitCode = code;
+    else if (code && typeof code.exitCode === 'number') process.exitCode = code.exitCode;
+    else if (code && typeof code.code === 'number') process.exitCode = code.code;
+    if (options.json) {
+      // E3: stdout solo JSON (errores tambien van como JSON, nunca texto humano)
+      console.log(JSON.stringify(code && code.json ? code.json : { code: code && typeof code.code === 'number' ? code.code : 1, error: String(code && code.out ? code.out : '') }));
+    } else if (options.out === '-' && code.out) {
+      console.log(code.out);
+    } else if (code && typeof code.code === 'number' && code.code !== 0 && code.out && !options.json && options.out !== '-') {
+      // errores de uso/forma: el hint va a stderr para que se vea (p.ej. outlook dialecto B)
+      console.error(code.out);
+    }
+  });
+
+program
+  .command('report')
+  .argument('<input>', 'Archivo CSV/JSON tabular')
+  .option('-o, --out <ruta|->', 'Ruta de salida HTML (default: <dir input>/<base>.report.html); "-" = stdout', null)
+  .option('--title <texto>', 'Titulo del reporte (default: base sin extension)', null)
+  .option('--kpi <col>', 'Columna KPI numerica (repetible; reemplaza seleccion default)', (val, prev) => [...(prev || []), val], [])
+  .option('--sort <col[:asc|desc]>', 'Columna y direccion de orden (default asc)', null)
+  .option('--page-size <N>', 'Filas por pagina (5..200, default 25)', '25')
+  .option('--delimiter <,|;|tab>', 'Delimitador CSV (default: deteccion automatica)', null)
+  .option('--encoding <utf8|latin1>', 'Codificacion de entrada (default: utf8)', 'utf8')
+  .option('--strict', 'Cualquier aviso => exit 1', false)
+  .option('--json', 'Resumen JSON en stdout', false)
+  .option('--dry-run', 'Parsear y reportar sin escribir', false)
+  .action(async (input, options) => {
+    const res = await report(input, {
+      out: options.out,
+      title: options.title,
+      kpi: options.kpi,
+      sort: options.sort,
+      pageSize: options.pageSize,
+      delimiter: options.delimiter,
+      encoding: options.encoding,
+      strict: !!options.strict,
+      json: !!options.json,
+      dryRun: !!options.dryRun,
+    });
+    if (typeof res.code === 'number') process.exitCode = res.code;
+    // E7: stdout solo si todo ok; los errores ya fueron a stderr (fail()).
+    if (res.code === 0) {
+      if (options.json) {
+        console.log(JSON.stringify(res.json || {}));
+      } else if (res.out) {
+        console.log(res.out);
+      }
+    }
+  });
 
 program
   .command('capture')
@@ -298,6 +434,21 @@ program
   .action(planUi);
 
 program
+  .command('init')
+  .description('Crear un nuevo proyecto G360')
+  .argument('<name>', 'Nombre del proyecto')
+  .option('-t, --template <template>', 'Template a utilizar')
+  .option('-s, --skill <skill>', 'Skill del proyecto', 'corporativo-movil')
+  .option('-d, --dir <directorio>', 'Directorio destino', '.')
+  .option('-f, --force', 'Forzar sobrescritura')
+  .option('-p, --portable', 'Crear versión portable')
+  .option('--dry-run', 'Preview without creating files')
+  .option('--no-portable', 'Disable portable version')
+  .option('-b, --brand', 'Aplicar marca G360')
+  .option('--verbose', 'Show detailed output (skill colors)')
+  .option('--use-model-resolver', 'Use model resolver for skill selection', false)
+  .action(init);
+program
   .command('setup')
   .description('Instala la configuración global del sistema multiagente G360')
   .option('--platform <platform>', 'Platform: opencode, kilo, cline, all (default: all)', 'all')
@@ -310,8 +461,114 @@ program
   .command('registry')
   .description('Muestra el catalogo de repositorios, consumers y cross-API del ecosistema')
   .option('--schema <repo>', 'Show schema info for a repo')
-  .option('--external [--all]', 'List external consumers registered in catalog')
+  .option('--external', 'List external consumers registered in catalog')
+  .option('--all', 'Show all external consumers (requires --external)')
   .option('--cross <apis...>', 'Show which consumers use given APIs')
   .action(registry);
+program
+  .command('guardian')
+  .description('Ejecuta el write-gate del agente guardian (auditor de contexto)')
+  .option('--mode <modo>', 'Modo de gate: informativo (default) o bloqueante', 'informativo')
+  .option('--json', 'Output result as JSON')
+  .option('--context', 'Incluir context_manifest en la salida')
+  .option('--aprobado-por <nombre>', 'Quien aprobo la aplicacion (requerido)')
+  .option('--aplicado', 'Marca la regla como aplicada')
+  .option('--artefacto-destino <ruta>', 'Ruta del artefacto destino')
+  .option('--destino-raiz <ruta>', 'Raiz para validar contencion del artefacto')
+  .option('--aprobado-en <iso>', 'Timestamp ISO de aprobacion (inyectable)')
+  .option('--generado-en <iso>', 'Timestamp de generacion (inyectable)')
+  .action(async (options) => {
+    const code = await guardian(options);
+    process.exitCode = code;
+  });
+
+program
+  .command('memory')
+  .description('Gestiona el vault de memoria compartida (notas, INDEX, export/import)')
+  .argument('<subcommand>', 'Subcomando: init | new | validate | export | import | sync')
+  .argument('[titulo]', 'Título de la nota (para `new`)')
+  .argument('[vault]', 'Ruta del vault (default: G360_MEMORIA_VAULT o <cwd>/.memoria)')
+  .option('--tipo <tipo>', 'Tipo de nota: bug, decision, postmortem, seguridad, nota (default: nota)', 'nota')
+  .option('--estado <estado>', 'Estado: abierto, resuelto, riesgo-identificado, desplegado-pendiente-de-push, pendiente-de-push (default: abierto)', 'abierto')
+  .option('--resumen <texto>', 'Resumen de la nota (para `new`)', '')
+  .option('--autor <nombre>', 'Autor de la nota (default: agente)', 'agente')
+  .option('--archivo <ruta>', 'Archivo JSON de origen/destino (para `import`/`export`)')
+  .option('--out <ruta>', 'Archivo de salida para `export` (default: memoria-export.json)')
+  .option('--dry-run', 'Previsualizar sin escribir archivos')
+  .option('--force', 'Sobrescribir / importar aunque exista id duplicado')
+  .action(async (subcommand, titulo, vault, options) => { if (subcommand !== 'new' && titulo && !vault) { vault = titulo; titulo = undefined; } const r = await memory({ subcommand, titulo, vault, ...(options||{}) }); process.exitCode = r && r.status === 'error' ? 1 : 0; });
+
+const contractsCmd = program.command('contracts').description('Contratos de datos G360: descubrir, validar, chequear y crear el scaffold de un contrato (JSON Schema / AJV, read-only)');
+
+contractsCmd
+  .command('check [path]')
+  .description('Valida contratos de contracts/ del proyecto (gate de validacion)')
+  .option('--strict', 'Falla tambien con hallazgos importantes')
+  .option('--json', 'Salida en JSON puro (sin banners)')
+  .action(async (pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.check(pathArg ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+contractsCmd
+  .command('list [path]')
+  .description('Lista contratos descubiertos en contracts/')
+  .option('--json', 'Salida en JSON puro (sin banners)')
+  .action(async (pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.list(pathArg ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+contractsCmd
+  .command('validate <archivo> [path]')
+  .description('Valida un dato JSON contra un contrato')
+  .option('--contract <id>', 'Identificador del contrato')
+  .option('--json', 'Salida en JSON puro (sin banners)')
+  .action(async (archivo, pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.validate(archivo, pathArg, options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+contractsCmd
+  .command('init <id> [path]')
+  .description('Scaffolea contracts/<id>.json')
+  .option('--force', 'Sobrescribir si ya existe')
+  .option('--dry-run', 'Previsualizar sin escribir')
+  .action(async (id, pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.init(id, pathArg ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+program
+  .command('mcp')
+  .description('Servidor MCP read-only por stdio (JSON-RPC 2.0 / NDJSON) para agentes')
+  .action(async () => {
+    await mcp();
+  });
+
+program
+  .command('push-api')
+  .description('Publica commits de una rama local (excepto main) vía GitHub REST API cuando git push está bloqueado')
+  .option('-d, --dir <ruta>', 'Repo git local', '.')
+  .option('--repo <owner/name>', 'Slug remoto (default: parsear remote origin)')
+  .option('--branch <rama>', 'Rama local a publicar (default: rama actual)')
+  .option('--base <rama>', 'Rama base a comparar (default: main)', 'main')
+  .option('--apply', 'Ejecuta la publicación; sin este flag es dry-run')
+  .option('--pr', 'Crear PR tras publicar (default)', true)
+  .option('--no-pr', 'No crear PR')
+  .option('--pr-title <texto>', 'Título del PR (default: asunto del último commit)')
+  .option('--pr-body <texto>', 'Cuerpo del PR (default: resumen determinista de commits del rango)')
+  .option('--ff', 'Permitir fast-forward de una rama remota existente')
+  .option('--verify <comando>', 'Comando de verificación del repo; debe pasar antes de publicar')
+  .option('--no-verify', 'Omitir verificación (explícito; se advierte)')
+  .option('--json', 'Salida JSON (plan o resultado)')
+  .action(async (options) => {
+    const code = await pushApi(options);
+    process.exitCode = code;
+  });
 
 program.parse();

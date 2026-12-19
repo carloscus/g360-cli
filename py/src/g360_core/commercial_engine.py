@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from .logger import get_logger
+from .redondeo import REDONDEAR_PRECIO, redondear_serie
 from .utils import NC_PREFIXES, ND_PREFIXES
 
 log = get_logger("commercial_engine")
@@ -255,18 +256,31 @@ def calculate_prices(df: pd.DataFrame) -> pd.DataFrame:
     """
     Calcula columnas de precio:
 
-        PRECIO_BASE       → SOLES / CANTIDAD (solo cuando CANTIDAD != 0)
-        RECARGO_UNITARIO  → SOLES / abs(CANTIDAD_FAE) (solo ajustes PRECIO_LINEA)
-        PRECIO_EFECTIVO   → PRECIO_BASE + RECARGO_UNITARIO (ventas con ajuste linkeado)
+        PRECIO_BASE       → |SOLES| / |CANTIDAD| (solo CANTIDAD != 0)
+        RECARGO_UNITARIO  → SOLES / |CANTIDAD_FAE| (solo SUBTIPO ∈
+                            {PRECIO_LINEA, PRECIO_PARCIAL} y cant != 0)
+        PRECIO_EFECTIVO   → PRECIO_BASE + RECARGO_UNITARIO (solo si PRECIO_BASE
+                            no es NaN)
+
+    Política de redondeo del ecosistema (projects/CONTRATO.md): ROUND_HALF_UP
+    (away from zero), 5 decimales para precios unitarios
+    (REDONDEAR_PRECIO). Los decimales se leen desde Decimal(str(x)) para que
+    0.00001/2 -> 0.00001 (no 0.0 por banker's rounding de np.round).
     """
     fae_col = _find_fae_col(df)
+
+    def _redondear_5(series: pd.Series) -> pd.Series:
+        """Redondea una Serie a 5 decimales half-up, preservando NaN."""
+        return redondear_serie(series, REDONDEAR_PRECIO)
 
     # PRECIO_BASE: solo para movimientos físicos
     if "CANTIDAD" in df.columns and "SOLES" in df.columns:
         cant = pd.to_numeric(df["CANTIDAD"], errors="coerce").fillna(0)
         soles = pd.to_numeric(df["SOLES"], errors="coerce").fillna(0)
         mask_fisica = cant != 0
-        df["PRECIO_BASE"] = np.where(mask_fisica, np.round(soles.abs() / cant.abs(), 4), np.nan)
+        ratio = soles.abs() / cant.abs()
+        ratio = ratio.where(mask_fisica, np.nan)
+        df["PRECIO_BASE"] = _redondear_5(ratio)
     else:
         df["PRECIO_BASE"] = np.nan
 
@@ -279,7 +293,9 @@ def calculate_prices(df: pd.DataFrame) -> pd.DataFrame:
         es_ajuste_precio = subtipo.isin([SUBTIPO_PRECIO_LINEA, SUBTIPO_PRECIO_PARCIAL])
         mask_recargo = es_ajuste_precio & (cant_fae != 0)
 
-        df["RECARGO_UNITARIO"] = np.where(mask_recargo, np.round(soles / cant_fae.abs(), 4), np.nan)
+        ratio = soles / cant_fae.abs()
+        ratio = ratio.where(mask_recargo, np.nan)
+        df["RECARGO_UNITARIO"] = _redondear_5(ratio)
     else:
         df["RECARGO_UNITARIO"] = np.nan
 
@@ -289,8 +305,9 @@ def calculate_prices(df: pd.DataFrame) -> pd.DataFrame:
     if "PRECIO_BASE" in df.columns:
         base_val = df["PRECIO_BASE"].fillna(0)
         recargo_val = df.get("RECARGO_UNITARIO", pd.Series(0)).fillna(0)
+        suma = base_val + recargo_val
         df["PRECIO_EFECTIVO"] = np.where(
-            df["PRECIO_BASE"].notna(), np.round(base_val + recargo_val, 4), np.nan
+            df["PRECIO_BASE"].notna(), _redondear_5(suma), np.nan
         )
     else:
         df["PRECIO_EFECTIVO"] = np.nan

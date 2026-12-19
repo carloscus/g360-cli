@@ -2,6 +2,8 @@
 name: g360-design
 description: Hub orquestador de diseño G360. Determina el modo (corporativo G360 vs creativo), carga las políticas correctas y delega según el contexto. Trigger cuando el usuario pida estilos, colores, tema, UI, o al trabajar en proyectos del ecosistema G360.
 version: 2.0.0
+metadata:
+  opencode/autoinvoke: false
 ---
 
 # G360 Design — Hub Orquestador
