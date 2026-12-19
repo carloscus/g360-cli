@@ -18,7 +18,7 @@ export async function scan(directory, options) {
 
   // Usar sys.argv para pasar la ruta al script Python, evitando
   // interpolación directa que rompe en Windows (backslash escapes).
-  // Ver: src/commands/scan-interpolation.test.js
+  // Ver: src/commands/scan.test.js
   // Convertir booleano JS → Python antes de interpolar.
   const recursivePython = recursive ? 'True' : 'False';
   const pyCode = `
