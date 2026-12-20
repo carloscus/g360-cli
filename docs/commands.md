@@ -988,9 +988,15 @@ g360 setup [opciones]
 | Opción | Descripción | Valor por defecto |
 |--------|-------------|-------------------|
 | `--platform <platform>` | Plataforma: opencode, kilo, cline, all | `all` |
-| `--reset` | Sobrescribir configuración existente | `false` |
+| `--reset` | Reinstala si ya existe config (omitido si no hay previa) | `false` |
 | `--dry-run` | Previsualizar sin escribir | `false` |
+| `--keep-config` | Merge seguro: conserva la config de máquina (model, small_model, provider, apiKeys, prompts custom, permisos extras, instrucciones, mcp, etc.) y solo actualiza las claves gestionadas por el harness (`agents` en opencode, `agent['g360-*']` en kilo). Modo por defecto. | `true` (implícito) |
+| `--force-config` | Overwrite total: escribe `DEFAULT_OPENCODE_CONFIG` / `DEFAULT_KILO_CONFIG` completos, pisando toda la config de máquina. | `false` |
 | `--model <model>` | Modelo default (reconocido por CLI, sin efecto hasta implementación futura) | `free` |
+
+**Combinación de flags:** sin flags (o `--keep-config`) activa el merge seguro; `--force-config` activa el overwrite total. Si se pasan ambos, `g360 setup` falla con un error claro (son mutuamente excluyentes).
+
+> Nota: al reescribir `kilo.jsonc` en modo merge se vuelca como JSON (se pierden comentarios JSONC y el formato original); el merge es semántico, no textual.
 
 **Ejemplos:**
 

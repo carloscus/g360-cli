@@ -9,9 +9,30 @@
  *
  * Opciones:
  *   --platform opencode|kilo|cline|all  (default: all)
- *   --reset                              Sobrescribe config existente
- *   --dry-run                            Preview sin escribir
- *   --model <id>                         Modelo default (free/paid)
+ *   --reset              Reinstala si ya existe config (skip si no)
+ *   --dry-run            Preview sin escribir
+ *   --keep-config        Merge seguro: conserva la config de máquina
+ *                        (model, small_model, provider, prompts custom,
+ *                        permisos extras, etc.) y solo actualiza las claves
+ *                        gestionadas por el harness. Default sin flags.
+ *   --force-config       Overwrite total: escribe DEFAULT_OPENCODE_CONFIG /
+ *                        DEFAULT_KILO_CONFIG completos (comportamiento de hoy)
+ *   --model <id>         Modelo default (free/paid)
+ *
+ * Combinación de flags:
+ *   Sin flags          -> merge (modo seguro)
+ *   --keep-config      -> merge (explícito, mismo que default)
+ *   --force-config     -> overwrite total
+ *   --keep-config + --force-config -> error claro (no se aceptan ambos)
+ *
+ * Claves gestionadas (solo se tocan cuando hay config previa y no --force-config):
+ *   opencode.json: solo `agents`. Cada agente del harness se actualiza con
+ *   description/mode/steps/permissions del DEFAULT; `model` y `prompt` del
+ *   existing ganan si existen y no están vacíos; campos extra de existing se
+ *   preservan. Agentes no gestionados se dejan intactos.
+ *   kilo.jsonc: solo `agent['g360-*']`. Mismo criterio de merge.
+ *   Todo lo demás (model, small_model, provider, apiKeys, instructions, mcp,
+ *   sandbox, etc.) se conserva tal cual.
  */
 
 import chalk from 'chalk';
@@ -556,6 +577,169 @@ const DEFAULT_OPENCODE_CONFIG = {
 };
 
 /**
+ * Elimina comentarios JSONC (de línea y de bloque) sin tocar los que estén
+ * dentro de strings (p. ej. URLs "https://..."). Recorre char a char
+ * rastreando si está dentro de un string y si el carácter anterior es
+ * escape (barra invertida \).
+ * @param {string} text
+ * @returns {string}
+ */
+function stripJsoncComments(text) {
+  let out = '';
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (escape) {
+      out += c;
+      escape = false;
+      continue;
+    }
+    if (inString) {
+      out += c;
+      if (c === '\\') escape = true;
+      else if (c === '"') inString = false;
+      continue;
+    }
+    // Fuera de string
+    if (c === '"') {
+      inString = true;
+      out += c;
+      continue;
+    }
+    if (c === '/' && next === '/') {
+      // Comentario de línea: saltar hasta fin de línea
+      while (i < text.length && text[i] !== '\n') i++;
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      // Comentario de bloque: saltar hasta */
+      i += 2;
+      while (i < text.length - 1 && !(text[i] === '*' && text[i + 1] === '/'))
+        i++;
+      i += 2;
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+
+/**
+ * Lee un archivo de configuración de máquina y lo parsea como JSON.
+ * @param {string} filePath
+ * @returns {Promise<{ok: boolean, data: any|null, error: string|null}>}
+ *   ok=false y error seteado si el archivo existe pero no parsea (no se pisa).
+ *   data=null si el archivo no existe.
+ */
+async function readMachineConfig(filePath) {
+  if (!fs.existsSync(filePath)) return { ok: true, data: null, error: null };
+  const text = await fs.readFile(filePath, 'utf8');
+  // 1) JSON puro (opencode.json es JSON estricto). Primero esto para no
+  //    romper URLs como "https://..." con un strip ingenuo de comentarios.
+  try {
+    return { ok: true, data: JSON.parse(text), error: null };
+  } catch {}
+  // 2) JSONC (kilo.jsonc puede tener comentarios) — strip consciente de strings.
+  try {
+    return {
+      ok: true,
+      data: JSON.parse(stripJsoncComments(text)),
+      error: null,
+    };
+  } catch {}
+  // 3) No parseable: no se pisa. Mensaje claro para que el usuario corrija
+  //    o use --force-config.
+  return {
+    ok: false,
+    data: null,
+    error: `El archivo existe pero no es JSON válido y no se puede mezclar sin riesgo de perder datos: ${filePath}. Corrígilo manualmente o usá --force-config para sobreescribir.`,
+  };
+}
+
+/**
+ * Escribe JSON con formato estable (espacios 2, UTF-8).
+ */
+async function writeJsonSafe(filePath, data) {
+  await fs.writeJson(filePath, data, { spaces: 2 });
+}
+
+/**
+ * Merge de un agente gestionado: combina `def` (harness) con `existing`
+ * (config de máquina).
+ * Reglas:
+ *   - description/mode/steps/permissions y cualquier campo de `def` que no sea
+ *     `model`/`prompt` se toman de `def`.
+ *   - `model` y `prompt` de `existing` ganan si existen y no están vacíos.
+ *   - Cualquier campo extra de `existing` que no esté en `def` se preserva.
+ */
+function mergeManagedAgent(name, def, existing) {
+  const next = { ...def };
+  // model/prompt del existing ganan si existen y no están vacíos
+  if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
+    if (existing.model && String(existing.model).trim() !== '')
+      next.model = existing.model;
+    if (existing.prompt && String(existing.prompt).trim() !== '')
+      next.prompt = existing.prompt;
+    for (const key of Object.keys(existing)) {
+      if (!(key in def)) next[key] = existing[key];
+    }
+  }
+  return next;
+}
+
+/**
+ * Calcula el merge acotado para opencode.json.
+ * Gestionada: única clave `agents`. Todo lo demás de `current` se preserva.
+ * @param {object|null} current
+ * @returns {{next: object, updatedAgents: string[]}}
+ */
+function mergeOpenCodeConfig(current) {
+  const next = current ? { ...current } : { ...DEFAULT_OPENCODE_CONFIG };
+  const updatedAgents = [];
+  const currentAgents = current && current.agents && typeof current.agents === 'object' && !Array.isArray(current.agents)
+    ? { ...current.agents }
+    : {};
+  const nextAgents = { ...currentAgents };
+
+  for (const [name, def] of Object.entries(DEFAULT_OPENCODE_CONFIG.agents)) {
+    const existing = currentAgents[name];
+    nextAgents[name] = mergeManagedAgent(name, def, existing || null);
+    updatedAgents.push(name);
+  }
+  // Agentes de current no gestionados se preservan (ya están en currentAgents
+  // y no se sobrescriben porque solo iteramos DEFAULT_OPENCODE_CONFIG.agents).
+  next.agents = nextAgents;
+  return { next, updatedAgents };
+}
+
+/**
+ * Calcula el merge acotado para kilo.jsonc.
+ * Gestionadas: claves `agent['g360-*']`. Todo lo demás de `current` se preserva.
+ * @param {object|null} current
+ * @returns {{next: object, updatedAgents: string[]}}
+ */
+function mergeKiloConfig(current) {
+  const next = current ? { ...current } : { ...DEFAULT_KILO_CONFIG };
+  const updatedAgents = [];
+  const currentAgent = current && current.agent && typeof current.agent === 'object' && !Array.isArray(current.agent)
+    ? { ...current.agent }
+    : {};
+  const nextAgent = { ...currentAgent };
+
+  for (const [name, def] of Object.entries(DEFAULT_KILO_CONFIG.agent)) {
+    if (!String(name).startsWith('g360-')) continue;
+    const existing = currentAgent[name];
+    nextAgent[name] = mergeManagedAgent(name, def, existing || null);
+    updatedAgents.push(name);
+  }
+  // g360-* existentes no presentes en default se preservan; otros agentes intactos.
+  next.agent = nextAgent;
+  return { next, updatedAgents };
+}
+
+/**
  * Verifica si la plataforma está configurada
  */
 function isPlatformInstalled(platform) {
@@ -628,6 +812,12 @@ async function backupExisting(baseDir, targets, dryRun = false) {
 async function installPlatform(platform, options) {
   const { dryRun = false, reset = false } = options;
   const installed = isPlatformInstalled(platform);
+  // Invariante: default (sin flags) = merge seguro. --force-config fuerza
+  // overwrite total. Se llega acá solo si no hubo early return por
+  // `installed && !reset` (verificación más abajo).
+  const forceConfig = options.forceConfig === true;
+  const keepConfig = options.keepConfig !== false && !forceConfig;
+  const mergeMode = installed && !forceConfig && keepConfig;
 
   if (installed && !reset) {
     console.log(
@@ -644,6 +834,7 @@ async function installPlatform(platform, options) {
       '.config',
       'opencode'
     );
+    const configPath = path.join(destDir, 'opencode.json');
 
     if (dryRun) {
       const agentsSrc = path.join(ASSETS_DIR, 'opencode', 'agents');
@@ -660,6 +851,20 @@ async function installPlatform(platform, options) {
         ),
       );
       console.log(chalk.gray('    opencode/skills/orchestrate/SKILL.md'));
+      if (mergeMode) {
+        const { ok, data, error } = await readMachineConfig(configPath);
+        if (!ok) {
+          console.log(chalk.yellow(`  ⚠ opencode: ${error}`));
+          return { platform, status: 'dry-run', warning: error };
+        }
+        const { next, updatedAgents } = mergeOpenCodeConfig(data);
+        console.log(chalk.gray(`  preserve: opencode.json`));
+        console.log(
+          chalk.gray(
+            `  opencode: agents a actualizar: ${updatedAgents.join(', ')}`,
+          ),
+        );
+      }
       return { platform, status: 'dry-run' };
     }
 
@@ -667,10 +872,21 @@ async function installPlatform(platform, options) {
     await fs.ensureDir(path.join(destDir, 'agents'));
     await fs.ensureDir(path.join(destDir, 'skills', 'orchestrate'));
 
-    // Write main config
-    const configPath = path.join(destDir, 'opencode.json');
-    await fs.writeJson(configPath, DEFAULT_OPENCODE_CONFIG, { spaces: 2 });
-    console.log(chalk.green('  ✓ opencode/opencode.json'));
+    // Write main config: merge acotado o overwrite total
+    if (mergeMode) {
+      const { ok, data, error } = await readMachineConfig(configPath);
+      if (!ok) {
+        // No pisar: mensaje claro y abortar este archivo
+        console.log(chalk.yellow(`  ⚠ opencode: ${error}`));
+        return { platform: 'opencode', status: 'error', error };
+      }
+      const { next } = mergeOpenCodeConfig(data);
+      await writeJsonSafe(configPath, next);
+      console.log(chalk.green('  ✓ opencode/opencode.json (merge, config de máquina preservada)'));
+    } else {
+      await writeJsonSafe(configPath, DEFAULT_OPENCODE_CONFIG);
+      console.log(chalk.green('  ✓ opencode/opencode.json'));
+    }
 
     // Copy agent files
     const agentsSrc = path.join(ASSETS_DIR, 'opencode', 'agents');
@@ -699,17 +915,43 @@ async function installPlatform(platform, options) {
       '.config',
       'kilo'
     );
+    const configPath = path.join(destDir, 'kilo.jsonc');
 
     if (dryRun) {
       console.log(chalk.gray('  [dry-run] would create:'));
       console.log(chalk.gray('    kilo/kilo.jsonc'));
+      if (mergeMode) {
+        const { ok, data, error } = await readMachineConfig(configPath);
+        if (!ok) {
+          console.log(chalk.yellow(`  ⚠ kilo: ${error}`));
+          return { platform, status: 'dry-run', warning: error };
+        }
+        const { next, updatedAgents } = mergeKiloConfig(data);
+        console.log(chalk.gray(`  preserve: kilo.jsonc`));
+        console.log(
+          chalk.gray(
+            `  kilo: g360- a actualizar: ${updatedAgents.join(', ')}`,
+          ),
+        );
+      }
       return { platform, status: 'dry-run' };
     }
 
     await fs.ensureDir(destDir);
-    const configPath = path.join(destDir, 'kilo.jsonc');
-    await fs.writeFile(configPath, JSON.stringify(DEFAULT_KILO_CONFIG, null, 2));
-    console.log(chalk.green('  ✓ kilo/kilo.jsonc'));
+
+    if (mergeMode) {
+      const { ok, data, error } = await readMachineConfig(configPath);
+      if (!ok) {
+        console.log(chalk.yellow(`  ⚠ kilo: ${error}`));
+        return { platform: 'kilo', status: 'error', error };
+      }
+      const { next } = mergeKiloConfig(data);
+      await writeJsonSafe(configPath, next);
+      console.log(chalk.green('  ✓ kilo/kilo.jsonc (merge, config de máquina preservada)'));
+    } else {
+      await writeJsonSafe(configPath, DEFAULT_KILO_CONFIG);
+      console.log(chalk.green('  ✓ kilo/kilo.jsonc'));
+    }
 
     return { platform, status: 'installed' };
   }
@@ -798,10 +1040,28 @@ export async function setup(options) {
     model = null,
   } = options;
 
+  const rawKeepConfig = options.keepConfig;
+  const rawForceConfig = options.forceConfig;
+  const forceConfig = rawForceConfig === true;
+  // --keep-config y --force-config son mutuamente exclusivos: error claro si ambos vienen explícitos.
+  if (rawKeepConfig === true && rawForceConfig === true) {
+    throw new Error(
+      '--keep-config y --force-config son mutuamente excluyentes. Usá --keep-config para conservar la config de máquina (merge, default seguro) o --force-config para sobrescribirla por completo.',
+    );
+  }
+  // Default (sin flags) = merge seguro. --keep-config es explícito del mismo modo.
+  // --force-config forza overwrite total (keepConfig=false).
+  const keepConfig = rawKeepConfig !== false && !forceConfig;
+
   console.log(chalk.bold.cyan('\n🔧 G360 Multi-Agent Setup\n'));
   console.log(chalk.gray(`  Plataforma: ${platform}`));
   console.log(chalk.gray(`  Reset: ${reset ? 'sí' : 'no'}`));
-  console.log(chalk.gray(`  Dry-run: ${dryRun ? 'sí' : 'no'}\n`));
+  console.log(chalk.gray(`  Dry-run: ${dryRun ? 'sí' : 'no'}`));
+  console.log(
+    chalk.gray(
+      `  Config: ${forceConfig ? 'overwrite total (--force-config)' : 'merge seguro (default)'}\n`,
+    ),
+  );
 
   const platforms =
     platform === 'all'
@@ -809,7 +1069,11 @@ export async function setup(options) {
       : [platform];
 
   if (reset) {
-    console.log(chalk.yellow('  [!] --reset eliminará la configuración existente antes de reinstalar\n'));
+    console.log(
+      chalk.yellow(
+        '  [!] --reset reescribe archivos del harness (con backup previo; no borra nada de tu configuración de máquina)\n',
+      ),
+    );
   }
 
   // Backup antes de escribir nada: respalda los directorios que esta
@@ -830,7 +1094,12 @@ export async function setup(options) {
   const results = [];
 
   for (const p of platforms) {
-    const result = await installPlatform(p, { dryRun, reset });
+    const result = await installPlatform(p, {
+      dryRun,
+      reset,
+      keepConfig,
+      forceConfig,
+    });
     results.push(result);
   }
 
@@ -848,6 +1117,7 @@ export async function setup(options) {
 
   // Summary
   console.log(chalk.bold('\n📊 Resumen\n'));
+  let hasError = false;
   for (const r of results) {
     const icon =
       r.status === 'installed'
@@ -857,10 +1127,18 @@ export async function setup(options) {
         : r.status === 'dry-run'
         ? chalk.blue('-')
         : chalk.red('✗');
-    console.log(`  ${icon} ${r.platform}: ${r.status}`);
+    if (r.status === 'error') hasError = true;
+    const extra = r.error ? ` — ${r.error}` : '';
+    console.log(`  ${icon} ${r.platform}: ${r.status}${extra}`);
   }
 
   console.log(chalk.gray('\n  Docs: .agents/HANDOFF.md, MULTIAGENTE.md\n'));
+
+  if (hasError) {
+    process.exitCode = 1;
+    console.log(chalk.red('\n❌ Setup terminó con errores (ningún archivo dañado: se preservó la config de máquina inválida).\n'));
+    return;
+  }
 
   // Verification hint
   console.log(chalk.cyan('✅ Configuración lista.\n'));
@@ -869,3 +1147,6 @@ export async function setup(options) {
   console.log(chalk.gray('    kilo agent list                  # Kilo'));
   console.log(chalk.gray('    Test con: g360 audit .\n'));
 }
+
+// Exportadas para tests de merge seguro (comparar contra los defaults reales)
+export { DEFAULT_OPENCODE_CONFIG, DEFAULT_KILO_CONFIG, readMachineConfig };

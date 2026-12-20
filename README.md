@@ -875,6 +875,7 @@ Para actualizaciones de frameworks (Flet, React, Svelte, etc.) con breaking chan
 opencode api get /api/agent    # OpenCode
 kilo agent list                 # Kilo
 g360 setup --dry-run           # Preview sin escribir
+g360 setup --keep-config       # Reinstala preservando tu config de máquina (default)
 ```
 
 ### Archivos instalados

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { setup } from './setup.js';
+import { setup, DEFAULT_OPENCODE_CONFIG, DEFAULT_KILO_CONFIG, readMachineConfig } from './setup.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -186,9 +186,15 @@ describe('setup backup + manifest', () => {
     expect(logs.some(l => l.includes('manifest creado en'))).toBe(true);
   });
 
-  it('--reset muestra la advertencia de eliminación', async () => {
+  it('--reset muestra la advertencia veraz (reescribe con backup, no borra)', async () => {
     await setup({ platform: 'all', dryRun: true, reset: true });
-    expect(logs.some(l => l.includes('--reset eliminará la configuración existente'))).toBe(true);
+    expect(
+      logs.some(
+        (l) =>
+          l.includes('--reset reescribe archivos del harness') &&
+          l.includes('no borra nada'),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -419,5 +425,325 @@ describe('coherencia de 10 roles (proposer, evaluator, adversary, guardian)', ()
     expect(src).toContain(`steps: 10,`);
     expect(src).toContain(`{ action: 'shell', resource: 'git status*', effect: 'allow' },`);
     expect(src).toContain(`{ action: 'shell', resource: '*', effect: 'deny' },`);
+  });
+});
+
+describe('setup safe-config (--keep-config / --force-config / default merge)', () => {
+  let home;
+  let originalHome;
+  let logs;
+  let originalLog;
+
+  beforeEach(async () => {
+    const os = await import('os');
+    home = await fs.mkdtemp(path.join(os.tmpdir(), 'g360-setup-safe-'));
+    originalHome = process.env.HOME;
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    logs = [];
+    originalLog = console.log;
+    console.log = (...args) => logs.push(args.join(' '));
+  });
+
+  afterEach(async () => {
+    console.log = originalLog;
+    process.env.HOME = originalHome;
+    process.env.USERPROFILE = originalHome;
+    await fs.remove(home);
+  });
+
+  const logText = () => logs.join('\n');
+  const ocPath = () => path.join(home, '.config', 'opencode', 'opencode.json');
+  const kiloPath = () => path.join(home, '.config', 'kilo', 'kilo.jsonc');
+
+  // Test 1: --keep-config opencode preserva config de máquina y actualiza agentes gestionados
+  it('--keep-config opencode: preserva model/provider y actualiza agentes gestionados', async () => {
+    const ocDir = path.dirname(ocPath());
+    await fs.ensureDir(ocDir);
+    await fs.writeJson(
+      ocPath(),
+      {
+        $schema: 'https://opencode.ai/config.json',
+        model: 'custom/x',
+        small_model: 'custom/small',
+        provider: {
+          openai: { apiKey: 'SECRET-API-KEY', baseUrl: 'https://api.example.com' },
+        },
+        agents: {
+          architect: {
+            description: 'custom desc',
+            mode: 'custom',
+            model: 'custom/arch-model',
+            prompt: 'custom prompt arch',
+            steps: 999,
+            permissions: [{ action: 'custom', resource: '*', effect: 'allow' }],
+          },
+          explorer: {
+            description: 'agente extra no gestionado',
+            mode: 'subagent',
+            model: 'custom/explorer',
+            prompt: 'custom explorer prompt',
+          },
+        },
+      },
+      { spaces: 2 },
+    );
+
+    await setup({ platform: 'opencode', reset: true, keepConfig: true });
+
+    const written = fs.readJsonSync(ocPath());
+    // Config de máquina preservada
+    expect(written.model).toBe('custom/x');
+    expect(written.small_model).toBe('custom/small');
+    expect(written.provider.openai.apiKey).toBe('SECRET-API-KEY');
+    // Agente gestionado: model/prompt del existing ganan; resto del DEFAULT
+    expect(written.agents.architect.model).toBe('custom/arch-model');
+    expect(written.agents.architect.prompt).toBe('custom prompt arch');
+    // description/mode/steps se toman del DEFAULT (harness), no del existing
+    expect(written.agents.architect.description).toBe(
+      DEFAULT_OPENCODE_CONFIG.agents.architect.description,
+    );
+    expect(written.agents.architect.mode).toBe('subagent');
+    expect(written.agents.architect.steps).toBe(40);
+    // Agente extra preservado tal cual
+    expect(written.agents.explorer.model).toBe('custom/explorer');
+    expect(written.agents.explorer.prompt).toBe('custom explorer prompt');
+    // Otro agent sin model custom queda con model del DEFAULT (harness)
+    expect(written.agents.orchestrator.model).toBe(
+      DEFAULT_OPENCODE_CONFIG.agents.orchestrator.model,
+    );
+  });
+
+  // Test 2: --keep-config kilo preserva sandbox/instructions/agentes no g360 y actualiza g360-*
+  it('--keep-config kilo: preserva sandbox/instructions/otro y actualiza g360-*', async () => {
+    const kiloDir = path.dirname(kiloPath());
+    await fs.ensureDir(kiloDir);
+    await fs.writeFile(
+      kiloPath(),
+      JSON.stringify(
+        {
+          $schema: 'https://app.kilo.ai/config.json',
+          sandbox: 'custom-sandbox',
+          instructions: ['instruccion custom'],
+          agent: {
+            'g360-orchestrator': {
+              description: 'custom desc',
+              mode: 'custom',
+              model: 'kilo/custom-model',
+              prompt: 'custom prompt orch',
+              maxSteps: 999,
+              permission: { edit: 'allow', bash: { '*': 'allow' } },
+            },
+            otro: {
+              description: 'agente no g360',
+              model: 'kilo/otro',
+              prompt: 'prompt otro',
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    await setup({ platform: 'kilo', reset: true, keepConfig: true });
+
+    const written = JSON.parse(fs.readFileSync(kiloPath(), 'utf8'));
+    // Config de máquina preservada
+    expect(written.sandbox).toBe('custom-sandbox');
+    expect(written.instructions).toEqual(['instruccion custom']);
+    // otro intacto
+    expect(written.agent.otro.model).toBe('kilo/otro');
+    expect(written.agent.otro.prompt).toBe('prompt otro');
+    // g360-orchestrator: model/prompt del existing ganan; resto del DEFAULT
+    expect(written.agent['g360-orchestrator'].model).toBe('kilo/custom-model');
+    expect(written.agent['g360-orchestrator'].prompt).toBe('custom prompt orch');
+    expect(written.agent['g360-orchestrator'].description).toContain(
+      'Orquestador G360',
+    );
+    expect(written.agent['g360-orchestrator'].maxSteps).toBe(40);
+    // g360-guardian (nuevo, no existía) agregado de default
+    expect(written.agent['g360-guardian']).toBeDefined();
+    expect(written.agent['g360-guardian'].model).toBe(
+      DEFAULT_KILO_CONFIG.agent['g360-guardian'].model,
+    );
+  });
+
+  // Test 3: default sin flags con --reset → merge (model custom preservado)
+  it('default sin flags con --reset: merge seguro (model custom preservado)', async () => {
+    const ocDir = path.dirname(ocPath());
+    await fs.ensureDir(ocDir);
+    await fs.writeJson(
+      ocPath(),
+      {
+        model: 'custom/default-model',
+        provider: { openai: { apiKey: 'SECRET-API-KEY' } },
+        agents: { architect: { model: 'custom/arch', prompt: 'p arch' } },
+      },
+      { spaces: 2 },
+    );
+
+    await setup({ platform: 'opencode', reset: true });
+
+    const written = fs.readJsonSync(ocPath());
+    expect(written.model).toBe('custom/default-model');
+    expect(written.provider.openai.apiKey).toBe('SECRET-API-KEY');
+    expect(written.agents.architect.model).toBe('custom/arch');
+    expect(written.agents.architect.prompt).toBe('p arch');
+    // agents gestionados traen description/mode/steps del DEFAULT
+    expect(written.agents.architect.description).toBeDefined();
+    expect(written.agents.architect.mode).toBe('subagent');
+  });
+
+  // Test 4: --force-config overwrite total (opencode == DEFAULT, custom eliminado)
+  it('--force-config: overwrite total (opencode == DEFAULT, custom agent eliminado)', async () => {
+    const ocDir = path.dirname(ocPath());
+    await fs.ensureDir(ocDir);
+    await fs.writeJson(
+      ocPath(),
+      {
+        model: 'custom/x',
+        provider: { openai: { apiKey: 'SECRET' } },
+        agents: { customagente: { model: 'custom/c', prompt: 'p' } },
+      },
+      { spaces: 2 },
+    );
+
+    await setup({ platform: 'opencode', reset: true, forceConfig: true });
+
+    const written = fs.readJsonSync(ocPath());
+    expect(written).toEqual(DEFAULT_OPENCODE_CONFIG);
+    expect(written.agents.customagente).toBeUndefined();
+    expect(written.model).not.toBe('custom/x');
+  });
+
+  // Test 5: dry-run con --keep-config: logs contienen preserve y NO valores del json existente
+  it('dry-run --keep-config: log preserve sin valores ni SECRET-API-KEY', async () => {
+    const ocDir = path.dirname(ocPath());
+    await fs.ensureDir(ocDir);
+    await fs.writeJson(
+      ocPath(),
+      {
+        model: 'custom/x',
+        provider: { openai: { apiKey: 'SECRET-API-KEY' } },
+        agents: { architect: { model: 'custom/arch', prompt: 'p arch' } },
+      },
+      { spaces: 2 },
+    );
+    const kiloDir = path.dirname(kiloPath());
+    await fs.ensureDir(kiloDir);
+    await fs.writeFile(
+      kiloPath(),
+      JSON.stringify({ sandbox: 's', agent: { 'g360-orchestrator': { model: 'm', prompt: 'p' } } }),
+    );
+
+    await setup({
+      platform: 'all',
+      reset: true,
+      keepConfig: true,
+      dryRun: true,
+    });
+
+    const salida = logText();
+    expect(salida).toContain('preserve: opencode.json');
+    expect(salida).toContain('preserve: kilo.jsonc');
+    // No volcar valores del json existente
+    expect(salida).not.toContain('SECRET-API-KEY');
+    expect(salida).not.toContain('custom/x');
+    expect(salida).not.toContain('custom/arch');
+  });
+
+  // Test 6: --keep-config + --force-config -> error claro
+  it('--keep-config + --force-config: error claro (mutuamente excluyentes)', async () => {
+    let error = null;
+    try {
+      await setup({ platform: 'opencode', reset: true, keepConfig: true, forceConfig: true });
+    } catch (err) {
+      error = err;
+    }
+    expect(error).not.toBeNull();
+    expect(error.message).toContain('--keep-config y --force-config son mutuamente excluyentes');
+  });
+});
+
+describe('setup errores y JSONC (críticos Q-016)', () => {
+  let home;
+  let originalHome;
+  let logs;
+  let originalLog;
+
+  beforeEach(async () => {
+    const os = await import('os');
+    home = await fs.mkdtemp(path.join(os.tmpdir(), 'g360-setup-crit-'));
+    originalHome = process.env.HOME;
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    logs = [];
+    originalLog = console.log;
+    console.log = (...args) => logs.push(args.join(' '));
+  });
+
+  afterEach(async () => {
+    console.log = originalLog;
+    process.env.HOME = originalHome;
+    process.env.USERPROFILE = originalHome;
+    await fs.remove(home);
+  });
+
+  const logText = () => logs.join('\n');
+  const ocPath = () => path.join(home, '.config', 'opencode', 'opencode.json');
+  const kiloPath = () => path.join(home, '.config', 'kilo', 'kilo.jsonc');
+
+  // Crítico 1: opencode.json inválido -> NO se pisa, exit code 1, sin "Configuración lista"
+  it('opencode.json invalido: no se pisa, exitCode 1, sin "Configuración lista"', async () => {
+    const ocDir = path.dirname(ocPath());
+    await fs.ensureDir(ocDir);
+    await fs.writeFile(ocPath(), '{invalid');
+
+    const prevExit = process.exitCode;
+    let seenExit;
+    try {
+      await setup({ platform: 'opencode', reset: true });
+      seenExit = process.exitCode;
+    } finally {
+      process.exitCode = prevExit;
+    }
+
+    const intacto = fs.readFileSync(ocPath(), 'utf8');
+    expect(intacto).toBe('{invalid');
+    expect(logText()).toContain('no es JSON válido');
+    expect(logText()).not.toContain('Configuración lista');
+    expect(seenExit).toBe(1);
+  });
+
+  // Crítico 2: kilo.jsonc con comentarios y strings con // /* -> merge funciona, intactos
+  it('kilo.jsonc con comentarios y strings // /* : merge funciona y strings intactos', async () => {
+    const kiloDir = path.dirname(kiloPath());
+    await fs.ensureDir(kiloDir);
+    await fs.writeFile(
+      kiloPath(),
+      `{\n  // comentario de línea (debe desaparecer al re-serializar)\n  "sandbox": "custom-sandbox",\n  /* comentario bloque */\n  "$schema": "https://ejemplo.com/x//y/*z",\n  "instructions": ["https://ejemplo.com/a//b/*c"],\n  "agent": {\n    "g360-orchestrator": {\n      "model": "kilo/custom-model",\n      "prompt": "prompt con // slash y /* bloque */"\n    }\n  }\n}\n`
+    );
+
+    await setup({ platform: 'kilo', reset: true, keepConfig: true });
+
+    const escrito = fs.readFileSync(kiloPath(), 'utf8');
+    const parsed = (await readMachineConfig(kiloPath())).data;
+    // model/prompt del existing ganan
+    expect(parsed.agent['g360-orchestrator'].model).toBe('kilo/custom-model');
+    expect(parsed.agent['g360-orchestrator'].prompt).toBe(
+      'prompt con // slash y /* bloque */',
+    );
+    // sandbox preservado
+    expect(parsed.sandbox).toBe('custom-sandbox');
+    // g360-guardian agregado del default
+    expect(parsed.agent['g360-guardian']).toBeDefined();
+    // Los strings con // y /* quedaron intactos en el archivo reescrito
+    expect(escrito).toContain('https://ejemplo.com/x//y/*z');
+    expect(escrito).toContain('https://ejemplo.com/a//b/*c');
+    expect(escrito).toContain('prompt con // slash y /* bloque */');
+    // Los comentarios JSONC no se volcarían al JSON
+    expect(escrito).not.toContain('comentario de línea');
+    expect(escrito).not.toContain('comentario bloque');
   });
 });

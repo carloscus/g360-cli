@@ -452,8 +452,10 @@ program
   .command('setup')
   .description('Instala la configuración global del sistema multiagente G360')
   .option('--platform <platform>', 'Platform: opencode, kilo, cline, all (default: all)', 'all')
-  .option('--reset', 'Overwrite existing configuration')
+  .option('--reset', 'Reinstala archivos del harness (merge seguro por defecto; backup previo; ver --force-config)')
   .option('--dry-run', 'Preview without writing')
+  .option('--keep-config', 'Merge seguro: conserva la config de máquina (model, provider, prompts custom, permisos extras). Default sin flags.')
+  .option('--force-config', 'Overwrite total: escribe DEFAULT_OPENCODE_CONFIG / DEFAULT_KILO_CONFIG completos')
   .option('--model <model>', 'Default model: free, paid (default: free)')
   .action(setup);
 
