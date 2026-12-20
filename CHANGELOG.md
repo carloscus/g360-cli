@@ -7,6 +7,24 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [2.7.0] - 2026-12-20
+
+### Added
+- **Harness multiagente portable**: `HANDOFF.md` con gate guardian, `MODELOS.md`, agentes OpenCode y cuerpos de prompt, permisos y modelos instalados por `g360 setup`, cadenas de fallback y equivalencias por TUI sin `freellmapi`.
+- **Guardian como rol 10**: agente y cuerpo canónicos, gate de pre-vuelo/cierre, modelos y fallbacks, integración Kilo `g360-guardian`, permisos read-only y validación de 10 roles.
+- **Herramientas de consistencia**: `scripts/check-agents.mjs` con comando `npm run check:agents` y tests; `sync-rules.ps1` portable instalado por setup.
+- **Merge seguro en `g360 setup`**: allowlist de claves gestionadas, preservación de configuración de máquina, flags `--keep-config`/`--force-config`, lectura JSONC string-aware, documentación y tests.
+
+### Changed
+- **README**: separación en quickstart e índice canónico; detalle de comandos movido a `docs/commands.md`.
+- **Orquestador canónico**: unificación de la versión del repositorio y local, con cuerpo de prompt resincronizado.
+- **Skill `orchestrate`**: flujos A/B/C actualizados al contrato vigente, gate guardian en B/C y validación con evidencia.
+- **`HANDOFF.md`**: Nivel A ahora exige `qa-specialist` para verificar tests; sigue sin gate de aprobación.
+
+### Notes
+- **Cobertura del harness**: idempotencia de setup, tensión entre prompt y permisos de `security-auditor`, fallback por cuota con `excludedFamilies` y limpieza de la referencia `ADV-004`.
+- **Deuda de documentación**: `README.md` (tabla de niveles, L849) y `src/assets/harness/shared/MULTIAGENTE.md` (L28) todavía muestran "qa opcional" en Nivel A; se alinean al `HANDOFF.md` canónico en un follow-up.
+
 ## [2.6.0] - 2026-12-18
 
 ### Added

@@ -22,7 +22,7 @@ revisor comparte el razonamiento del autor, hereda sus puntos ciegos.
 
 | Nivel | Qué es | Flujo | Gate |
 | --- | --- | --- | --- |
-| **A** | Mantenimiento ligero (typo, estilo, dep menor) | implementa → (qa opcional) | ninguno |
+| **A** | Mantenimiento ligero (typo, estilo, dep menor) | architect implementa → qa-specialist verifica tests | ninguno |
 | **B** | Módulo o funcionalidad nueva | proposer → adversary → architect → reviewer → qa → evaluator → orquestador decide | reviewer puede bloquear |
 | **C** | Estructural (schema, migración, contratos de datos) | data-specialist → proposer → adversary → reviewer ×2 → security → data-specialist → aprobar humano → architect → qa → evaluator → aprobar humano final | **aprobación humana antes de implementar** |
 
