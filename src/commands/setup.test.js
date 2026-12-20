@@ -212,6 +212,17 @@ describe('setup funciones críticas sin cobertura directa', () => {
     expect(fs.readFileSync(modelos, 'utf8').length).toBeGreaterThan(0);
   });
 
+  it('installSharedDocs includes sync-rules.ps1 en .agents (no hardcodea C:\\Users)', async () => {
+    await setup({ platform: 'all', dryRun: false, reset: false });
+
+    const syncRules = path.join(home, '.agents', 'sync-rules.ps1');
+    expect(fs.existsSync(syncRules)).toBe(true);
+    const contenido = fs.readFileSync(syncRules, 'utf8');
+    expect(contenido.length).toBeGreaterThan(0);
+    expect(contenido).toContain('$env:USERPROFILE');
+    expect(contenido).not.toContain('C:\\Users');
+  });
+
   it('opencode agents/ tiene 10 .md incl guardian y NO existe agents-extra', () => {
     const agentsDir = path.join(__dirname, '..', 'assets', 'harness', 'opencode', 'agents');
     const extraDir = path.join(__dirname, '..', 'assets', 'harness', 'opencode', 'agents-extra');

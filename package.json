@@ -36,6 +36,7 @@
   "scripts": {
     "prepublishOnly": "vitest run && node scripts/validate-assets.js",
     "test": "vitest run",
+    "check:agents": "node scripts/check-agents.mjs",
     "test:contracts": "vitest run src/lib/contracts.test.js src/lib/mcp-protocol.test.js src/commands/contracts.test.js src/commands/mcp.test.js",
     "test:property": "vitest run src/lib/properties.test.js",
     "test:watch": "vitest --watch",

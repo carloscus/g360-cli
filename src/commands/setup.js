@@ -748,11 +748,13 @@ async function installSharedDocs(options) {
   if (dryRun) {
     console.log(chalk.gray('  [dry-run] would create:'));
     console.log(chalk.gray('    .agents/HANDOFF.md'));
+    console.log(chalk.gray('    .agents/MODELOS.md'));
     console.log(chalk.gray('    .agents/MULTIAGENTE.md'));
     console.log(chalk.gray('    .agents/AGENTS.md (copy from canónico)'));
     console.log(chalk.gray('    .agents/MIGRACIONES.md'));
     console.log(chalk.gray('    .agents/GLOSARIO.md'));
     console.log(chalk.gray('    .agents/GUARDIAN.md'));
+    console.log(chalk.gray('    .agents/sync-rules.ps1'));
     console.log(chalk.gray('    .agents/MEMORIA.md (vault de memoria compartida)'));
     return;
   }
@@ -767,6 +769,7 @@ async function installSharedDocs(options) {
     { src: 'MIGRACIONES.md', dst: 'MIGRACIONES.md' },
     { src: 'GLOSARIO.md', dst: 'GLOSARIO.md' },
     { src: 'GUARDIAN.md', dst: 'GUARDIAN.md' },
+    { src: 'sync-rules.ps1', dst: 'sync-rules.ps1' },
     // MEMORIA.md vive en src/assets/ (raíz de assets), no en shared/
     { src: path.resolve(ASSETS_DIR, '../MEMORIA.md'), dst: 'MEMORIA.md' },
   ];
