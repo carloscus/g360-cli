@@ -69,10 +69,22 @@ Si un subagente devuelve **timeout** o **error de conexión**:
   Nunca bajes el esfuerzo en `reviewer` ni en `orchestrator`.
 - Si un proveedor falla o se agota la cuota, usa solo el siguiente de la lista validada del rol.
   Si no queda ninguno válido, detente y avisa — no degradés un gate crítico.
-- La lista validada por rol está en `~/.agents/MODELOS.md` (primario + fallbacks). Si un subagente devuelve error de runtime/`DEGRADED`/timeout/cuota: reintentá 1 vez y luego invocá el MISMO rol con el siguiente modelo de su fila (override `model`), registrando el runtime real; si se agota la fila, detenerse y avisa.
+- La lista validada por rol está en `~/.agents/MODELOS.md` (primario + fallbacks). Si un subagente devuelve error de runtime/`DEGRADED`/timeout/cuota: reintentá 1 vez y luego invocá el MISMO rol con el siguiente modelo de su fila (override `model`), registrando el runtime real; si se agota la fila, detenerse y avisar.
 - El `architect` y el `reviewer` nunca deben terminar en la misma familia de modelo.
   Si no se puede garantizar independencia, detente y avisa.
 - Una aprobación rápida del reviewer NO es motivo para reducir esfuerzo en la próxima invocación.
+
+## Gate guardian y cola de tareas (Nivel B y C; Nivel A no lo invoca)
+
+- **Pre-vuelo (antes de gastar):** invocá `guardian` pasándole: pedido del usuario, nivel/lane propuesto,
+  repo(s), agentes a invocar, presupuesto de rondas y la cola `projects/COLA.md`.
+  `VIA` sigue; `RECORTAR`/`DIVIDIR` ajusta alcance y parte en tareas encoladas; `BLOQUEAR` encola el
+  prerrequisito (p.ej. precondición ejecutable) y no se gasta más hasta cumplirlo.
+- **Cierre (pre-commit):** antes de commitear, invocá `guardian` con los reportes de gates y la evidencia
+  (comandos + salida). `NO_APTO` = no se commitea hasta cerrar `EVIDENCIA_FALTANTE`.
+- **Cola:** `projects/COLA.md` — una tarea = un área = un worktree/rama = una sesión; una sola `en curso`
+  por repo; actualizá el estado (pendiente/bloqueada/en curso/en revision/hecha) con evidencia.
+- Contrato completo: `~/.agents/HANDOFF.md` §Gate guardian.
 
 ## Reporte por paso (obligatorio)
 
@@ -103,13 +115,6 @@ Overrides NO autorizados:
 - Bajar nivel de reviewer u orchestrator
 - Ejecutar trabajo de otro agente
 - Aprobar gate sin veredicto formal con evidencia
-
-## Gate guardian y cola de tareas (Nivel B y C; Nivel A no lo invoca)
-
-- **Pre-vuelo (antes de gastar):** invocá `guardian` pasándole: pedido del usuario, nivel/lane propuesto, repo(s), agentes a invocar, presupuesto de rondas y la cola `projects/COLA.md`. `VIA` sigue; `RECORTAR`/`DIVIDIR` ajusta alcance y parte en tareas encoladas; `BLOQUEAR` encola el prerrequisito (p.ej. precondición ejecutable) y no se gasta más hasta cumplirlo.
-- **Cierre (pre-commit):** antes de commitear, invocá `guardian` con los reportes de gates y la evidencia (comandos + salida). `NO_APTO` = no se commitea hasta cerrar `EVIDENCIA_FALTANTE`.
-- **Cola:** `projects/COLA.md` — una tarea = un área = un worktree/rama = una sesión; una sola `en curso` por repo; actualizá el estado (pendiente/bloqueada/en curso/en revision/hecha) con evidencia.
-- Contrato completo: `~/.agents/HANDOFF.md` §Gate guardian.
 
 ## Subagentes autorizados
 
@@ -144,7 +149,7 @@ Define qué subagentes se necesitan y en qué orden.
   > Para migraciones de frameworks (Flet, React, etc.), consultar `~/.agents/MIGRACIONES.md` para el protocolo completo.
 
 ### Paso 5: Validar y reportar
-No ejecutes directamente comandos de verificación. Delega al `qa-specialist` o al `architect` (según el nivel) para que ejecuten el comando declarado en `AGENTS.md`, o solicita al usuario que lo ejecute. Reporta el comando exacto y su salida recibida; nunca inventes un resultado.
+Ejecuta el comando de verificación del repo (desde `AGENTS.md`) y reporta el comando exacto y su salida. Si no puedes ejecutarlo, delega al `qa-specialist` o al `architect` (según el nivel) o solicita al usuario que lo ejecute. Nunca inventes un resultado.
 
 ## Regla de handoff (crítica para la calidad del reviewer)
 
