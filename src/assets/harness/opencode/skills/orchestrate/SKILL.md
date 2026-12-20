@@ -1,6 +1,6 @@
 ---
 name: Orquestar flujo multiagente
-description: Guía el flujo de trabajo orquestador → architect → reviewer → security-auditor → data-specialist → qa-specialist según la complejidad de la tarea. Usa este skill cuando el usuario pida cambios que requieran revisión estructural o coordinación de múltiples agentes.
+description: Flujos de niveles A/B/C con proposer/adversary/architect/reviewer/qa-specialist/evaluator y gate guardian en B/C. Usa este skill cuando el usuario pida cambios que requieran revisión estructural o coordinación de múltiples agentes.
 metadata:
   opencode/autoinvoke: false
 ---
@@ -14,7 +14,7 @@ Este skill guía el flujo de coordinación entre agentes especializados del ecos
 Úsalo cuando:
 - El usuario pida un cambio estructural (migración, nueva arquitectura, cambio de schema).
 - El usuario pida agregar una funcionalidad nueva no trivial.
-- El usuario pida revisar oAuditar un cambio existente.
+- El usuario pida revisar o auditar un cambio existente.
 - Se requiera aprobación escalonada antes de implementar.
 
 NO lo uses para correcciones menores (typos, ajuste de estilos, una sola línea).
@@ -23,21 +23,27 @@ NO lo uses para correcciones menores (typos, ajuste de estilos, una sola línea)
 
 ### Nivel A — Mantenimiento ligero
 Correcciones puntuales, typos, ajuste de estilos, dependencia menor.
-- **Flujo:** orquestador directo → (qa opcional)
+- **Flujo:** `architect` (implementa) → `qa-specialist` (verifica). Opcional: `reviewer` si hay riesgo.
 - **Duración estimada:** 1-2 rondas
-- **Roles:** `architect` (implementa), `qa-specialist` (verifica). **Sin** `proposer`, `adversary` ni `evaluator`.
+- **Roles:** `architect`, `qa-specialist`. **Sin** `proposer`, `adversary`, `evaluator` ni `guardian`.
 
 ### Nivel B — Desarrollo de módulos
 Nuevas funcionalidades, pantallas, componentes, APIs.
-- **Flujo:** `proposer` (spec) → `adversary` (ataca spec) → `architect` (implementa con feedback) → `reviewer` (revisa) → `qa-specialist` (verifica) → `evaluator` (consolida) → **orquestador decide**
+- **Flujo:** `proposer` (spec) → `adversary` (ataca spec) → `architect` (implementa con feedback) → `reviewer` (revisa) → `qa-specialist` (verifica) → `evaluator` (consolida) → **orquestador decide**, con gate `guardian` (pre-vuelo/cierre). +`data-specialist` si hay cambios de datos; +`security-auditor` si hay dependencias o contratos tocados.
 - **Duración estimada:** 3-6 rondas
-- **Roles:** `proposer`, `adversary`, `architect`, `reviewer`, `qa-specialist`, `evaluator`
+- **Roles:** `proposer`, `adversary`, `architect`, `reviewer`, `qa-specialist`, `evaluator`, `guardian`.
 
 ### Nivel C — Cambios estructurales
 Migraciones, modificación de arquitectura, bases de datos, contratos de datos.
-- **Flujo:** `data-specialist` (inventario) → `proposer` (spec; **reemplaza** al antiguo "architect (especificación técnica)") → `adversary` (ataca spec) → `reviewer` ×2 → `security-auditor` → `data-specialist` (plan migración + rollback) → **aprobación humana** → `architect` (implementa en worktree) → `qa-specialist` (funcional + visual) → `evaluator` (consolida) → **aprobación humana final**
+- **Flujo:** `data-specialist` (inventario) → `proposer` (spec; **reemplaza** al antiguo "architect (especificación técnica)") → `adversary` (ataca spec) → `reviewer` ×2 → `security-auditor` → `data-specialist` (plan migración + rollback) → **aprobación humana** → `architect` (implementa en worktree) → `qa-specialist` (funcional + visual) → `evaluator` (consolida) → **aprobación humana final**, con gate `guardian` (pre-vuelo/cierre).
 - **Duración estimada:** 8-20 rondas
 - **Protocolo detallado:** `~/.agents/MIGRACIONES.md`
+
+## Gate guardian y cola de tareas (Nivel B y C; Nivel A no lo invoca)
+- Pre-vuelo: `guardian` con `VIA | RECORTAR | DIVIDIR | BLOQUEAR`.
+- Cierre pre-commit: `APTO | NO_APTO`.
+- Cola `projects/COLA.md`: una tarea = un área = un worktree/rama = una sesión; una sola `en curso` por repo.
+- Contrato completo: `~/.agents/HANDOFF.md` §Gate guardian.
 
 ## Pasos del flujo
 
@@ -52,7 +58,7 @@ Según el nivel, define qué subagentes se necesitan.
 - **Nivel C:** presenta el plan detallado al usuario primero. Espera aprobación explícita antes de invocar al `architect`.
 
 ### Paso 4: Validar
-Ejecuta el comando de verificación del repo (declarado en `AGENTS.md`).
+Ejecuta el comando de verificación del repo (declarado en `AGENTS.md`) y reporta el comando exacto y su salida. Si no puedes ejecutarlo, delega al `qa-specialist` o al `architect` (según el nivel) o solicita al usuario que lo ejecute. Nunca inventes un resultado.
 
 ### Paso 5: Reportar
 Consolida los entregables en formato markdown con estado final.
@@ -80,6 +86,7 @@ Consolida los entregables en formato markdown con estado final.
 | data-specialist | [impacto datos] | [plan de migración] |
 | qa-specialist | [tests] | [X passed / Y failed] |
 | evaluator | [consolidó] | [veredicto + recomendación] |
+| guardian | [pre-vuelo/cierre] | [VIA/RECORTAR/DIVIDIR/BLOQUEAR] / [APTO/NO_APTO] |
 
 ## Verificación
 ```bash
