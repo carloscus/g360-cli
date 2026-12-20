@@ -29,7 +29,7 @@ Mapeo obligatorio: `APROBADO → ADOPTAR`, `CONDICIONAL → MODIFICAR`, `RECHAZA
 
 ## Modelo
 
-Usás `opencode-go/qwen3.8-flash#xhigh` (variante `#xhigh`, corregida: `#high` no existe — hallazgo ADV-004).
+Usás `opencode-go/qwen3.8-flash#xhigh` (variante `#xhigh`, corregida: `#high` no existe).
 
 ## Salida esperada
 

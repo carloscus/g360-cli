@@ -3,6 +3,7 @@ import { setup } from './setup.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import crypto from 'crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -134,6 +135,45 @@ describe('setup backup + manifest', () => {
     await setup({ platform: 'all' });
     expect(backupDirs(home)).toEqual([]);
     expect(logs.some(l => l.includes('backup'))).toBe(false);
+  });
+
+  const sha256 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+  const collectGenerated = (h) => {
+    const roots = [
+      path.join(h, '.config', 'opencode'),
+      path.join(h, '.config', 'kilo'),
+      path.join(h, '.agents'),
+    ];
+    const files = [];
+    const walk = (dir) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else {
+          const rel = path.relative(h, full).replace(/\\/g, '/');
+          if (rel === '.agents/.manifest.json') continue;
+          if (/\.backup$/i.test(rel) || /__tmp/.test(rel)) continue;
+          files.push({ rel, hash: sha256(full) });
+        }
+      }
+    };
+    for (const root of roots) walk(root);
+    files.sort((a, b) => a.rel.localeCompare(b.rel));
+    return files;
+  };
+
+  it('setup es idempotente: mismos archivos y hashes al correr dos veces con reset', async () => {
+    await setup({ platform: 'all', reset: true });
+    const map1 = collectGenerated(home);
+
+    await setup({ platform: 'all', reset: true });
+    const map2 = collectGenerated(home);
+
+    expect(map2.map(({ rel }) => rel)).toEqual(map1.map(({ rel }) => rel));
+    expect(map2).toEqual(map1);
+    expect(map1.length).toBeGreaterThan(0);
   });
 
   it('crea el manifest de integridad al terminar', async () => {

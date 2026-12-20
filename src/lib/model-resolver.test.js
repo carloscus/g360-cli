@@ -246,6 +246,12 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
     expect(segundo).not.toBe(primero);
   });
 
+  it('resolveModel con fallbackReason quota y excludedFamilies salta familia bloqueada', () => {
+    resetModelHistory();
+    const modelo = resolveModel('reviewer', 'quota', ['glm-5.3']);
+    expect(modelo).toBe('opencode-go/kimi-k3#max');
+  });
+
   it('resolveModel con fallbackReason quota y excludedFamilies que bloquean todo retorna null', () => {
     resetModelHistory();
     const modelo = resolveModel('reviewer', 'quota', ['glm-5.3', 'kimi-k3', 'agnes-3.0-flash']);
