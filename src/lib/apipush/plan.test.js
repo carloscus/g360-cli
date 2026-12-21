@@ -8,7 +8,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { buildPlan } from './plan.js';
+import { buildPlan, assertFfMainBase } from './plan.js';
 
 const tmpDirs = [];
 let cwd;
@@ -108,5 +108,49 @@ describe('buildPlan', () => {
     const plan = buildPlan({ cwd, repo: 'owner/repo', noVerify: true });
     expect(plan.base).toBe('main');
     expect(plan.baseSha).toBe(mainSha);
+  });
+
+  // --- Q-024a: --allow-main / --ff-main / assertFfMainBase ---
+
+  it('(a) --allow-main permite planificar main adelantado sin habilitar --ff', () => {
+    // main local con un commit sobre origin/main (main delante del remoto).
+    setupRepo();
+    const originMainAntes = git(['rev-parse', 'refs/remotes/origin/main']);
+    execFileSync('git', ['checkout', 'main'], { cwd, stdio: 'pipe' });
+    commit('commit en main'); // main avanza un commit sobre origin/main
+    const plan = buildPlan({ cwd, repo: 'owner/repo', base: 'main', noVerify: true, allowMain: true });
+    expect(plan.empty).toBe(false);
+    expect(plan.branchName).toBe('main');
+    expect(plan.allowMain).toBe(true);
+    expect(plan.ff).toBe(false);
+    expect(plan.ffMain).toBe(false);
+    // main quedó delante del remoto (origin/main no se movió).
+    expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(originMainAntes);
+  });
+
+  it('(b) --allow-main no habilita master', () => {
+    setupRepo('master');
+    expect(() => buildPlan({ cwd, repo: 'owner/repo', base: 'main', noVerify: true, allowMain: true }))
+      .toThrow(/publicar master está prohibido/);
+  });
+
+  it('(c) assertFfMainBase con base != main lanza', () => {
+    expect(() => assertFfMainBase({ base: 'develop', ffMain: true }))
+      .toThrow(/--ff-main requiere --base main \(recibido "develop"\)\./);
+    // base main con ffMain true no lanza.
+    expect(() => assertFfMainBase({ base: 'main', ffMain: true })).not.toThrow();
+    // ffMain false con cualquier base no lanza.
+    expect(() => assertFfMainBase({ base: 'develop', ffMain: false })).not.toThrow();
+  });
+
+  it('(d) --ff-main + branch main -> error (y se conserva el bloqueo main sin flag)', () => {
+    setupRepo('main');
+    // --ff-main sobre la rama main está prohibido (FF-04): solo se evalúa cuando
+    // main ya está permitido (--allow-main), por eso se pasa allowMain: true.
+    expect(() => buildPlan({ cwd, repo: 'owner/repo', base: 'main', noVerify: true, ffMain: true, allowMain: true }))
+      .toThrow(/--ff-main no se puede usar al publicar la rama main/);
+    // Sin --allow-main, main sigue bloqueando duro (primera regla).
+    expect(() => buildPlan({ cwd, repo: 'owner/repo', base: 'main', noVerify: true }))
+      .toThrow(/publicar la rama "main"/);
   });
 });

@@ -554,7 +554,7 @@ program
 
 program
   .command('push-api')
-  .description('Publica commits de una rama local (excepto main) vía GitHub REST API cuando git push está bloqueado')
+  .description('Publica commits de una rama local (excepto main, salvo --allow-main) vía GitHub REST API cuando git push está bloqueado. Publicar main requiere --allow-main.')
   .option('-d, --dir <ruta>', 'Repo git local', '.')
   .option('--repo <owner/name>', 'Slug remoto (default: parsear remote origin)')
   .option('--branch <rama>', 'Rama local a publicar (default: rama actual)')
@@ -565,6 +565,8 @@ program
   .option('--pr-title <texto>', 'Título del PR (default: asunto del último commit)')
   .option('--pr-body <texto>', 'Cuerpo del PR (default: resumen determinista de commits del rango)')
   .option('--ff', 'Permitir fast-forward de una rama remota existente')
+  .option('--ff-main', 'Avanza main remoto por fast-forward al head publicado (requiere --base main; omite PR)')
+  .option('--allow-main', 'Permite publicar explícitamente la rama local main')
   .option('--verify <comando>', 'Comando de verificación del repo; debe pasar antes de publicar')
   .option('--no-verify', 'Omitir verificación (requiere --reason; se advierte)')
   .option('--reason <texto>', 'Motivo obligatorio cuando se usa --no-verify')

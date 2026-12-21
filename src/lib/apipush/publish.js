@@ -6,7 +6,7 @@
  * sin tocar la ref hasta el paso 4.
  */
 
-import { treeOf, objectExists, refSha, updateRef } from './git-objects.js';
+import { treeOf, objectExists, refSha, updateRef, isAncestor } from './git-objects.js';
 import { PreconditionError } from './plan.js';
 import { redactToken } from './gh-shell.js';
 
@@ -316,4 +316,188 @@ export async function verifyRemoteRef(plan, gh, expectedSha) {
     );
   }
   return { endpoint, ref: res.ref || `refs/heads/${branch}`, sha: actual };
+}
+
+/**
+ * --ff-main: avanza refs/heads/main remoto al SHA del head publicado por
+ * fast-forward no forzado (force: false). Nunca toca refs/heads/* localmente;
+ * solo actualiza el tracking ref refs/remotes/origin/main. El PATCH no se
+ * reintenta ante error (gh-shell.js tampoco reintenta PATCH).
+ *
+ * Secuencia: precondiciones → GET main remoto (validar object.sha) → comparar
+ * con plan.baseSha → isAncestor(baseSha, head) → PATCH main {sha:head, force:false}
+ * → GET post PATCH (verify-remote) → updateMainTrackingRef.
+ *
+ * @param {Object} plan - plan de buildPlan (base, branchName, baseSha, head, cwd, slug)
+ * @param {Function} gh - (endpoint, method, body) => Promise (DI)
+ * @returns {Promise<{endpoint:string, ref:string, from:string, to:string}>}
+ */
+export async function fastForwardMain(plan, gh) {
+  if (plan.base !== 'main') {
+    throw new PublishError(
+      `--ff-main requiere --base main (recibido "${plan.base}"). No se modificó main.`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+  if (plan.branchName === 'main') {
+    throw new PublishError(
+      `--ff-main no se puede usar al publicar la rama main. Usa --allow-main --ff para publicar main directamente.`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+  if (!esSha40(plan.baseSha)) {
+    throw new PublishError(
+      `--ff-main: plan.baseSha inválido (${plan.baseSha}). No se modificó main.`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+  if (!esSha40(plan.head)) {
+    throw new PublishError(
+      `--ff-main: plan.head inválido (${plan.head}). No se modificó main.`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+
+  const endpoint = `repos/${plan.slug}/git/ref/heads/main`;
+  const patchEndpoint = `repos/${plan.slug}/git/refs/heads/main`;
+  const base7 = plan.baseSha.substring(0, 7);
+  const head7 = plan.head.substring(0, 7);
+  const branch = plan.branchName;
+
+  // Leer main remoto y validar object.sha de 40 hex.
+  let mainRes;
+  try {
+    mainRes = await gh(endpoint, 'GET');
+  } catch (err) {
+    const detalle = redactToken(err.message || String(err));
+    throw new PublishError(
+      `No se pudo leer el SHA remoto de main desde ${endpoint}: ${detalle}`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+  const mainRemoteSha = mainRes && mainRes.object && typeof mainRes.object.sha === 'string' ? mainRes.object.sha : null;
+  if (!esSha40(mainRemoteSha)) {
+    throw new PublishError(
+      `No se pudo leer el SHA remoto de main desde ${endpoint}: respuesta sin object.sha válido.`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+
+  // Comparar con plan.baseSha (el SHA que buildPlan resolvió como base).
+  if (mainRemoteSha !== plan.baseSha) {
+    const actual7 = mainRemoteSha.substring(0, 7);
+    const esperado7 = base7;
+    throw new PublishError(
+      `La ref remota main cambió antes de --ff-main: actual ${actual7}, esperado ${esperado7}. La rama ${branch} ya quedó publicada; main no se modificó (no se ejecutó el PATCH de main). Revisa el estado remoto y vuelve a ejecutar el comando.`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+
+  // isAncestor(baseSha, head): main base debe ser ancestro del head publicado.
+  if (!isAncestor(plan.cwd, plan.baseSha, plan.head)) {
+    throw new PublishError(
+      `--ff-main: main base (${base7}) no es ancestro de ${branch} (${head7}). No se modificó main.`,
+      { step: 'ff-main', refTouched: false }
+    );
+  }
+
+  // PATCH main (force: false). Ante CUALQUIER error: releer UNA vez y abortar sin reintentar.
+  try {
+    await gh(patchEndpoint, 'PATCH', { sha: plan.head, force: false });
+  } catch (err) {
+    throw await rereadMainAfterPatchFailure(plan, gh, err, endpoint, head7);
+  }
+
+  // Verify-remote post PATCH: GET main debe ser == head.
+  const postRes = await verifyMainPostFfMain(plan, gh, endpoint, head7);
+
+  // Actualizar tracking ref local (nunca refs/heads/*).
+  updateMainTrackingRef(plan, plan.head);
+
+  return {
+    endpoint,
+    ref: 'refs/heads/main',
+    from: plan.baseSha,
+    to: plan.head,
+  };
+}
+
+/**
+ * Ante error del PATCH de main: releer main UNA vez y abortar sin reintentar.
+ * Devuelve el PublishError (el caller lo lanza). Si la relectura GET falla,
+ * se agrega el detalle "No se pudo releer main tras el error del PATCH".
+ * @param {Object} plan
+ * @param {Function} gh
+ * @param {Error} err - error original del PATCH (redactado en el mensaje)
+ * @param {string} endpoint
+ * @param {string} head7
+ * @returns {Promise<PublishError>}
+ */
+async function rereadMainAfterPatchFailure(plan, gh, err, endpoint, head7) {
+  const detalle = redactToken(err.message || String(err));
+  let actual7 = 'desconocido';
+  let releerExtra = '';
+  try {
+    const res = await gh(endpoint, 'GET');
+    const actual = res && res.object && typeof res.object.sha === 'string' ? res.object.sha : null;
+    actual7 = actual ? actual.substring(0, 7) : 'desconocido';
+  } catch (reErr) {
+    const detalleReleer = redactToken(reErr.message || String(reErr));
+    releerExtra = ` No se pudo releer main tras el error del PATCH: ${detalleReleer}.`;
+  }
+  return new PublishError(
+    `El PATCH de main falló (${detalle}); tras releer, refs/heads/main está en ${actual7} (esperado ${head7}). No se reintentó el PATCH. Revisa el estado remoto y vuelve a ejecutar el comando.${releerExtra}`,
+    { step: 'ff-main', refTouched: true }
+  );
+}
+
+/**
+ * GET post-PATCH de main: debe devolver object.sha == plan.head. Si no,
+ * PublishError step 'ff-main' refTouched:true.
+ * @param {Object} plan
+ * @param {Function} gh
+ * @param {string} endpoint
+ * @param {string} head7
+ * @returns {Promise<{sha:string}>}
+ */
+async function verifyMainPostFfMain(plan, gh, endpoint, head7) {
+  let res;
+  try {
+    res = await gh(endpoint, 'GET');
+  } catch (err) {
+    const detalle = redactToken(err.message || String(err));
+    throw new PublishError(
+      `No se pudo verificar main tras el PATCH (verify-remote de --ff-main): ${detalle}.`,
+      { step: 'ff-main', refTouched: true }
+    );
+  }
+  const actual = res && res.object && typeof res.object.sha === 'string' ? res.object.sha : null;
+  const actual7 = actual ? actual.substring(0, 7) : 'desconocido';
+  if (actual !== plan.head) {
+    throw new PublishError(
+      `Verify-remote de --ff-main falló: refs/heads/main está en ${actual7} (esperado ${head7}) según GET ${endpoint}.`,
+      { step: 'ff-main', refTouched: true }
+    );
+  }
+  return { sha: actual };
+}
+
+/**
+ * Actualiza el tracking ref local refs/remotes/origin/main al SHA dado.
+ * Nunca toca refs/heads/main.
+ * @param {Object} plan
+ * @param {string} sha - SHA de 40 hex (head publicado)
+ * @returns {void}
+ */
+export function updateMainTrackingRef(plan, sha) {
+  const sha7 = sha.substring(0, 7);
+  const ref = 'refs/remotes/origin/main';
+  try {
+    updateRef(plan.cwd, ref, sha);
+  } catch (err) {
+    throw new PublishError(
+      `No se pudo actualizar refs/remotes/origin/main a ${sha7}: ${err.message}`,
+      { step: 'ff-main-tracking-ref', refTouched: true }
+    );
+  }
 }

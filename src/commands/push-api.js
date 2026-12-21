@@ -7,8 +7,8 @@
 
 import chalk from 'chalk';
 import path from 'node:path';
-import { buildPlan, resolveSlug } from '../lib/apipush/plan.js';
-import { publish, reconcileBaseTrackingRef, verifyRemoteRef, updateBranchTrackingRef } from '../lib/apipush/publish.js';
+import { buildPlan, resolveSlug, assertFfMainBase } from '../lib/apipush/plan.js';
+import { publish, reconcileBaseTrackingRef, verifyRemoteRef, updateBranchTrackingRef, fastForwardMain } from '../lib/apipush/publish.js';
 import { ensurePr } from '../lib/apipush/pr.js';
 import { ghApi, ghUser, redactToken } from '../lib/apipush/gh-shell.js';
 import { resolveAuditFile, appendAuditLog } from '../lib/apipush/audit.js';
@@ -16,6 +16,7 @@ import { resolveAuditFile, appendAuditLog } from '../lib/apipush/audit.js';
 /**
  * Crea el objeto de entrada de auditoría con los 17 campos y sus defaults,
  * `ts` al inicio y sin `sha` (se asigna solo tras verify-remote OK).
+ * `ffMain` se registra tras fastForwardMain (from/to) o null si no aplica.
  * @param {Object} params
  * @param {string} params.base
  * @param {boolean} params.ff
@@ -36,6 +37,7 @@ function initAuditEntry({ base, ff, noVerify, noVerifyReason }) {
     verifyCmd: null,
     verifyResult: 'not-run',
     ff: !!ff,
+    ffMain: null, // null hasta que fastForwardMain confirme {from, to}
     noVerify,
     noVerifyReason,
     pr: null,
@@ -91,10 +93,50 @@ async function writeAudit(auditFile, auditEntry, apply) {
 }
 
 /**
+ * Normaliza las opciones de push-api aceptando tanto camelCase (como las
+ * entrega Commander v14: ffMain, allowMain, auditFile, prTitle, prBody,
+ * noVerify, noPr) como kebab-case (como las pasan los tests y el contrato
+ * público de pushApi). Completa, si están undefined, las claves kebab desde
+ * las camel. No sobrescribe valores ya definidos ni muta el original.
+ *
+ * Por qué: Commander v14 (sin `optsUseLowerCase`) expone las opciones long en
+ * camelCase (--ff-main → options.ffMain, --allow-main → options.allowMain,
+ * --audit-file → options.auditFile, --pr-title → options.prTitle,
+ * --pr-body → options.prBody, --no-verify → options.verify=false,
+ * --no-pr → options.pr=false), mientras que el contrato kebab de pushApi y
+ * las llamadas directas de los tests usan claves kebab. La entrada `noVerify`
+ * del mapa de normalización es para llamadas directas camelCase
+ * (`pushApi({ noVerify: true })`); desde CLI real llega como `options.verify=false`.
+ * Esta normalización hace que ambos caminos funcionen sin cambiar el contrato
+ * kebab existente.
+ * @param {Object} options
+ * @returns {Object} copia con claves kebab completadas
+ */
+export function normalizePushApiOptions(options = {}) {
+  const normalized = { ...options };
+  const camelToKebab = [
+    ['ffMain', 'ff-main'],
+    ['allowMain', 'allow-main'],
+    ['auditFile', 'audit-file'],
+    ['prTitle', 'pr-title'],
+    ['prBody', 'pr-body'],
+    ['noVerify', 'no-verify'],
+    ['noPr', 'no-pr'],
+  ];
+  for (const [camel, kebab] of camelToKebab) {
+    if (normalized[kebab] === undefined && normalized[camel] !== undefined) {
+      normalized[kebab] = normalized[camel];
+    }
+  }
+  return normalized;
+}
+
+/**
  * @param {Object} options
  * @returns {Promise<number>} Código de salida
  */
 export async function pushApi(options = {}) {
+  const opts = normalizePushApiOptions(options);
   const {
     dir = '.',
     repo,
@@ -106,13 +148,17 @@ export async function pushApi(options = {}) {
     'pr-title': prTitle,
     'pr-body': prBody,
     ff = false,
+    'ff-main': ffMain = false,
+    'allow-main': allowMain = false,
     verify,
     'no-verify': noVerifyOpt,
     json = false,
     reason,
     'audit-file': auditFile,
-  } = options;
+  } = opts;
 
+  const ffMainBool = ffMain === true;
+  const allowMainBool = allowMain === true;
   const doPr = noPr === true ? false : pr;
   // Detección de --no-verify (igual que hoy) + nueva opción reason.
   const noVerify = noVerifyOpt === true || options.noVerify === true || options.verify === false;
@@ -144,6 +190,11 @@ export async function pushApi(options = {}) {
   const auditEntry = initAuditEntry({ base, ff, noVerify, noVerifyReason });
 
   try {
+    // FF-11: --ff-main exige --base main. Se valida ANTES de ghUser() y de
+    // cualquier llamada API (sin API), por lo que corre igual en dry-run y
+    // apply. Si falla, se lanza PreconditionError sin tocar red.
+    assertFfMainBase({ base, ffMain: ffMainBool });
+
     // Preflight de identidad (ADV-06): gh api user. Nunca imprime token.
     // Capturá el resultado para el audit (actor).
     const user = await ghUser();
@@ -166,7 +217,7 @@ export async function pushApi(options = {}) {
     }
 
     // --branch se pasa como NOMBRE (default = rama actual resuelta por buildPlan vía symbolic-ref).
-    const plan = buildPlan({ cwd, repo: slug, branch, base, dryRun: !apply, verify, noVerify, ff, pr: doPr, prTitle, prBody });
+    const plan = buildPlan({ cwd, repo: slug, branch, base, dryRun: !apply, verify, noVerify, ff, ffMain: ffMainBool, allowMain: allowMainBool, pr: doPr, prTitle, prBody });
     Object.assign(plan, { slug, owner });
 
     auditEntry.branch = plan.branchName ?? null;
@@ -178,6 +229,8 @@ export async function pushApi(options = {}) {
     };
 
     if (json) {
+      // FF-01/FF-09: ffMain solo con from/to cuando --ff-main y no vacío.
+      const ffMainJson = ffMainBool && !plan.empty ? { from: plan.baseSha, to: plan.head } : null;
       console.log(JSON.stringify({
         phase: 'plan',
         dryRun: plan.dryRun,
@@ -187,6 +240,8 @@ export async function pushApi(options = {}) {
         commits: plan.commits.length,
         empty: plan.empty,
         verifyCmd: plan.verifyCmd,
+        ffMain: ffMainJson,
+        allowMain: plan.allowMain === true,
         // D2: campo reconciled solo bajo --apply, aditivo.
         reconciled: apply
           ? { changed: !!reconciled?.changed, remoteBaseSha: reconciled?.remoteBaseSha ?? null }
@@ -199,6 +254,10 @@ export async function pushApi(options = {}) {
       console.log(chalk.gray(`  Commits: ${plan.commits.length}`));
       if (plan.verifyCmd) console.log(chalk.gray(`  Verificar: ${plan.verifyCmd}`));
       if (noVerify) console.log(chalk.yellow('  ⚠️  --no-verify: verificación omitida (explícito, no recomendado)'));
+      // FF-06/FF-08: intención de --ff-main (se omite PR; se verifica después de publicar la rama).
+      if (ffMainBool && !plan.empty) {
+        console.log(chalk.yellow(`  ℹ️  --ff-main: main remoto ${plan.baseSha.substring(0, 7)} → ${plan.head.substring(0, 7)} (fast-forward no atómico; PR omitido).`));
+      }
       console.log();
     }
 
@@ -244,8 +303,28 @@ export async function pushApi(options = {}) {
     // Igualar el tracking ref local al SHA remoto verificado.
     updateBranchTrackingRef(plan, plan.head);
 
+    // --ff-main: avanzar main remoto al head publicado (solo si no vacío).
+    if (ffMainBool && !plan.empty) {
+      const ffInfo = await fastForwardMain(plan, ghApi);
+      auditEntry.ffMain = { from: ffInfo.from, to: ffInfo.to };
+      logEvidence(`✅ Ref remota verificada tras --ff-main: refs/heads/main → ${plan.head} (GET ${ffInfo.endpoint}).`);
+      logEvidence(`🔁 Tracking refs/remotes/origin/main actualizado a ${plan.head.substring(0, 7)}; refs/heads/main local no se modifica.`);
+    }
+
+    // PR efectivo después de buildPlan: --ff-main omite PR; publicar main
+    // directamente (--allow-main) también omite PR. FF-06: --pr + --ff-main no
+    // es error, simplemente se omite el PR.
+    let prEfectivo = doPr;
+    if (ffMainBool) {
+      prEfectivo = false;
+      log('ℹ️  PR omitido (--ff-main).');
+    } else if (plan.branchName === 'main') {
+      prEfectivo = false;
+      log('PR omitido: --allow-main publica main directamente.');
+    }
+
     // PR opcional (ADV-003: continuar con PR si ref idempotente).
-    if (doPr) {
+    if (prEfectivo) {
       const prRes = await ensurePr(plan, ghApi, plan.head);
       auditEntry.pr = prRes ? { number: prRes.number, url: prRes.htmlUrl ?? null } : null;
       if (prRes.existing) {
@@ -253,7 +332,7 @@ export async function pushApi(options = {}) {
       } else {
         log(`✅ PR creado: #${prRes.number} ${prRes.htmlUrl}`);
       }
-    } else {
+    } else if (!ffMainBool && plan.branchName !== 'main') {
       log(chalk.gray('  PR omitido (--no-pr).'));
     }
 

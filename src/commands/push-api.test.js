@@ -54,15 +54,33 @@ async function setupRepo(branchName = 'feature/x') {
 }
 
 const calls = [];
+// Helper: define una cola de respuestas para un endpoint que se consulta
+// varias veces (caso --ff-main: GET heads/main se llama reconcile/paso1/verify).
+// El primer elemento de la cola se entrega en la primera llamada, el segundo
+// en la segunda, etc.; si se agota, lanza error (no repite el último) para
+// detectar lecturas de más o de menos y no ocultar colas mal dimensionadas.
+function seq(...responses) {
+  return { $seq: responses };
+}
+const callIndex = new Map();
 function fakeGH(responses) {
   calls.length = 0;
+  callIndex.clear();
   ghMock.ghApi.mockImplementation(async (endpoint, method, body) => {
     calls.push({ endpoint, method, body });
     const key = `${method} ${endpoint}`;
     let resp = responses[key];
     if (resp === undefined) throw new Error(`no fixture para ${key}`);
     if (resp instanceof Error) throw resp;
-    if (typeof resp === 'function') resp = resp(body);
+    if (resp && typeof resp === 'object' && !Array.isArray(resp) && Array.isArray(resp.$seq)) {
+      const i = (callIndex.get(key) || 0);
+      callIndex.set(key, i + 1);
+      const q = resp.$seq;
+      if (i >= q.length) throw new Error(`seq agotada para ${key}`);
+      resp = q[i];
+    } else if (typeof resp === 'function') {
+      resp = resp(body);
+    }
     return resp;
   });
   ghMock.ghUser.mockResolvedValue({ login: 'user' });
@@ -546,5 +564,387 @@ describe('comando push-api', () => {
       logSpy.mockRestore();
       errSpy.mockRestore();
     }
+  });
+
+  // --- Q-024a: --ff-main / --allow-main ---
+
+  it('(FF-02) --allow-main --ff publica main directo y omite PR', async () => {
+    setupRepo('main'); // main = initial + 2 commits = HEAD, origin/main = initial
+    execFileSync('git', ['checkout', 'main'], { cwd, stdio: 'pipe' });
+    commit('avance en main 1');
+    commit('avance en main 2');
+    const baseSha = git(['rev-parse', 'main~2']); // initial commit (base = origin/main)
+    const head = git(['rev-parse', 'HEAD']); // C2 (main adelantado 2 commits sobre initial)
+    const headTree = git(['rev-parse', `${head}^{tree}`]);
+    const commitASha = git(['rev-list', '--reverse', `${baseSha}..HEAD`]).split('\n').filter(Boolean)[0];
+    // GET heads/main se llama 3 veces: reconcile, publish paso 1, verify post-PATCH.
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { $seq: [
+        { object: { sha: baseSha } },   // reconcile (no mueve origin/main, ya == remoto)
+        { object: { sha: baseSha } },   // publish paso 1 (valida base)
+        { object: { sha: head }, ref: 'refs/heads/main' }, // verify post-PATCH
+      ]},
+      'GET repos/o/r/git/matching-refs/heads/main': [{ ref: 'refs/heads/main', object: { sha: baseSha } }],
+      'POST repos/o/r/git/blobs': { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+      'POST repos/o/r/git/trees': { sha: headTree },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('avance en main 1') ? commitASha : head }),
+      'PATCH repos/o/r/git/refs/heads/main': { object: { ref: 'refs/heads/main', sha: head } },
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/main', sha: head } },
+    });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'main', base: 'main', apply: true, 'allow-main': true, ff: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+    expect(code).toBe(0);
+    // Sin PR (/pulls nunca se llama).
+    expect(calls.find((c) => c.endpoint && c.endpoint.includes('/pulls'))).toBeUndefined();
+    // origin/main avanzó al head publicado.
+    expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(head);
+    const content = fs.readFileSync(path.join(cwd, 'audit.jsonl'), 'utf8');
+    const audit = JSON.parse(content.split('\n').filter(Boolean)[0]);
+    expect(audit.outcome).toBe('published');
+    expect(audit.ffMain).toBeNull();
+    expect(audit.sha).toBe(head);
+  });
+
+  it('--ff-main happy publica rama, avanza main, verifica y audita sin tocar main local', async () => {
+    setupRepo(); // feature/x = C2 sobre main C0, origin/main = C0
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const head = git(['rev-parse', 'HEAD']); // C2
+    const headTree = git(['rev-parse', `${head}^{tree}`]);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const mainLocalBefore = git(['rev-parse', 'main']); // refs/heads/main local intacto (C0)
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { $seq: [
+        { object: { sha: originMain } }, // reconcileBaseTrackingRef
+        { object: { sha: originMain } }, // publish paso 1 (base)
+        { object: { sha: originMain } }, // fastForwardMain pre-check
+        { object: { sha: head } },       // fastForwardMain verify post-PATCH
+      ]},
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+      'POST repos/o/r/git/trees': { sha: headTree },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'PATCH repos/o/r/git/refs/heads/main': { object: { ref: 'refs/heads/main', sha: head } },
+    });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, 'ff-main': true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+      expect(code).toBe(0);
+      // Sin PR.
+      expect(calls.find((c) => c.endpoint && c.endpoint.includes('/pulls'))).toBeUndefined();
+      // PATCH de main sin force:true.
+      const patchMain = calls.find((c) => c.method === 'PATCH' && c.endpoint === 'repos/o/r/git/refs/heads/main');
+      expect(patchMain).toBeDefined();
+      expect(patchMain.body).toEqual({ sha: head, force: false });
+      // origin/main avanzó al head.
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(head);
+      // refs/heads/main local NO se modifica.
+      expect(git(['rev-parse', 'main'])).toBe(mainLocalBefore);
+      // GET heads/main exactamente 4 veces: reconcile, publish paso 1,
+      // fastForwardMain pre-check y verify post-PATCH.
+      expect(calls.filter((c) => c.method === 'GET' && c.endpoint === 'repos/o/r/git/ref/heads/main')).toHaveLength(4);
+      const content = fs.readFileSync(path.join(cwd, 'audit.jsonl'), 'utf8');
+      const audit = JSON.parse(content.split('\n').filter(Boolean)[0]);
+      expect(audit.outcome).toBe('published');
+      expect(audit.sha).toBe(head);
+      expect(audit.ffMain).toEqual({ from: originMain, to: head });
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--ff-main pre-check mismatch aborta sin PATCH de main', async () => {
+    setupRepo(); // feature/x = C2 sobre main C0, origin/main = C0
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const otroSha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; // remoto main "cambió"
+    const head = git(['rev-parse', 'HEAD']);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const headTree = git(['rev-parse', `${head}^{tree}`]);
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { $seq: [
+        { object: { sha: originMain } }, // reconcile
+        { object: { sha: originMain } }, // publish paso 1
+        { object: { sha: otroSha } },    // fastForwardMain pre-check -> difiere de baseSha
+      ]},
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'b' },
+      'POST repos/o/r/git/trees': { sha: headTree },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+    });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, 'ff-main': true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+      expect(code).toBe(1);
+      // Sin PATCH de main.
+      expect(calls.find((c) => c.method === 'PATCH' && c.endpoint === 'repos/o/r/git/refs/heads/main')).toBeUndefined();
+      // origin/main intacto.
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(originMain);
+      const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
+      expect(joined).toContain(otroSha.substring(0, 7));
+      expect(joined).toContain(originMain.substring(0, 7));
+      expect(joined).toContain('ya quedó publicada; main no se modificó');
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--ff-main PATCH 422 relee main y aborta sin reintentar', async () => {
+    setupRepo();
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const head = git(['rev-parse', 'HEAD']);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const headTree = git(['rev-parse', `${head}^{tree}`]);
+    const actualSha = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'; // main tras relectura
+    const err422 = new Error('HTTP 422');
+    err422.status = 422;
+    err422.stderr = 'HTTP 422';
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { $seq: [
+        { object: { sha: originMain } }, // reconcile
+        { object: { sha: originMain } }, // publish paso 1
+        { object: { sha: originMain } }, // fastForwardMain pre-check
+        { object: { sha: actualSha } },  // relectura tras error del PATCH
+      ]},
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'b' },
+      'POST repos/o/r/git/trees': { sha: headTree },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'PATCH repos/o/r/git/refs/heads/main': err422,
+    });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, 'ff-main': true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+      expect(code).toBe(1);
+      // UN solo PATCH de main (sin reintento).
+      const patches = calls.filter((c) => c.method === 'PATCH' && c.endpoint === 'repos/o/r/git/refs/heads/main');
+      expect(patches.length).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
+      expect(joined).toContain('paso ff-main');
+      expect(joined).toContain('PATCH de main falló');
+      expect(joined).toContain(actualSha.substring(0, 7));
+      expect(joined).toContain(head.substring(0, 7));
+      // origin/main intacto (no se actualizó tracking).
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(originMain);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--ff-main PATCH con error de red relee main y aborta sin reintentar', async () => {
+    setupRepo();
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const head = git(['rev-parse', 'HEAD']);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const headTree = git(['rev-parse', `${head}^{tree}`]);
+    const actualSha = 'cccccccccccccccccccccccccccccccccccccccc';
+    const errRed = new Error('connection reset');
+    errRed.code = 'ECONNRESET';
+    errRed.stderr = 'connection reset';
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { $seq: [
+        { object: { sha: originMain } },
+        { object: { sha: originMain } },
+        { object: { sha: originMain } },
+        { object: { sha: actualSha } },
+      ]},
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'b' },
+      'POST repos/o/r/git/trees': { sha: headTree },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'PATCH repos/o/r/git/refs/heads/main': errRed,
+    });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, 'ff-main': true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+      expect(code).toBe(1);
+      const patches = calls.filter((c) => c.method === 'PATCH' && c.endpoint === 'repos/o/r/git/refs/heads/main');
+      expect(patches.length).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
+      expect(joined).toContain('paso ff-main');
+      expect(joined).toContain('PATCH de main falló');
+      expect(joined).toContain(actualSha.substring(0, 7));
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(originMain);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--ff-main post-verify mismatch devuelve exit 1', async () => {
+    setupRepo();
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const head = git(['rev-parse', 'HEAD']);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const headTree = git(['rev-parse', `${head}^{tree}`]);
+    const otroSha = 'dddddddddddddddddddddddddddddddddddddddd'; // GET post-PATCH != head
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { $seq: [
+        { object: { sha: originMain } }, // reconcile
+        { object: { sha: originMain } }, // publish paso 1
+        { object: { sha: originMain } }, // fastForwardMain pre-check
+        { object: { sha: otroSha } },    // verify post-PATCH: difiere de head
+      ]},
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'b' },
+      'POST repos/o/r/git/trees': { sha: headTree },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'PATCH repos/o/r/git/refs/heads/main': { object: { ref: 'refs/heads/main', sha: head } },
+    });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, 'ff-main': true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+      expect(code).toBe(1);
+      // origin/main NO actualizado (verify falló antes de updateMainTrackingRef).
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(originMain);
+      const content = fs.readFileSync(path.join(cwd, 'audit.jsonl'), 'utf8');
+      const audit = JSON.parse(content.split('\n').filter(Boolean)[0]);
+      expect(audit.outcome).toBe('failed');
+      expect(audit.sha).toBe(head); // rama verificada antes de fallar ff-main
+      expect(audit.ffMain).toBeNull();
+      const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
+      expect(joined).toContain('Verify-remote de --ff-main falló');
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--ff-main con base distinta de main falla antes de API', async () => {
+    setupRepo('develop'); // develop válido, origin/develop = HEAD de develop
+    const head = git(['rev-parse', 'HEAD']);
+    // ghUser y ghApi NO deben llamarse (fallo sin API).
+    ghMock.ghUser.mockClear();
+    ghMock.ghApi.mockClear();
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'develop', base: 'develop', apply: true, 'ff-main': true, noVerify: true, reason: 'test' });
+      expect(code).toBe(1);
+      expect(ghMock.ghUser).not.toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
+      expect(joined).toContain('--ff-main requiere --base main');
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--ff-main en dry-run no escribe y muestra intención', async () => {
+    setupRepo();
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const head = git(['rev-parse', 'HEAD']); // C2
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', 'ff-main': true, noVerify: true, reason: 'test' });
+      expect(code).toBe(0);
+      const stdout = logSpy.mock.calls.map((args) => String(args[0])).join('\n');
+      expect(stdout).toContain('--ff-main: main remoto');
+      // Sin PATCH/POST (dry-run, no escrituras).
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      // Refs intactas.
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(originMain);
+      expect(git(['rev-parse', 'main'])).toBe(git(['rev-parse', 'refs/remotes/origin/main']));
+    } finally {
+      logSpy.mockRestore();
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--json dry-run incluye ffMain y allowMain sin contaminar stdout', async () => {
+    setupRepo();
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const head = git(['rev-parse', 'HEAD']);
+    const run = async (opts) => {
+      ghMock.ghUser.mockClear();
+      ghMock.ghApi.mockClear();
+      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const code = await pushApi({ dir: cwd, repo: 'o/r', json: true, noVerify: true, reason: 'test', ...opts });
+        expect(code).toBe(0);
+        const stdout = logSpy.mock.calls.map((args) => String(args[0])).join('\n');
+        return JSON.parse(stdout);
+      } finally {
+        logSpy.mockRestore();
+      }
+    };
+    // ffMain off, allowMain off
+    const p1 = await run({ ffMain: false, allowMain: false });
+    expect(p1.ffMain).toBeNull();
+    expect(p1.allowMain).toBe(false);
+    // ffMain on, no empty -> {from, to}
+    const p2 = await run({ 'ff-main': true, allowMain: false });
+    expect(p2.ffMain).toEqual({ from: originMain, to: head });
+    expect(p2.allowMain).toBe(false);
+    // allowMain on
+    const p3 = await run({ 'ff-main': false, 'allow-main': true });
+    expect(p3.ffMain).toBeNull();
+    expect(p3.allowMain).toBe(true);
+    // Sin escrituras remotas en dry-run.
+    expect(ghMock.ghApi).not.toHaveBeenCalled();
+  });
+
+  // fortalecer: rama main bloquea duro (exit 1), mensaje menciona --allow-main y no hay escrituras
+  it('rama main bloquea duro (exit 1): menciona --allow-main y no hay escrituras', async () => {
+    setupRepo('main');
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']);
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { object: { sha: originMain } },
+    });
+    ghMock.ghUser.mockClear();
+    ghMock.ghApi.mockClear();
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'main', base: 'main', apply: true, noVerify: true, reason: 'test' });
+      expect(code).toBe(1);
+      // Sin escrituras (solo lectura de reconcile, si acaso).
+      const escrituras = calls.filter((c) => c.method === 'POST' || c.method === 'PATCH');
+      expect(escrituras).toEqual([]);
+      const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
+      expect(joined).toContain('--allow-main');
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  // H-07 / FF-06: --pr (default true) + --ff-main omite el PR (sin llamadas a /pulls).
+  it('--pr por defecto + --ff-main omite el PR sin llamar a pulls', async () => {
+    setupRepo(); // feature/x = C2 sobre main C0, origin/main = C0
+    const originMain = git(['rev-parse', 'refs/remotes/origin/main']); // C0
+    const head = git(['rev-parse', 'HEAD']); // C2
+    const headTree = git(['rev-parse', `${head}^{tree}`]);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { $seq: [
+        { object: { sha: originMain } }, // reconcileBaseTrackingRef
+        { object: { sha: originMain } }, // publish paso 1 (base)
+        { object: { sha: originMain } }, // fastForwardMain pre-check
+        { object: { sha: head } },       // fastForwardMain verify post-PATCH
+      ]},
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+      'POST repos/o/r/git/trees': { sha: headTree },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'PATCH repos/o/r/git/refs/heads/main': { object: { ref: 'refs/heads/main', sha: head } },
+    });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, 'ff-main': true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+    expect(code).toBe(0);
+    // --ff-main omite el PR: nunca se llama a /pulls.
+    expect(calls.find((c) => c.endpoint && c.endpoint.includes('/pulls'))).toBeUndefined();
+    const patchMain = calls.find((c) => c.method === 'PATCH' && c.endpoint === 'repos/o/r/git/refs/heads/main');
+    expect(patchMain).toBeDefined();
+    expect(patchMain.body).toEqual({ sha: head, force: false });
+    expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(head);
+    const content = fs.readFileSync(path.join(cwd, 'audit.jsonl'), 'utf8');
+    const audit = JSON.parse(content.split('\n').filter(Boolean)[0]);
+    expect(audit.outcome).toBe('published');
+    expect(audit.ffMain).toEqual({ from: originMain, to: head });
   });
 });

@@ -779,6 +779,8 @@ g360 push-api [opciones]
 | `--pr-title <texto>` | Título del PR (default: asunto del último commit) | — |
 | `--pr-body <texto>` | Cuerpo del PR (default: resumen determinista de commits del rango) | — |
 | `--ff` | Permitir fast-forward de una rama remota existente | `false` |
+| `--ff-main` | Avanza main remoto por fast-forward al head publicado (requiere `--base main`; omite PR) | `false` |
+| `--allow-main` | Permite publicar explícitamente la rama local `main` | `false` |
 | `--verify <comando>` | Comando de verificación del repo; debe pasar antes de publicar | — |
 | `--no-verify` | Omitir verificación (requiere `--reason`; se advierte) | `false` |
 | `--reason <texto>` | Motivo obligatorio cuando se usa `--no-verify` | — |
@@ -805,13 +807,19 @@ g360 push-api --apply --no-pr --no-verify --reason "publicación aprobada para Q
 # Fast-forward sobre rama remota existente
 g360 push-api --apply --ff
 
+# Avanzar main remoto por fast-forward tras publicar la rama (omite PR)
+g360 push-api --apply --no-pr --verify "npm test" --ff-main
+
+# Publicar main directamente (explícito e intencional) y avanzar main por ff
+g360 push-api --apply --allow-main --ff --verify "npm test"
+
 # Salida JSON del plan
 g360 push-api --json
 ```
 
 **Notas de seguridad:**
 
-- **Bloqueo duro de `main`/`master`**: nunca se publica sobre `main` ni `master`. Solo ramas de feature.
+- **Bloqueo duro de `main`/`master`**: nunca se publica sobre `main` ni `master` salvo que se pase explícitamente `--allow-main` (solo habilita `main`; `master` sigue prohibido).
 - **Nunca force**: la actualización de ref es no forzada (`force: false` con el SHA esperado); ante `422` se aborta y se relee el estado remoto.
 - **Assert de SHA**: se afirma que el árbol del commit iguala el contenido commiteado (sin cambios sin commitear) antes de publicar.
 - **PR opcional**: se publica la rama + PR; el merge y el deploy siguen el flujo normal. Con `--no-pr` se omite el PR.
@@ -820,7 +828,7 @@ g360 push-api --json
 **Audit (`--apply`):**
 - Se escribe exactamente una línea JSONL por ejecución con `--apply` (solo si pasó el gate de `--no-verify`/`--reason`).
 - Default: `~/.g360/logs/push-api-audit.jsonl`. Con `--audit-file <ruta>` se sobrescribe; las rutas relativas se resuelven contra el cwd del proceso (no contra `--dir`).
-- Campos: `ts`, `actor`, `repo`, `branch`, `base`, `remotePrevSha`, `sha`, `commits`, `verifyCmd`, `verifyResult`, `ff`, `noVerify`, `noVerifyReason`, `pr`, `mode`, `outcome`, `error`.
+- Campos: `ts`, `actor`, `repo`, `branch`, `base`, `remotePrevSha`, `sha`, `commits`, `verifyCmd`, `verifyResult`, `ff`, `ffMain`, `noVerify`, `noVerifyReason`, `pr`, `mode`, `outcome`, `error`. `ffMain` se popula solo tras `--ff-main` OK (`{ from, to }`); `null` en caso contrario.
 - Si falla la escritura del audit, se avisa por stderr y el resultado de la publicación no cambia.
 - Dry-run y error de uso (`--no-verify` sin `--reason`) NO escriben audit.
 
@@ -833,6 +841,14 @@ g360 push-api --json
 - Las llamadas `GET` y las `POST` a `repos/{owner}/{repo}/git/{blobs,trees,commits}` se reintentan hasta 3 intentos (2 reintentos) con backoff+jitter (base 250 ms, factor 2, jitter [0.5, 1.5]) ante HTTP 429/5xx y errores de red (timeout, reset, DNS, etc.).
 - Nunca se reintentan: `POST` a `git/refs`, `PATCH` (cualquier endpoint), `POST` a `pulls`, ni cualquier otra mutación; tampoco se reintentan 4xx (incl. 422).
 - `gh api` no expone headers, por lo no se usa `Retry-After`.
+
+**--ff-main / --allow-main:**
+
+- `--ff-main` avanza `refs/heads/main` remoto por fast-forward al head publicado tras publicar y verificar la rama. Solo es válido con `--base main` (y `--apply`). Corre tras `publish()` + `verify-remote` + `updateBranchTrackingRef`, por eso la rama ya quedó publicada cuando se ejecuta. Usa `force: false` (solo exige fast-forward; no es atómico con el GET previo: la API no tiene CAS, por lo que hay un pre-check GET + PATCH separados; ante cualquier error del PATCH se relee `main` una vez y se aborta sin reintentar; `409`/`422` = non-FF o branch protection, `403`/`422` = protección de rama, red = 1 intento sin backoff). Solo actualiza el tracking local `refs/remotes/origin/main` (la rama `main` local queda atrás). Omite el PR.
+- `--allow-main` permite publicar explícitamente la rama local `main`. No habilita `master` (sigue prohibido), no implica `--ff`, y omite el PR. Con `--allow-main --ff` el PATCH de `main` va por el camino `ff` de `publish()` (solo `force:false`, sin relectura dedicada).
+- `--pr` junto a `--ff-main` se ignora: se omite el PR (`--ff-main` tiene prioridad).
+- Campo de audit `ffMain`: se popula solo tras `fastForwardMain` OK con `{ from, to }`; queda `null` si falla ff-main o si el flag está off.
+- JSON (`--json`): el plan incluye los campos aditivos `ffMain` (null si flag off o plan vacío; `{from, to}` si flag on y no vacío) y `allowMain` (booleano). Stdout sigue emitiendo un solo documento JSON.
 
 ---
 

@@ -60,6 +60,19 @@ function parseSlug(url) {
 }
 
 /**
+ * Precondición para --ff-main: solo tiene sentido con --base main.
+ * @param {Object} opts
+ * @param {string} opts.base
+ * @param {boolean} opts.ffMain
+ * @throws {PreconditionError} si ffMain === true y base !== 'main'
+ */
+export function assertFfMainBase({ base, ffMain }) {
+  if (ffMain === true && base !== 'main') {
+    throw new PreconditionError(`--ff-main requiere --base main (recibido "${base}").`);
+  }
+}
+
+/**
  * Valida precondiciones pre-apply y devuelve el plan de publicación.
  * @param {Object} opts
  * @param {string} opts.cwd - repo local
@@ -69,7 +82,9 @@ function parseSlug(url) {
  * @param {boolean} [opts.dryRun=true]
  * @param {string} [opts.verify] - comando de verificación (explícito)
  * @param {boolean} [opts.noVerify] - omitir verificación explícito
- * @param {boolean} [opts.ff] - permitir fast-forward
+ * @param {boolean} [opts.ff] - permitir fast-forward de la rama destino
+ * @param {boolean} [opts.ffMain] - avanzar main remoto por fast-forward (requiere --base main)
+ * @param {boolean} [opts.allowMain] - permitir publicar explícitamente la rama local main
  * @param {boolean} [opts.pr] - crear PR (default true)
  * @param {string} [opts.prTitle]
  * @param {string} [opts.prBody]
@@ -78,6 +93,12 @@ function parseSlug(url) {
 export function buildPlan(opts = {}) {
   const cwd = opts.cwd || process.cwd();
   const base = opts.base || 'main';
+  const ffMain = opts.ffMain === true;
+  const allowMain = opts.allowMain === true;
+
+  // FF-11: --ff-main exige --base main. Se valida antes de cualquier lectura
+  // remota/gh (sin API), por lo que corre igual en dry-run y en apply.
+  assertFfMainBase({ base, ffMain });
 
   const headSha = revParse(cwd, 'HEAD');
 
@@ -100,9 +121,19 @@ export function buildPlan(opts = {}) {
   }
   const branch = branchName;
 
-  // 2. Rama destino != main/master → bloqueo duro.
-  if (branchName === 'main' || branchName === 'master') {
-    throw new PreconditionError(`No se puede publicar la rama "${branchName}": publicar main/master está prohibido.`);
+  // 2. Rama destino main/master: reglas de bloqueo (FF-02, FF-04).
+  if (branchName === 'main') {
+    // main solo se publica si --allow-main es explícito; --ff-main no aplica a main.
+    if (allowMain !== true) {
+      throw new PreconditionError(`No se puede publicar la rama "main": publicar main/master está prohibido. Usa --allow-main solo si la publicación directa de main es explícita e intencional.`);
+    }
+    if (ffMain === true) {
+      throw new PreconditionError(`--ff-main no se puede usar al publicar la rama main. Usa --allow-main --ff para publicar main directamente.`);
+    }
+  }
+  if (branchName === 'master') {
+    // master está siempre prohibido: --allow-main solo habilita main, nunca master.
+    throw new PreconditionError(`No se puede publicar la rama "master": publicar master está prohibido (--allow-main solo habilita main).`);
   }
 
   // 3. Árbol limpio + HEAD attached.
@@ -132,6 +163,7 @@ export function buildPlan(opts = {}) {
       cwd, branch, branchName, base, baseSha, head: headSha, commits: [],
       entries: [], remoteDestSha: null, dryRun: opts.dryRun !== false,
       empty: true, verifyCmd: resolveVerify(opts), ff: opts.ff === true,
+      ffMain, allowMain,
       pr: opts.pr !== false, prTitle: opts.prTitle, prBody: opts.prBody,
     };
   }
@@ -198,6 +230,7 @@ export function buildPlan(opts = {}) {
     cwd, branch, branchName, base, baseSha, head: headSha, commits: commitInfos,
     entries: entriesPlan, remoteDestSha, dryRun: opts.dryRun !== false,
     empty: false, verifyCmd, ff: opts.ff === true, pr: opts.pr !== false,
+    ffMain, allowMain,
     prTitle: opts.prTitle, prBody: opts.prBody,
   };
 }
