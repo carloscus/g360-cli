@@ -780,7 +780,9 @@ g360 push-api [opciones]
 | `--pr-body <texto>` | Cuerpo del PR (default: resumen determinista de commits del rango) | — |
 | `--ff` | Permitir fast-forward de una rama remota existente | `false` |
 | `--verify <comando>` | Comando de verificación del repo; debe pasar antes de publicar | — |
-| `--no-verify` | Omitir verificación (explícito; se advierte) | `false` |
+| `--no-verify` | Omitir verificación (requiere `--reason`; se advierte) | `false` |
+| `--reason <texto>` | Motivo obligatorio cuando se usa `--no-verify` | — |
+| `--audit-file <ruta>` | Ruta del audit JSONL; default `~/.g360/logs/push-api-audit.jsonl` | — |
 | `--json` | Salida JSON (plan o resultado) | `false` |
 
 **Exit codes:** `0` ok (incl. dry-run, nada que hacer, PR ya existente) / `1` cualquier fallo, incluido error de uso (commander no usa `2`).
@@ -797,8 +799,8 @@ g360 push-api --apply
 # Con verificación previa y PR
 g360 push-api --apply --verify "npm test"
 
-# Sin PR y sin verificación (no recomendado)
-g360 push-api --apply --no-pr --no-verify
+# Sin PR y sin verificación (no recomendado; --reason es obligatorio con --no-verify)
+g360 push-api --apply --no-pr --no-verify --reason "publicación aprobada para Q-023"
 
 # Fast-forward sobre rama remota existente
 g360 push-api --apply --ff
@@ -814,6 +816,18 @@ g360 push-api --json
 - **Assert de SHA**: se afirma que el árbol del commit iguala el contenido commiteado (sin cambios sin commitear) antes de publicar.
 - **PR opcional**: se publica la rama + PR; el merge y el deploy siguen el flujo normal. Con `--no-pr` se omite el PR.
 - **Token solo vía `gh`**: las credenciales salen del keyring de `gh` o de una variable de entorno; nunca del repo, de argv, de logs ni del chat. El token nunca se imprime (`redactToken`).
+
+**Audit (`--apply`):**
+- Se escribe exactamente una línea JSONL por ejecución con `--apply` (solo si pasó el gate de `--no-verify`/`--reason`).
+- Default: `~/.g360/logs/push-api-audit.jsonl`. Con `--audit-file <ruta>` se sobrescribe; las rutas relativas se resuelven contra el cwd del proceso (no contra `--dir`).
+- Campos: `ts`, `actor`, `repo`, `branch`, `base`, `remotePrevSha`, `sha`, `commits`, `verifyCmd`, `verifyResult`, `ff`, `noVerify`, `noVerifyReason`, `pr`, `mode`, `outcome`, `error`.
+- Si falla la escritura del audit, se avisa por stderr y el resultado de la publicación no cambia.
+- Dry-run y error de uso (`--no-verify` sin `--reason`) NO escriben audit.
+
+**Reconcile / verify-remote:**
+- El tracking ref de la base se iguala al remoto antes de publicar (reconcile); el aviso se emite como evidencia (stderr con `--json`, stdout sin él).
+- El plan JSON (`--json`) incluye el campo aditivo `reconciled: { changed, remoteBaseSha }` solo bajo `--apply` (`null` en dry-run).
+- Tras publicar se verifica la ref remota (`verify-remote`) y se iguala el tracking ref local.
 
 ---
 

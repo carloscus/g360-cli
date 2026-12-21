@@ -10,7 +10,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { publish } from './publish.js';
+import { publish, PublishError } from './publish.js';
 import { buildPlan } from './plan.js';
 
 let cwd;
@@ -257,5 +257,33 @@ describe('publish', () => {
       'GET repos/o/r/git/matching-refs/heads/feature/x': [],
     });
     await expect(publish(plan, gh, { apply: true })).rejects.toThrow(/1000 entradas/);
+  });
+
+  // --- Q-023b1 D3: validar object.sha en ref-base de publish() ---
+  it('ref-base sin object.sha válido lanza PublishError (step ref-base), no TypeError', async () => {
+    const { mainSha } = await setupRepo();
+    const plan = makePlan({ head: mainSha, baseSha: mainSha, treeSha: 't', entries: [] });
+    // Respuesta malformada: sin object / sin object.sha.
+    const gh = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': {},
+    });
+    let err;
+    try { await publish(plan, gh, { apply: true }); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(PublishError);
+    expect(err.step).toBe('ref-base');
+    expect(err.message).toContain('sin object.sha válido');
+    expect(err.message).not.toContain('TypeError');
+  });
+
+  it('ref-base con object.sha nulo lanza PublishError (step ref-base)', async () => {
+    const { mainSha } = await setupRepo();
+    const plan = makePlan({ head: mainSha, baseSha: mainSha, treeSha: 't', entries: [] });
+    const gh = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { object: { sha: null } },
+    });
+    let err;
+    try { await publish(plan, gh, { apply: true }); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(PublishError);
+    expect(err.step).toBe('ref-base');
   });
 });

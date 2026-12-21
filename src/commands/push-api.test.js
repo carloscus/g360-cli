@@ -85,7 +85,7 @@ describe('comando push-api', () => {
     const calls = fakeGH({
       'GET repos/o/r/git/ref/heads/main': { object: { sha: mainSha } },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', noVerify: true, reason: 'test' });
     expect(code).toBe(0);
     expect(calls.find((c) => c.method === 'POST' || c.method === 'PATCH')).toBeUndefined();
   });
@@ -96,7 +96,7 @@ describe('comando push-api', () => {
     const calls = fakeGH({
       'GET repos/o/r/git/ref/heads/main': { object: { sha: mainSha } },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', verify: false });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', verify: false, reason: 'test' });
     expect(code).toBe(0);
     expect(calls.find((c) => c.method === 'POST' || c.method === 'PATCH')).toBeUndefined();
   });
@@ -118,7 +118,7 @@ describe('comando push-api', () => {
       'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
       'POST repos/o/r/pulls': { number: 5, html_url: 'https://github.com/o/r/pull/5' },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
     expect(code).toBe(0);
     const refCreate = calls.find((c) => c.method === 'POST' && c.endpoint === 'repos/o/r/git/refs');
     expect(refCreate.body.force).toBeUndefined();
@@ -142,7 +142,7 @@ describe('comando push-api', () => {
       'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
       'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, 'no-pr': true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, 'no-pr': true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
     expect(code).toBe(0);
     expect(calls.find((c) => c.endpoint && c.endpoint.includes('/pulls'))).toBeUndefined();
     expect(git(['rev-parse', 'refs/remotes/origin/feature/x'])).toBe(head);
@@ -150,7 +150,7 @@ describe('comando push-api', () => {
 
   it('rama main bloquea duro (exit 1)', async () => {
     setupRepo('main');
-    const code = await pushApi({ dir: cwd, repo: 'o/r', noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', noVerify: true, reason: 'test' });
     expect(code).toBe(1);
   });
 
@@ -168,7 +168,7 @@ describe('comando push-api', () => {
     });
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const code = await pushApi({ dir: cwd, repo: 'o/r', verify: 'exit 1', apply: true });
+      const code = await pushApi({ dir: cwd, repo: 'o/r', verify: 'exit 1', apply: true, 'audit-file': path.join(cwd, 'audit.jsonl') });
       expect(code).toBe(1);
       const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
       expect(joined).toContain('Verificación falló');
@@ -189,7 +189,7 @@ describe('comando push-api', () => {
       'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
       'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [{ number: 3, html_url: 'https://github.com/o/r/pull/3', head: { ref: 'feature/x' }, base: { ref: 'main' } }],
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
     expect(code).toBe(0);
     expect(calls.find((c) => c.method === 'POST' && c.endpoint === 'repos/o/r/git/refs')).toBeUndefined();
     expect(git(['rev-parse', 'refs/remotes/origin/feature/x'])).toBe(head);
@@ -212,7 +212,7 @@ describe('comando push-api', () => {
       'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fsub%2Fx&base=main': [],
       'POST repos/o/r/pulls': { number: 1, html_url: 'u' },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/sub/x', base: 'main', apply: true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/sub/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
     expect(code).toBe(0);
   });
 
@@ -222,7 +222,7 @@ describe('comando push-api', () => {
     const calls = fakeGH({
       'GET repos/o/r/git/ref/heads/main': { object: { sha: mainSha } },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', json: true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', json: true, noVerify: true, reason: 'test' });
     expect(code).toBe(0);
   });
 
@@ -259,7 +259,7 @@ describe('comando push-api', () => {
       'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
       'POST repos/o/r/pulls': { number: 1, html_url: 'u' },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
     expect(code).toBe(0);
     // origin/base quedó igualada al remoto.
     expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(remoteMain);
@@ -290,7 +290,7 @@ describe('comando push-api', () => {
     });
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true });
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
       expect(code).toBe(1);
       const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
       expect(joined).toContain('no es ancestro');
@@ -325,7 +325,7 @@ describe('comando push-api', () => {
       'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
       'POST repos/o/r/pulls': { number: 1, html_url: 'u' },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
     expect(code).toBe(0);
     expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(mainSha);
     expect(git(['rev-parse', 'refs/remotes/origin/feature/x'])).toBe(head);
@@ -349,10 +349,19 @@ describe('comando push-api', () => {
     });
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true });
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
       expect(code).toBe(1);
       const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
       expect(joined).toContain('Verify-remote falló');
+      // sha solo se confirma si publicado Y verificado: verify-remote falló → sha null, outcome failed.
+      const auditContent = fs.readFileSync(path.join(cwd, 'audit.jsonl'), 'utf8');
+      const auditLines = auditContent.split('\n').filter(Boolean);
+      expect(auditLines.length).toBe(1);
+      const audit = JSON.parse(auditLines[0]);
+      expect(audit.sha).toBeNull();
+      expect(audit.outcome).toBe('failed');
+      expect(audit.verifyResult).toBe('skipped');
+      expect(audit.error).not.toBeNull();
     } finally {
       errSpy.mockRestore();
     }
@@ -376,8 +385,166 @@ describe('comando push-api', () => {
       'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
       'POST repos/o/r/pulls': { number: 1, html_url: 'u' },
     });
-    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, ff: true, noVerify: true });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, ff: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
     expect(code).toBe(0);
     expect(git(['rev-parse', 'refs/remotes/origin/feature/x'])).toBe(head);
+  });
+
+  // --- Q-023b1: --no-verify requiere --reason + audit JSONL + reconciled ---
+
+  it('--no-verify sin --reason aborta antes de ghUser (exit 1, sin llamadas ni audit)', async () => {
+    setupRepo();
+    const auditFile = path.join(cwd, 'audit.jsonl');
+    // Los mocks comparten estado entre tests: limpiar antes de la aserción.
+    ghMock.ghUser.mockClear();
+    ghMock.ghApi.mockClear();
+    const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, noVerify: true, 'audit-file': auditFile });
+    expect(code).toBe(1);
+    expect(ghMock.ghUser).not.toHaveBeenCalled();
+    expect(ghMock.ghApi).not.toHaveBeenCalled();
+    expect(fs.existsSync(auditFile)).toBe(false);
+  });
+
+  it('--no-verify con --reason registra el motivo en una línea JSONL de audit', async () => {
+    setupRepo();
+    const mainSha = git(['rev-parse', 'refs/remotes/origin/main']);
+    const head = git(['rev-parse', 'HEAD']);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const treeSha = git(['rev-parse', `${head}^{tree}`]);
+    const auditFile = path.join(cwd, 'audit.jsonl');
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { object: { sha: mainSha } },
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+      'POST repos/o/r/git/trees': { sha: treeSha },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
+      'POST repos/o/r/pulls': { number: 5, html_url: 'https://github.com/o/r/pull/5' },
+    });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'publicación aprobada para Q-023', 'audit-file': auditFile });
+    expect(code).toBe(0);
+    expect(ghMock.ghUser).toHaveBeenCalled();
+    const content = fs.readFileSync(auditFile, 'utf8');
+    const lines = content.split('\n').filter(Boolean);
+    expect(lines.length).toBe(1);
+    const parsed = JSON.parse(lines[0]);
+    expect(parsed.noVerify).toBe(true);
+    expect(parsed.noVerifyReason).toBe('publicación aprobada para Q-023');
+    expect(parsed.actor).toBe('user');
+    expect(parsed.repo).toBe('o/r');
+    expect(parsed.outcome).toBe('published');
+    expect(parsed.verifyResult).toBe('skipped');
+    expect(parsed.error).toBeNull();
+  });
+
+  it('apply escribe exactamente una línea de audit sin tokens', async () => {
+    setupRepo();
+    const mainSha = git(['rev-parse', 'refs/remotes/origin/main']);
+    const head = git(['rev-parse', 'HEAD']);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const treeSha = git(['rev-parse', `${head}^{tree}`]);
+    const auditFile = path.join(cwd, 'audit.jsonl');
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { object: { sha: mainSha } },
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+      'POST repos/o/r/git/trees': { sha: treeSha },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
+      'POST repos/o/r/pulls': { number: 5, html_url: 'https://github.com/o/r/pull/5' },
+    });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': auditFile });
+    expect(code).toBe(0);
+    const content = fs.readFileSync(auditFile, 'utf8');
+    const lines = content.split('\n').filter(Boolean);
+    expect(lines.length).toBe(1);
+    JSON.parse(lines[0]); // debe ser JSON válido
+    expect(content).not.toContain('ghp_');
+    expect(content).not.toContain('***REDACTED***');
+  });
+
+  it('fallo al escribir audit avisa sin cambiar un publish exitoso', async () => {
+    setupRepo();
+    const mainSha = git(['rev-parse', 'refs/remotes/origin/main']);
+    const head = git(['rev-parse', 'HEAD']);
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const treeSha = git(['rev-parse', `${head}^{tree}`]);
+    // audit-file es un directorio existente: append falla.
+    const auditFile = cwd;
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { object: { sha: mainSha } },
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+      'POST repos/o/r/git/trees': { sha: treeSha },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
+      'POST repos/o/r/pulls': { number: 5, html_url: 'https://github.com/o/r/pull/5' },
+    });
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(0);
+      const joined = errSpy.mock.calls.map((args) => String(args[0])).join(' ');
+      expect(joined).toContain('No se pudo escribir el audit log');
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--json con reconcile cambiado emite campo reconciled en stdout y evidencia en stderr', async () => {
+    // Remoto main = C1 (ancestro de HEAD de feature/x). origin/main local = C0 (desactualizado).
+    execFileSync('git', ['init', '-b', 'main'], { cwd, stdio: 'pipe' });
+    execFileSync('git', ['config', 'user.email', 't@t.com'], { cwd, stdio: 'pipe' });
+    execFileSync('git', ['config', 'user.name', 'T'], { cwd, stdio: 'pipe' });
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/o/r.git'], { cwd, stdio: 'pipe' });
+    commit('inicial');        // C0
+    const c0 = git(['rev-parse', 'main']);
+    commit('avance en main'); // C1, remoto de main (ancestro de feature/x)
+    const remoteMain = git(['rev-parse', 'main']);
+    execFileSync('git', ['checkout', '-b', 'feature/x'], { cwd, stdio: 'pipe' });
+    commit('A');
+    commit('B');              // HEAD = B, sobre C1
+    const head = git(['rev-parse', 'HEAD']);
+    execFileSync('git', ['checkout', 'main'], { cwd, stdio: 'pipe' });
+    // origin/main apunta a C0 (desactualizado vs remoto C1).
+    execFileSync('git', ['update-ref', 'refs/remotes/origin/main', c0], { cwd, stdio: 'pipe' });
+    execFileSync('git', ['checkout', 'feature/x'], { cwd, stdio: 'pipe' });
+
+    const commitASha = git(['rev-parse', 'HEAD~1']);
+    const treeSha = git(['rev-parse', `${head}^{tree}`]);
+    const calls = fakeGH({
+      'GET repos/o/r/git/ref/heads/main': { object: { sha: remoteMain } },
+      'GET repos/o/r/git/matching-refs/heads/feature/x': [],
+      'GET repos/o/r/git/ref/heads/feature/x': { object: { sha: head }, ref: 'refs/heads/feature/x' },
+      'POST repos/o/r/git/blobs': { sha: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' },
+      'POST repos/o/r/git/trees': { sha: treeSha },
+      'POST repos/o/r/git/commits': (body) => ({ sha: body.message.startsWith('A') ? commitASha : head }),
+      'POST repos/o/r/git/refs': { object: { ref: 'refs/heads/feature/x', sha: head } },
+      'GET repos/o/r/pulls?state=open&head=o%3Afeature%2Fx&base=main': [],
+      'POST repos/o/r/pulls': { number: 1, html_url: 'u' },
+    });
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', branch: 'feature/x', base: 'main', apply: true, json: true, noVerify: true, reason: 'test', 'audit-file': path.join(cwd, 'audit.jsonl') });
+      expect(code).toBe(0);
+      const stdout = logSpy.mock.calls.map((args) => String(args[0])).join('\n');
+      const stderr = errSpy.mock.calls.map((args) => String(args[0])).join('\n');
+      // stdout: UN solo documento JSON (pretty-print multi-línea) con reconciled
+      const planDoc = JSON.parse(stdout);
+      expect(planDoc.reconciled).toEqual({ changed: true, remoteBaseSha: remoteMain });
+      // stderr: contiene la evidencia de reconcile
+      expect(stderr).toContain('reconciliada');
+    } finally {
+      logSpy.mockRestore();
+      errSpy.mockRestore();
+    }
   });
 });

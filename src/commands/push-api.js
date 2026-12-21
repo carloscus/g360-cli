@@ -11,6 +11,7 @@ import { buildPlan, resolveSlug } from '../lib/apipush/plan.js';
 import { publish, reconcileBaseTrackingRef, verifyRemoteRef, updateBranchTrackingRef } from '../lib/apipush/publish.js';
 import { ensurePr } from '../lib/apipush/pr.js';
 import { ghApi, ghUser, redactToken } from '../lib/apipush/gh-shell.js';
+import { resolveAuditFile, appendAuditLog } from '../lib/apipush/audit.js';
 
 /**
  * @param {Object} options
@@ -31,9 +32,12 @@ export async function pushApi(options = {}) {
     verify,
     'no-verify': noVerifyOpt,
     json = false,
+    reason,
+    'audit-file': auditFile,
   } = options;
 
   const doPr = noPr === true ? false : pr;
+  // Detección de --no-verify (igual que hoy) + nueva opción reason.
   const noVerify = noVerifyOpt === true || options.noVerify === true || options.verify === false;
   const cwd = path.resolve(dir);
 
@@ -41,30 +45,91 @@ export async function pushApi(options = {}) {
   // logErr escribe a stderr SIEMPRE, incluso con --json, para no silenciar
   // errores ni evidencia cuando la salida JSON va a stdout.
   const logErr = (msg) => console.error(chalk.red(msg));
-  // Evidencia de verify-remote: stdout si no es JSON, stderr si es JSON (para
-  // no contaminar el documento JSON del plan en stdout).
+  // Evidencia de verify-remote/reconcile: stdout si no es JSON, stderr si es JSON
+  // (para no contaminar el documento JSON del plan en stdout).
   const logEvidence = (msg) => { if (json) console.error(msg); else console.log(msg); };
+
+  // Gate C: --no-verify exige --reason. Se evalúa ANTES de ghUser() y de
+  // cualquier llamada API/gh; aplica tb a dry-run. Este error de uso NO llama
+  // API y NO escribe audit.
+  if (noVerify) {
+    const reasonText = String(reason ?? '').trim();
+    if (!reasonText) {
+      logErr('❌ --no-verify requiere --reason <texto>. Ejemplo: --no-verify --reason "publicación aprobada por ...".');
+      return 1;
+    }
+  }
+
+  const noVerifyReason = noVerify ? String(reason ?? '').trim() : null;
+
+  // Auditoría: solo se escribe si apply === true (y pasó el gate C), exactamente
+  // una línea en un finally único (caminos con return incluidos).
+  const auditEntry = {
+    ts: new Date().toISOString(),
+    actor: null,
+    repo: null,
+    branch: null,
+    base,
+    remotePrevSha: { base: null, branch: null },
+    sha: null,
+    commits: 0,
+    verifyCmd: null,
+    verifyResult: 'not-run',
+    ff: !!ff,
+    noVerify,
+    noVerifyReason,
+    pr: null,
+    mode: 'apply',
+    outcome: 'noop',
+    error: null,
+  };
+
+  const writeAudit = async () => {
+    if (!apply) return;
+    let auditPath;
+    try {
+      auditPath = resolveAuditFile(auditFile);
+      appendAuditLog(auditPath, { ...auditEntry });
+    } catch (err) {
+      const msg = redactToken(err.message || String(err));
+      const target = auditPath ?? auditFile ?? '<default>';
+      console.error(`⚠️ No se pudo escribir el audit log ${target}: ${msg}. El resultado de la publicación no cambia.`);
+    }
+  };
 
   try {
     // Preflight de identidad (ADV-06): gh api user. Nunca imprime token.
-    await ghUser();
+    // Capturá el resultado para el audit (actor).
+    const user = await ghUser();
+    auditEntry.actor = user?.login ?? null;
 
     const slug = resolveSlug(cwd, repo);
+    auditEntry.repo = slug;
     const owner = slug.split('/')[0];
 
     // Reconciliar el tracking ref de la base con el remoto (solo --apply).
     // Iguala refs/remotes/origin/<base> al SHA remoto antes de que buildPlan lo
     // lea. Idempotente: si ya coincide, no cambia nada. Nunca toca refs/heads/*.
+    let reconciled = null;
     if (apply === true) {
-      const reconciled = await reconcileBaseTrackingRef({ cwd, slug, base, gh: ghApi });
+      reconciled = await reconcileBaseTrackingRef({ cwd, slug, base, gh: ghApi });
       if (reconciled.changed) {
-        log(`🔁 Base ${base} reconciliada con el remoto (${reconciled.remoteBaseSha.substring(0, 7)}).`);
+        // D2: el aviso de reconcile usa logEvidence (stdout si no json, stderr si json).
+        logEvidence(`🔁 Base ${base} reconciliada con el remoto (${reconciled.remoteBaseSha.substring(0, 7)}).`);
       }
     }
 
     // --branch se pasa como NOMBRE (default = rama actual resuelta por buildPlan vía symbolic-ref).
     const plan = buildPlan({ cwd, repo: slug, branch, base, dryRun: !apply, verify, noVerify, ff, pr: doPr, prTitle, prBody });
     Object.assign(plan, { slug, owner });
+
+    auditEntry.branch = plan.branchName ?? null;
+    auditEntry.commits = plan.commits.length;
+    auditEntry.verifyCmd = plan.verifyCmd ?? null;
+    auditEntry.remotePrevSha = {
+      base: reconciled?.remoteBaseSha ?? null,
+      branch: plan.remoteDestSha ?? null,
+    };
 
     if (json) {
       console.log(JSON.stringify({
@@ -76,6 +141,10 @@ export async function pushApi(options = {}) {
         commits: plan.commits.length,
         empty: plan.empty,
         verifyCmd: plan.verifyCmd,
+        // D2: campo reconciled solo bajo --apply, aditivo.
+        reconciled: apply
+          ? { changed: !!reconciled?.changed, remoteBaseSha: reconciled?.remoteBaseSha ?? null }
+          : null,
       }, null, 2));
     } else {
       console.log(chalk.bold.cyan(`\n🚀 g360 push-api — ${plan.dryRun ? 'DRY-RUN' : 'APPLY'}\n`));
@@ -88,11 +157,13 @@ export async function pushApi(options = {}) {
     }
 
     if (plan.empty) {
+      auditEntry.outcome = 'noop';
       log('No hay commits para publicar (rango vacío).');
       return 0;
     }
 
     if (!apply) {
+      auditEntry.outcome = 'noop';
       log('Dry-run completo: no se hicieron escrituras remotas.');
       return 0;
     }
@@ -104,24 +175,33 @@ export async function pushApi(options = {}) {
         const shell = process.platform === 'win32' ? 'cmd.exe' : 'sh';
         const flag = process.platform === 'win32' ? '/c' : '-c';
         execFileSync(shell, [flag, plan.verifyCmd], { cwd, stdio: 'pipe', encoding: 'utf8' });
+        auditEntry.verifyResult = 'passed';
         log('✅ Verificación pasó.');
       } catch (verErr) {
+        auditEntry.verifyResult = 'failed';
         logErr(`❌ Verificación falló: ${verErr.message}. No se publica.`);
         return 1;
       }
+    } else if (noVerify) {
+      auditEntry.verifyResult = 'skipped';
     }
 
     // Publicar (solo --apply).
     const result = await publish(plan, ghApi, { apply: true, remoteDestSha: plan.remoteDestSha });
     if (result.skipped) {
+      auditEntry.outcome = 'already-published';
       log(`✅ La rama remota ya apunta a HEAD (${result.sha.substring(0,7)}). Nada que subir.`);
     } else {
+      auditEntry.outcome = 'published';
       log(`✅ Ref publicada: ${result.ref} → ${result.sha.substring(0,7)}`);
     }
 
     // Verificar la ref remota tras publicar (aplica a todos los caminos que
     // publican, incluido skipped/idempotente). No muta nada remoto.
+    // sha solo se confirma si publicado Y verificado: se asigna justo después
+    // de que verifyRemoteRef resulte OK, nunca antes.
     const verifyInfo = await verifyRemoteRef(plan, ghApi, plan.head);
+    auditEntry.sha = plan.head;
     logEvidence(`✅ Ref remota verificada: refs/heads/${plan.branchName} → ${plan.head} (GET ${verifyInfo.endpoint}).`);
 
     // Igualar el tracking ref local al SHA remoto verificado.
@@ -130,6 +210,7 @@ export async function pushApi(options = {}) {
     // PR opcional (ADV-003: continuar con PR si ref idempotente).
     if (doPr) {
       const prRes = await ensurePr(plan, ghApi, plan.head);
+      auditEntry.pr = prRes ? { number: prRes.number, url: prRes.htmlUrl ?? null } : null;
       if (prRes.existing) {
         log(`ℹ️  PR ya existe: #${prRes.number} ${prRes.htmlUrl}`);
       } else {
@@ -142,7 +223,9 @@ export async function pushApi(options = {}) {
     log('\n✅ push-api completado.');
     return 0;
   } catch (err) {
-    const msg = redactToken(err.message || String(err));
+    auditEntry.outcome = 'failed';
+    auditEntry.error = redactToken(err.message || String(err));
+    const msg = auditEntry.error;
     if (err.isPrecondition || err.name === 'PreconditionError') {
       logErr(`❌ Precondición: ${msg}`);
     } else if (err.name === 'PublishError') {
@@ -151,5 +234,9 @@ export async function pushApi(options = {}) {
       logErr(`❌ ${msg}`);
     }
     return 1;
+  } finally {
+    if (apply === true) {
+      await writeAudit();
+    }
   }
 }

@@ -20,7 +20,7 @@ function esSha40(sha) {
 /**
  * Error de publicación con contexto de qué paso falló y si se tocó la ref.
  */
-class PublishError extends Error {
+export class PublishError extends Error {
   constructor(message, { step, refTouched = false, retryable = false } = {}) {
     super(message);
     this.name = 'PublishError';
@@ -44,8 +44,16 @@ export async function publish(plan, gh, opts = {}) {
   const branch = plan.branchName;
 
   // Paso 1: GET /repos/{slug}/git/ref/heads/<base> → comparar con origin/<base> local.
+  // D3: validar que la respuesta traiga un object.sha válido (40 hex) antes de
+  // usarlo, para lanzar PublishError (step ref-base) en vez de TypeError.
   const remoteBase = await gh(`repos/${slug}/git/ref/heads/${plan.base}`, 'GET');
-  const remoteBaseShaValue = remoteBase.object.sha;
+  const remoteBaseShaValue = remoteBase && remoteBase.object ? remoteBase.object.sha : undefined;
+  if (!esSha40(remoteBaseShaValue)) {
+    throw new PublishError(
+      `No se pudo leer un SHA remoto válido para la base ${plan.base} (GET repos/${slug}/git/ref/heads/${plan.base}): respuesta sin object.sha válido.`,
+      { step: 'ref-base' }
+    );
+  }
   if (remoteBaseShaValue !== plan.baseSha) {
     throw new PublishError(
       `SHA remoto de ${plan.base} (${remoteBaseShaValue.substring(0,7)}) != origin/${plan.base} local (${plan.baseSha.substring(0,7)}).`,

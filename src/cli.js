@@ -566,7 +566,9 @@ program
   .option('--pr-body <texto>', 'Cuerpo del PR (default: resumen determinista de commits del rango)')
   .option('--ff', 'Permitir fast-forward de una rama remota existente')
   .option('--verify <comando>', 'Comando de verificación del repo; debe pasar antes de publicar')
-  .option('--no-verify', 'Omitir verificación (explícito; se advierte)')
+  .option('--no-verify', 'Omitir verificación (requiere --reason; se advierte)')
+  .option('--reason <texto>', 'Motivo obligatorio cuando se usa --no-verify')
+  .option('--audit-file <ruta>', 'Ruta del audit JSONL; default ~/.g360/logs/push-api-audit.jsonl')
   .option('--json', 'Salida JSON (plan o resultado)')
   .action(async (options) => {
     const code = await pushApi(options);
