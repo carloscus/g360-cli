@@ -43,6 +43,7 @@ const contracts = lazy('./commands/contracts.js', 'contracts');
 const mcp = lazy('./commands/mcp.js', 'mcp');
 const memory = lazy('./commands/memory.js', 'memory');
 const pushApi = lazy('./commands/push-api.js', 'pushApi');
+const syncCheck = lazy('./commands/sync-check.js', 'syncCheck');
 const report = lazy('./commands/report.js', 'report');
 
 // Comando config (no requiere archivo separado)
@@ -576,6 +577,17 @@ program
   .action(async (options) => {
     const code = await pushApi(options);
     process.exitCode = code;
+  });
+
+program
+  .command('sync-check')
+  .description('Auditoría read-only de drift local↔remoto por API (GitHub). Exit 0 ok / 1 drift / 2 error.')
+  .option('-d, --dir <ruta>', 'Repo/raíz ecosistema/carpeta projects', '.')
+  .option('--ecosystem', 'Auditar todos los repos bajo <dir>/projects (o <dir> si basename es projects)', false)
+  .option('--json', 'Salida JSON pura en stdout', false)
+  .action(async (options) => {
+    const code = await syncCheck(options);
+    if (typeof code === 'number') process.exitCode = code;
   });
 
 program.parse();

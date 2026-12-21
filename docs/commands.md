@@ -868,6 +868,208 @@ g360 push-api --json
 
 ---
 
+### `g360 sync-check`
+
+Auditoría **read-only** de drift local↔remoto por GitHub REST API. Compara las
+ramas locales y las remotas (obtenidas vía `gh api GET repos/{slug}/branches`)
+sin hacer fetch, push, ni escritura alguna. Exit codes: `0` ok / `1` drift /
+`2` error.
+
+```bash
+g360 sync-check [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `-d, --dir <ruta>` | Repo git, raíz del ecosistema o carpeta `projects` | `.` |
+| `--ecosystem` | Auditar todos los repos bajo `<dir>/projects` (o `<dir>` si su basename es `projects`) | `false` |
+| `--json` | Salida JSON pura en stdout (un solo documento) | `false` |
+
+**Target (modo repo, sin `--ecosystem`):**
+
+- `--dir`/cwd se resuelve con `git rev-parse --show-toplevel`. Si falla → error
+  global `REPO_NO_VALIDO` (exit 2).
+
+**Target (modo ecosystem, con `--ecosystem`):**
+
+- Si basename(`--dir`) === `projects` → se usa esa carpeta.
+- Si no, se asciende desde `--dir`/cwd buscando un subdirectorio `projects`
+  existente. Si no se encuentra → error global `PROJECTS_NO_ENCONTRADO` (exit 2).
+- Se descubren solo **hijos inmediatos** no ocultos (no empiezan con `.`),
+  se excluye `.trees`, que tengan entrada `.git` (archivo o dir) y que
+  validen con `git rev-parse --show-toplevel` == el hijo (normalizado,
+  case-insensitive en win32). Se ordenan por nombre.
+- Si 0 repos → error global `SIN_REPOS` (exit 2).
+
+**Allowlist read-only (estricto):**
+
+- API: solo `ghApi(endpoint, 'GET')` (`gh api <endpoint> --method GET`).
+- Git local permitido: `rev-parse --show-toplevel`, `rev-parse --symbolic --branches`
+  (nombres cortos, se acepta `refs/heads/x` y se quita el prefijo),
+  `rev-parse --verify --quiet `, `symbolic-ref --quiet --short HEAD`,
+  `config --get remote.origin.url`, `config --null --get-regexp
+  ^branch\..*\.(remote|merge)$`, `status --porcelain=v1 -z --untracked-files=all`,
+  `rev-list --count <rango>` y `cat-file -e ^{commit}` (vía `objectExists`).
+- Prohibido: fetch, push, remote, update-ref, for-each-ref, show-ref, métodos
+  no-GET, escrituras. Las llamadas propias de sync-check usan
+  `GIT_OPTIONAL_LOCKS=0` (y `status` no refresca el index).
+
+**Slug (F-10):**
+
+- Se lee `git config --get remote.origin.url`. Se parsea solo GitHub:
+  `https://[user[:pass]@]github.com/owner/repo(.git)?`,
+  `ssh://git@github.com/owner/repo(.git)?`,
+  `git@github.com:owner/repo(.git)?`. Se quitan credenciales y se normaliza
+  `.git`/slash final. Otro host o no parseable → error de repo `SLUG_INVALIDO`.
+- Nunca se incluye la URL cruda en mensajes ni JSON (solo `redactToken` para
+  detalles de error). No se llama `GET /repos/{owner}/{repo}`.
+
+**Ramas remotas (F-03/F-12):**
+
+- `GET repos/{slug}/branches?per_page=100&page=N` desde page=1. Cada item:
+  `name` string no vacío y `commit.sha` de 40 hex lowercase. Si `ghApi` devuelve
+  `null`/no-array → `RESPUESTA_API_INVALIDA`.
+- Paginar: seguir solo si la página trajo exactamente 100; detener si <100;
+  tope duro 50 páginas → `API_PAGINACION_EXCEDIDA`.
+- Dedupe: mismo nombre+mismo SHA → uno; mismo nombre+distinto SHA →
+  `RESPUESTA_API_INVALIDA`.
+- Errores `ghApi`: el `exitCode` es el del proceso `gh`, no el HTTP. Se extrae
+  HTTP con `/\bHTTP\s+(\d{3})\b/` sobre `err.message`/`err.stderr`. Mapeo a
+  `API_ERROR` (mensaje redactado con `redactToken`); 403/429 → límite/denegación;
+  404 → repo inaccesible/slug. Sin reintentos propios (ghApi ya reintenta GET
+  ≤3).
+
+**Inspección local + tracking (F-07/F-08/F-09):**
+
+- Ramas locales: `rev-parse --symbolic --branches` (nombres cortos).
+- Rama actual: `symbolic-ref --quiet --short HEAD`; si falla dentro de repo
+  válido ⇒ detached (`ramaActual:null`, `headDetached:true`, no es error).
+- Repo vacío/unborn: `symbolic-ref` devuelve nombre (p.ej. `main`) sin ramas
+  locales; si el remoto tiene ramas → cada una `solo-remota` (drift); si remoto
+  vacío → `ok` con `ramas` que contiene `main` (`presencia:'ausente'`,
+  `estado:'ok'`) y la vista `main` con `presencia:'ausente'`.
+- Dirty: `status --porcelain=v1 -z --untracked-files=all` con
+  `GIT_OPTIONAL_LOCKS=0`; salida no vacía → `dirty:true`; fallo → error de repo
+  y `dirty:null`.
+- Tracking: `config --null --get-regexp '^branch\..*\.(remote|merge)$'`.
+  Formato real: `clave CRLF valor` terminada en NUL
+  (`branch.main.remote\r\norigin\0branch.main.merge\r\nrefs/heads/main\0`).
+  Parseo: split por `\0`, en cada entrada split en el primer newline;
+  ignorar vacías; exit 1/sin entradas → mapa vacío (no error). Rama por sufijo
+  (`.remote`/`.merge` tras `branch.`); soporta ramas con puntos y `/`
+  (`feat/x.y`).
+- `tracking.configurado` = `remote === 'origin' && merge === 'refs/heads/<rama>'`.
+  `tracking.ref` = `refs/remotes/origin/<rama>`; `tracking.sha` =
+  `refSha(cwd, ref)` (null si no existe); `coincideRemoto` =
+  `sha != null && sha === remotoSha`.
+- Estado de rama: `ok` si presencia ambos && localSha===remotoSha &&
+  tracking.configurado && tracking.sha===remotoSha. `drift` si solo-local/
+  solo-remota, SHA distintos verificables, o tracking faltante/stale (aun con
+  localSha===remotoSha). `no-verificable` si ambos && SHA distintos &&
+  `!objectExists(cwd, remotoSha)` (ahead/behind null; motivos
+  `['SHA_DIFERENTE','NO_VERIFICABLE', ...tracking]`; cuenta como drift).
+- Ahead/behind cuando verificable: `ahead = rev-list --count
+  <remotoSha>..<localSha>`, `behind = rev-list --count <localSha>..<remotoSha>`.
+  Si rev-list falla pese al guard → error de repo. Solo-local/solo-remota:
+  ahead/behind null.
+- Motivos: `SOLO_LOCAL`, `SOLO_REMOTA`, `SHA_DIFERENTE`, `NO_VERIFICABLE`,
+  `TRACKING_FALTANTE` (no configurado), `TRACKING_STALE` (configurado pero ref
+  sha != remotoSha, incl. null).
+
+**`main` (F-04):**
+
+- Siempre presente en cada repo; se analiza con las mismas reglas. Si ausente
+  en ambos lados → `presencia:'ausente'`, `estado:'ok'`, sha/atrás null,
+  tracking `{configurado:false,remote:null,merge:null,ref:null,sha:null,
+  coincideRemoto:false}`, `motivos:[]`.
+- `ramas` incluye main junto al resto (orden por nombre, duplicado intencional
+  documentado: la vista `main` se cuenta una sola vez). Main no duplica el
+  conteo de `noVerificables`.
+
+**Repo:**
+
+- `error` si falló lectura necesaria (slug/API/git/rev-list/status): guardar
+  `error:{codigo,mensaje}`, conservar `ramaActual/dirty` si se conocieron
+  (`dirty:null` si status falló), `ramas:[]` si la API falló.
+- Si no: `drift` si `dirty` o alguna rama/main no ok; si no `ok`.
+
+**Global / salida:**
+
+- Secuencial por repo. `estado` global: `error` si algún repo error (gana a
+  drift), `drift` si algún drift, si no `ok`. Exit 2/1/0. En `--ecosystem` se
+  continúa con los demás repos tras un error.
+- `resumen: { repos, ok, drift, noVerificables, errores }`: repos total;
+  ok/drift/errores = conteo de repos por estado; noVerificables = total de ramas
+  (excluyendo la vista `main` duplicada) con estado `no-verificable`.
+
+**Salida humana (no-json):**
+
+```
+🔍 g360 sync-check — repo|ecosystem
+Objetivo: <ruta>
+
+[ok|drift|error] <nombre> (<slug|sin slug>)
+  Árbol sucio: sí|no|desconocido
+  <rama>: presencia=<ambos|solo-local|solo-remota>; ahead=<n|->; behind=<n|->; tracking=<ok|faltante|stale|n/a>; estado=<ok|drift|no-verificable>
+  no verificable: el SHA remoto no existe localmente
+...
+  [error: <codigo>: <mensaje>]  ← si doc.error global (p.ej. tras "Objetivo:")
+Resumen: N repos · X ok · Y drift · Z no verificables · E errores
+✅ Sin drift. | ⚠️ Drift detectado. | ❌ Error: la auditoría no se completó.
+```
+
+- tracking humano: `n/a` si presencia!=ambos; `faltante` si !configurado;
+  `stale` si configurado y tracking.sha!==remotoSha; `ok` si coincide.
+- Repo con error: línea `  error: <codigo>: <mensaje>`; continuar el resto.
+- Última línea: si estado error → `❌ Error: la auditoría no se completó.`
+  (aunque haya drift); si drift → `⚠️ Drift detectado.`; si ok →
+  `✅ Sin drift.`
+
+**Salida `--json`:**
+
+Una sola llamada `console.log(JSON.stringify(doc))` a stdout con TODO el
+documento (sin banners/logs). Esquema:
+
+- top-level: `schemaVersion:1`, `comando:'sync-check'`, `modo:'repo'|'ecosystem'`,
+  `objetivo`, `estado`, `resumen`, `repos`, `error:null|{codigo,mensaje}`.
+- repo: `nombre, ruta, slug (string|null), estado, ramaActual (string|null),
+  headDetached, dirty (bool|null), ramas, main, error (null|{codigo,mensaje})`.
+- rama: `nombre, presencia:'ambos'|'solo-local'|'solo-remota' (main admite
+  'ausente'), estado:'ok'|'drift'|'no-verificable', localSha, remotoSha,
+  ahead (number|null), behind (number|null),
+  tracking:{configurado,remote,merge,ref,sha,coincideRemoto}, motivos:[]`.
+- Errores manejados quedan dentro del JSON (no stderr requerido).
+
+**Códigos de error:** `SIN_REPOS`, `PROJECTS_NO_ENCONTRADO`, `REPO_NO_VALIDO`,
+`SLUG_INVALIDO`, `GIT_ERROR`, `API_ERROR`, `RESPUESTA_API_INVALIDA`,
+`API_PAGINACION_EXCEDIDA`.
+
+**Ejemplos:**
+
+```bash
+# Repo actual (modo repo)
+g360 sync-check
+
+# Otro repo
+g360 sync-check -d ../otro-repo
+
+# Todo el ecosystem bajo cwd/projects
+g360 sync-check --ecosystem
+
+# Ecosystem bajo una ruta dada
+g360 sync-check --dir C:\ruta\G360-ecosystem --ecosystem
+
+# Salida JSON para CI
+g360 sync-check --json --ecosystem
+```
+
+**Read-only:** ningún comando modifica el working tree, el index ni los refs
+locales/remotos. Solo lectura.
+
+---
+
 ### `g360 agents`
 
 Genera (o actualiza) el `AGENTS.md` de un repo con el comando de verificación
