@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
-import { redactToken } from './gh-shell.js';
+import { redactToken, createGhApi } from './gh-shell.js';
 
 vi.mock('node:child_process', () => ({
   execFileSync: vi.fn(),
@@ -13,6 +13,33 @@ vi.mock('node:child_process', () => ({
 
 import { execFileSync } from 'node:child_process';
 import { ghApi } from './gh-shell.js';
+
+// ---- Helpers para los tests de reintentos (sin red, exec/sleep/random falsos) ----
+
+function httpError(status, msg = `gh: error (HTTP ${status})`) {
+  const e = new Error(msg);
+  e.status = status;
+  e.stderr = msg;
+  return e;
+}
+
+function networkError(code) {
+  const e = new Error(`network ${code}`);
+  e.code = code;
+  return e;
+}
+
+function fakeExec(responses) {
+  let calls = 0;
+  const exec = (..._args) => {
+    calls += 1;
+    const resp = responses[calls - 1];
+    if (resp instanceof Error) throw resp;
+    return resp;
+  };
+  exec.calls = () => calls;
+  return exec;
+}
 
 describe('gh-shell', () => {
   beforeEach(() => {
@@ -75,6 +102,132 @@ describe('gh-shell', () => {
         expect(thrown.message).toContain('***REDACTED***');
         expect(thrown.message).toContain('remote error');
         expect(thrown.message).not.toContain('ghp_999');
+      }
+    });
+  });
+
+  describe('ghApi con createGhApi (retry/backoff)', () => {
+    it('retry GET 429 hasta 3 intentos: 3 llamadas, sleeps [250, 500], resultado OK', () => {
+      const sleep = vi.fn();
+      const exec = fakeExec([httpError(429), httpError(429), '{"ok":true}']);
+      const api = createGhApi({ exec, sleep, random: () => 0.5 });
+      const res = api('repos/o/r/git/ref/heads/main', 'GET');
+      expect(res).toEqual({ ok: true });
+      expect(exec.calls()).toBe(3);
+      expect(sleep.mock.calls.map((c) => c[0])).toEqual([250, 500]);
+    });
+
+    it('retry GET 5xx (HTTP 503) hasta 3 intentos', () => {
+      const sleep = vi.fn();
+      const exec = fakeExec([httpError(503), httpError(503), '{"ok":true}']);
+      const api = createGhApi({ exec, sleep, random: () => 0.5 });
+      const res = api('repos/o/r/git/ref/heads/main', 'GET');
+      expect(res).toEqual({ ok: true });
+      expect(exec.calls()).toBe(3);
+      expect(sleep.mock.calls.map((c) => c[0])).toEqual([250, 500]);
+    });
+
+    it('retry error de red (ECONNRESET) en GET y en POST repos/.../git/blobs', () => {
+      // GET con ECONNRESET.
+      {
+        const sleep = vi.fn();
+        const exec = fakeExec([networkError('ECONNRESET'), networkError('ECONNRESET'), '{"ok":true}']);
+        const api = createGhApi({ exec, sleep, random: () => 0.5 });
+        const res = api('repos/o/r/git/ref/heads/main', 'GET');
+        expect(res).toEqual({ ok: true });
+        expect(exec.calls()).toBe(3);
+        expect(sleep.mock.calls.map((c) => c[0])).toEqual([250, 500]);
+      }
+      // POST blobs con ECONNRESET.
+      {
+        const sleep = vi.fn();
+        const exec = fakeExec([networkError('ECONNRESET'), networkError('ECONNRESET'), '{"sha":"abc"}']);
+        const api = createGhApi({ exec, sleep, random: () => 0.5 });
+        const res = api('repos/o/r/git/blobs', 'POST', { content: 'abc' });
+        expect(res).toEqual({ sha: 'abc' });
+        expect(exec.calls()).toBe(3);
+      }
+    });
+
+    it.each([
+      ['HTTP 404 no reintenta (GET)', httpError(404), 'GET', 'repos/o/r/git/ref/heads/main'],
+      ['HTTP 422 no reintenta (POST)', httpError(422), 'POST', 'repos/o/r/git/refs'],
+      ['HTTP 400 con stderr tipo red NO reintenta (GET)', (() => { const e = httpError(400, 'gh: Bad Request (HTTP 400)'); e.stderr = 'gh: Bad Request (HTTP 400) — connection reset'; return e; })(), 'GET', 'repos/o/r/git/ref/heads/main'],
+    ])('%s: 1 intento y conserva exitCode/stderr', (_label, err, method, endpoint) => {
+      const sleep = vi.fn();
+      const exec = fakeExec([err]);
+      const api = createGhApi({ exec, sleep });
+      try {
+        api(endpoint, method);
+        expect(false).toBe(true);
+      } catch (thrown) {
+        expect(exec.calls()).toBe(1);
+        expect(sleep).not.toHaveBeenCalled();
+        expect(thrown.exitCode).toBe(err.status);
+        expect(thrown.message).toContain(`HTTP ${err.status}`);
+      }
+    });
+
+    it('POST repos/.../git/refs con HTTP 500 NO reintenta (1 intento)', () => {
+      const sleep = vi.fn();
+      const exec = fakeExec([httpError(500)]);
+      const api = createGhApi({ exec, sleep });
+      try {
+        api('repos/o/r/git/refs', 'POST', { ref: 'refs/heads/main', sha: 'aaa' });
+        expect(false).toBe(true);
+      } catch (thrown) {
+        expect(exec.calls()).toBe(1);
+        expect(sleep).not.toHaveBeenCalled();
+        expect(thrown.exitCode).toBe(500);
+      }
+    });
+
+    it('PATCH repos/.../git/refs/heads/main no reintenta (1 intento)', () => {
+      const sleep = vi.fn();
+      const exec = fakeExec([httpError(500)]);
+      const api = createGhApi({ exec, sleep });
+      try {
+        api('repos/o/r/git/refs/heads/main', 'PATCH', { sha: 'aaa', force: false });
+        expect(false).toBe(true);
+      } catch (thrown) {
+        expect(exec.calls()).toBe(1);
+        expect(sleep).not.toHaveBeenCalled();
+        expect(thrown.exitCode).toBe(500);
+      }
+    });
+
+    it('POST repos/.../pulls no reintenta (1 intento)', () => {
+      const sleep = vi.fn();
+      const exec = fakeExec([httpError(500)]);
+      const api = createGhApi({ exec, sleep });
+      try {
+        api('repos/o/r/pulls', 'POST', { title: 't', head: 'h', base: 'main' });
+        expect(false).toBe(true);
+      } catch (thrown) {
+        expect(exec.calls()).toBe(1);
+        expect(sleep).not.toHaveBeenCalled();
+        expect(thrown.exitCode).toBe(500);
+      }
+    });
+
+    it('error final tras 3 fallos incluye método, endpoint, intentos y mensaje original; token redactado', () => {
+      const sleep = vi.fn();
+      const exec = fakeExec([httpError(429, 'gh: rate limited ghp_123456'), httpError(429), httpError(429)]);
+      const api = createGhApi({ exec, sleep, random: () => 0.5 });
+      try {
+        api('repos/o/r/git/ref/heads/main', 'GET');
+        expect(false).toBe(true);
+      } catch (thrown) {
+        expect(exec.calls()).toBe(3);
+        expect(sleep.mock.calls.map((c) => c[0])).toEqual([250, 500]);
+        expect(thrown.exitCode).toBe(429);
+        expect(thrown.message).toContain('GET repos/o/r/git/ref/heads/main');
+        expect(thrown.message).toContain('tras 3 intentos');
+        expect(thrown.message).toContain('rate limited');
+        expect(thrown.message).toContain('reintentable');
+        expect(thrown.message).not.toContain('ghp_');
+        expect(thrown.message).toContain('***REDACTED***');
+        expect(thrown.stderr).toBeDefined();
       }
     });
   });

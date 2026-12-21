@@ -8,6 +8,7 @@
 
 import { treeOf, objectExists, refSha, updateRef } from './git-objects.js';
 import { PreconditionError } from './plan.js';
+import { redactToken } from './gh-shell.js';
 
 /**
  * SHA válido de 40 caracteres hex (commit/object de git).
@@ -31,14 +32,15 @@ export class PublishError extends Error {
 }
 
 /**
- * Ejecuta la secuencia de publicación.
+ * Ejecuta la secuencia de publicación (solo --apply; el caller decide aplicar
+ * o no antes de invocar; `apply` se ignora internamente para retrocompatibilidad
+ * con callers que aún lo pasen).
  * @param {Object} plan - plan de buildPlan
  * @param {Function} gh - (endpoint, method, body) => Promise<res> (DI)
- * @param {Object} opts - { remoteMainSha, remoteDestSha, apply }
+ * @param {Object} opts - { remoteDestSha }
  * @returns {Promise<Object>} resultado
  */
 export async function publish(plan, gh, opts = {}) {
-  const { apply = false } = opts;
   const slug = plan.slug;
   const head = plan.head;
   const branch = plan.branchName;
@@ -88,11 +90,6 @@ export async function publish(plan, gh, opts = {}) {
       `La rama remota ${branch} ya existe en ${existing.object.sha.substring(0,7)} (local ${head.substring(0,7)}). Usa --ff para fast-forward o publica en otra rama.`,
       { step: 'ref-exists-diff' }
     );
-  }
-
-  // No --apply: dry-run terminó (solo lecturas GET).
-  if (!apply) {
-    return { step: 'dry-run-complete', published: false, commits: plan.commits.length };
   }
 
   // Subir blobs/trees/commits de todo el rango (más viejo → más nuevo), con asserts de SHA.
@@ -230,7 +227,13 @@ async function readBlob(cwd, sha) {
  */
 export async function reconcileBaseTrackingRef({ cwd, slug, base, gh }) {
   const endpoint = `repos/${slug}/git/ref/heads/${base}`;
-  const res = await gh(endpoint, 'GET');
+  let res;
+  try {
+    res = await gh(endpoint, 'GET');
+  } catch (err) {
+    const detalle = redactToken(err.message || String(err));
+    throw new PreconditionError(`No se pudo obtener el SHA remoto de la base ${base} desde ${endpoint}: ${detalle}`);
+  }
   if (!res || !res.object || typeof res.object.sha !== 'string' || !esSha40(res.object.sha)) {
     throw new PreconditionError(`No se pudo obtener el SHA remoto de la base ${base} desde ${endpoint}.`);
   }

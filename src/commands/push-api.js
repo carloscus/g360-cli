@@ -14,6 +14,83 @@ import { ghApi, ghUser, redactToken } from '../lib/apipush/gh-shell.js';
 import { resolveAuditFile, appendAuditLog } from '../lib/apipush/audit.js';
 
 /**
+ * Crea el objeto de entrada de auditoría con los 17 campos y sus defaults,
+ * `ts` al inicio y sin `sha` (se asigna solo tras verify-remote OK).
+ * @param {Object} params
+ * @param {string} params.base
+ * @param {boolean} params.ff
+ * @param {boolean} params.noVerify
+ * @param {string|null} params.noVerifyReason
+ * @returns {Object}
+ */
+function initAuditEntry({ base, ff, noVerify, noVerifyReason }) {
+  return {
+    ts: new Date().toISOString(),
+    actor: null,
+    repo: null,
+    branch: null,
+    base,
+    remotePrevSha: { base: null, branch: null },
+    sha: null,
+    commits: 0,
+    verifyCmd: null,
+    verifyResult: 'not-run',
+    ff: !!ff,
+    noVerify,
+    noVerifyReason,
+    pr: null,
+    mode: 'apply',
+    outcome: 'noop',
+    error: null,
+  };
+}
+
+/**
+ * Ejecuta `plan.verifyCmd` con el shell del sistema (cmd.exe en Windows, sh
+ * en el resto). Loguea los mismos mensajes de siempre y devuelve si pasó.
+ * @param {Object} plan
+ * @param {string} cwd
+ * @param {boolean} json
+ * @returns {Promise<{ok: boolean, err?: Error}>}
+ */
+async function runVerifyStep(plan, { cwd, json }) {
+  const { execFileSync } = await import('node:child_process');
+  const shell = process.platform === 'win32' ? 'cmd.exe' : 'sh';
+  const flag = process.platform === 'win32' ? '/c' : '-c';
+  const log = (msg) => { if (!json) console.log(msg); };
+  const logErr = (msg) => console.error(chalk.red(msg));
+  try {
+    execFileSync(shell, [flag, plan.verifyCmd], { cwd, stdio: 'pipe', encoding: 'utf8' });
+    log('✅ Verificación pasó.');
+    return { ok: true };
+  } catch (verErr) {
+    logErr(`❌ Verificación falló: ${verErr.message}. No se publica.`);
+    return { ok: false, err: verErr };
+  }
+}
+
+/**
+ * Escribe una línea de audit JSONL solo si apply === true. Si falla la
+ * escritura, avisa por stderr sin cambiar el resultado de la publicación.
+ * @param {string|undefined} auditFile
+ * @param {Object} auditEntry
+ * @param {boolean} apply
+ * @returns {Promise<void>}
+ */
+async function writeAudit(auditFile, auditEntry, apply) {
+  if (!apply) return;
+  let auditPath;
+  try {
+    auditPath = resolveAuditFile(auditFile);
+    appendAuditLog(auditPath, { ...auditEntry });
+  } catch (err) {
+    const msg = redactToken(err.message || String(err));
+    const target = auditPath ?? auditFile ?? '<default>';
+    console.error(`⚠️ No se pudo escribir el audit log ${target}: ${msg}. El resultado de la publicación no cambia.`);
+  }
+}
+
+/**
  * @param {Object} options
  * @returns {Promise<number>} Código de salida
  */
@@ -64,38 +141,7 @@ export async function pushApi(options = {}) {
 
   // Auditoría: solo se escribe si apply === true (y pasó el gate C), exactamente
   // una línea en un finally único (caminos con return incluidos).
-  const auditEntry = {
-    ts: new Date().toISOString(),
-    actor: null,
-    repo: null,
-    branch: null,
-    base,
-    remotePrevSha: { base: null, branch: null },
-    sha: null,
-    commits: 0,
-    verifyCmd: null,
-    verifyResult: 'not-run',
-    ff: !!ff,
-    noVerify,
-    noVerifyReason,
-    pr: null,
-    mode: 'apply',
-    outcome: 'noop',
-    error: null,
-  };
-
-  const writeAudit = async () => {
-    if (!apply) return;
-    let auditPath;
-    try {
-      auditPath = resolveAuditFile(auditFile);
-      appendAuditLog(auditPath, { ...auditEntry });
-    } catch (err) {
-      const msg = redactToken(err.message || String(err));
-      const target = auditPath ?? auditFile ?? '<default>';
-      console.error(`⚠️ No se pudo escribir el audit log ${target}: ${msg}. El resultado de la publicación no cambia.`);
-    }
-  };
+  const auditEntry = initAuditEntry({ base, ff, noVerify, noVerifyReason });
 
   try {
     // Preflight de identidad (ADV-06): gh api user. Nunca imprime token.
@@ -170,18 +216,9 @@ export async function pushApi(options = {}) {
 
     // Ejecutar verificación si se pidió.
     if (plan.verifyCmd) {
-      const { execFileSync } = await import('node:child_process');
-      try {
-        const shell = process.platform === 'win32' ? 'cmd.exe' : 'sh';
-        const flag = process.platform === 'win32' ? '/c' : '-c';
-        execFileSync(shell, [flag, plan.verifyCmd], { cwd, stdio: 'pipe', encoding: 'utf8' });
-        auditEntry.verifyResult = 'passed';
-        log('✅ Verificación pasó.');
-      } catch (verErr) {
-        auditEntry.verifyResult = 'failed';
-        logErr(`❌ Verificación falló: ${verErr.message}. No se publica.`);
-        return 1;
-      }
+      const verify = await runVerifyStep(plan, { cwd, json });
+      auditEntry.verifyResult = verify.ok ? 'passed' : 'failed';
+      if (!verify.ok) return 1;
     } else if (noVerify) {
       auditEntry.verifyResult = 'skipped';
     }
@@ -236,7 +273,7 @@ export async function pushApi(options = {}) {
     return 1;
   } finally {
     if (apply === true) {
-      await writeAudit();
+      await writeAudit(auditFile, auditEntry, apply);
     }
   }
 }

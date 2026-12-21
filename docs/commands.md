@@ -829,6 +829,11 @@ g360 push-api --json
 - El plan JSON (`--json`) incluye el campo aditivo `reconciled: { changed, remoteBaseSha }` solo bajo `--apply` (`null` en dry-run).
 - Tras publicar se verifica la ref remota (`verify-remote`) y se iguala el tracking ref local.
 
+**Reintentos de llamadas a `gh`:**
+- Las llamadas `GET` y las `POST` a `repos/{owner}/{repo}/git/{blobs,trees,commits}` se reintentan hasta 3 intentos (2 reintentos) con backoff+jitter (base 250 ms, factor 2, jitter [0.5, 1.5]) ante HTTP 429/5xx y errores de red (timeout, reset, DNS, etc.).
+- Nunca se reintentan: `POST` a `git/refs`, `PATCH` (cualquier endpoint), `POST` a `pulls`, ni cualquier otra mutación; tampoco se reintentan 4xx (incl. 422).
+- `gh api` no expone headers, por lo no se usa `Retry-After`.
+
 ---
 
 ### `g360 agents`

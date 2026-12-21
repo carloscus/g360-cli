@@ -10,8 +10,8 @@ import fs from 'fs-extra';
 import path from 'path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { publish, PublishError } from './publish.js';
-import { buildPlan } from './plan.js';
+import { publish, PublishError, reconcileBaseTrackingRef } from './publish.js';
+import { buildPlan, PreconditionError } from './plan.js';
 
 let cwd;
 const tmpDirs = [];
@@ -285,5 +285,19 @@ describe('publish', () => {
     try { await publish(plan, gh, { apply: true }); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(PublishError);
     expect(err.step).toBe('ref-base');
+  });
+
+  // --- Q-023b2 D1: envolver fallo de transporte de gh en reconcile ---
+  it('reconcileBaseTrackingRef: gh lanza → PreconditionError con endpoint y detalle (token redactado)', async () => {
+    await setupRepo();
+    const gh = async () => { throw new Error('boom ghp_123456'); };
+    let err;
+    try { await reconcileBaseTrackingRef({ cwd, slug: 'o/r', base: 'main', gh }); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(PreconditionError);
+    expect(err.isPrecondition).toBe(true);
+    expect(err.message).toContain('repos/o/r/git/ref/heads/main');
+    expect(err.message).toContain('boom');
+    expect(err.message).not.toContain('ghp_');
+    expect(err.message).toContain('***REDACTED***');
   });
 });

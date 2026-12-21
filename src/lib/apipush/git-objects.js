@@ -93,6 +93,11 @@ export function refSha(cwd, ref) {
  * @returns {void}
  */
 export function updateRef(cwd, ref, sha) {
+  // Guard de namespace: solo se permite mover/crear refs de seguimiento remoto
+  // (refs/remotes/*). Nunca refs/heads/* ni otros espacios de nombre.
+  if (!ref.startsWith('refs/remotes/')) {
+    throw new Error(`updateRef solo permite refs/remotes/* (recibido: ${ref}).`);
+  }
   try {
     gitText(cwd, ['update-ref', ref, sha]);
   } catch (err) {

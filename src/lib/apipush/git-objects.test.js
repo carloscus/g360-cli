@@ -9,7 +9,7 @@ import path from 'path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import {
-  objectExists, isAncestor, revParse, treeOf, parseCommit,
+  objectExists, isAncestor, revParse, treeOf, parseCommit, updateRef,
   diffNameStatus, treeEntry,
 } from './git-objects.js';
 
@@ -92,5 +92,28 @@ describe('git-objects', () => {
     expect(e.mode).toBe('100644');
     expect(e.type).toBe('blob');
     expect(e.sha.length).toBe(40);
+  });
+
+  // --- Q-023b2 D5: guard de namespace en updateRef ---
+  it('updateRef rechaza refs/heads/* (no mueve el ref)', () => {
+    const head = git(['rev-parse', 'HEAD']);
+    const otro = '0000000000000000000000000000000000000001';
+    expect(() => updateRef(cwd, 'refs/heads/main', otro)).toThrow(/updateRef solo permite refs\/remotes\/\*/);
+    // El ref no debió moverse.
+    expect(revParse(cwd, 'refs/heads/main')).toBe(head);
+  });
+
+  it('updateRef acepta refs/remotes/origin/* y actualiza el ref', () => {
+    const shaA = git(['rev-parse', 'HEAD']);
+    // Crear el ref remoto apuntando a shaA (objeto existente).
+    execFileSync('git', ['update-ref', 'refs/remotes/origin/x', shaA], { cwd, stdio: 'pipe' });
+    expect(revParse(cwd, 'refs/remotes/origin/x')).toBe(shaA);
+
+    // Crear un commit nuevo (shaB existente) y mover el ref remoto a él.
+    commit('otro commit');
+    const shaB = git(['rev-parse', 'HEAD']);
+    expect(shaB).not.toBe(shaA);
+    updateRef(cwd, 'refs/remotes/origin/x', shaB);
+    expect(revParse(cwd, 'refs/remotes/origin/x')).toBe(shaB);
   });
 });
