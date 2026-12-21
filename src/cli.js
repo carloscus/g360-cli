@@ -570,6 +570,7 @@ program
   .option('--verify <comando>', 'Comando de verificación del repo; debe pasar antes de publicar')
   .option('--no-verify', 'Omitir verificación (requiere --reason; se advierte)')
   .option('--reason <texto>', 'Motivo obligatorio cuando se usa --no-verify')
+  .option('--merge [metodo]', 'Mergea el PR server-side (merge|squash|rebase; default merge; opt-in; sin force ni gh pr merge)')
   .option('--audit-file <ruta>', 'Ruta del audit JSONL; default ~/.g360/logs/push-api-audit.jsonl')
   .option('--json', 'Salida JSON (plan o resultado)')
   .action(async (options) => {

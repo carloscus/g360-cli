@@ -784,6 +784,7 @@ g360 push-api [opciones]
 | `--verify <comando>` | Comando de verificación del repo; debe pasar antes de publicar | — |
 | `--no-verify` | Omitir verificación (requiere `--reason`; se advierte) | `false` |
 | `--reason <texto>` | Motivo obligatorio cuando se usa `--no-verify` | — |
+| `--merge [metodo]` | Mergea el PR server-side tras publicar y verificar (merge|squash|rebase; default `merge`). En dry-run solo planifica y muestra intención; `--apply` ejecuta el merge. PR activo (no `--no-pr`), `--base main`. Excluido con `--ff-main`, `--allow-main`, `--branch main`. | — |
 | `--audit-file <ruta>` | Ruta del audit JSONL; default `~/.g360/logs/push-api-audit.jsonl` | — |
 | `--json` | Salida JSON (plan o resultado) | `false` |
 
@@ -828,7 +829,7 @@ g360 push-api --json
 **Audit (`--apply`):**
 - Se escribe exactamente una línea JSONL por ejecución con `--apply` (solo si pasó el gate de `--no-verify`/`--reason`).
 - Default: `~/.g360/logs/push-api-audit.jsonl`. Con `--audit-file <ruta>` se sobrescribe; las rutas relativas se resuelven contra el cwd del proceso (no contra `--dir`).
-- Campos: `ts`, `actor`, `repo`, `branch`, `base`, `remotePrevSha`, `sha`, `commits`, `verifyCmd`, `verifyResult`, `ff`, `ffMain`, `noVerify`, `noVerifyReason`, `pr`, `mode`, `outcome`, `error`. `ffMain` se popula solo tras `--ff-main` OK (`{ from, to }`); `null` en caso contrario.
+- Campos: `ts`, `actor`, `repo`, `branch`, `base`, `remotePrevSha`, `sha`, `commits`, `verifyCmd`, `verifyResult`, `ff`, `ffMain`, `noVerify`, `noVerifyReason`, `pr`, `mode`, `outcome`, `error`, `merge`. `ffMain` se popula solo tras `--ff-main` OK (`{ from, to }`); `null` en caso contrario. `merge` se popula solo tras `--merge` OK (`{ method, pr, sha }` donde `sha` es el SHA del merge, no el head de la rama); `null` en caso contrario.
 - Si falla la escritura del audit, se avisa por stderr y el resultado de la publicación no cambia.
 - Dry-run y error de uso (`--no-verify` sin `--reason`) NO escriben audit.
 
@@ -849,6 +850,21 @@ g360 push-api --json
 - `--pr` junto a `--ff-main` se ignora: se omite el PR (`--ff-main` tiene prioridad).
 - Campo de audit `ffMain`: se popula solo tras `fastForwardMain` OK con `{ from, to }`; queda `null` si falla ff-main o si el flag está off.
 - JSON (`--json`): el plan incluye los campos aditivos `ffMain` (null si flag off o plan vacío; `{from, to}` si flag on y no vacío) y `allowMain` (booleano). Stdout sigue emitiendo un solo documento JSON.
+
+**--merge (Q-024b): merge server-side del PR.**
+
+| Punto | Detalle |
+|-------|---------|
+| Flag | `--merge [metodo]` donde `metodo ∈ {merge, squash, rebase}`; `--merge` sin valor = `merge`. |
+| Default | `merge`. Opt-in: sin el flag no hay merge. |
+| Requisitos | PR activo (no `--no-pr`), `--base main`. Método válido: `merge|squash|rebase` (otro valor aborta por precondición sin API). En dry-run solo planifica y muestra intención; `--apply` ejecuta el merge. Excluido con `--ff-main`, `--allow-main`, `--branch main`. |
+| Exclusiones | `--merge y --ff-main`: ambos mueven main. `--merge y --allow-main` / `--branch main`: publicación directa de main no tiene PR. `--merge requiere --base main`: verificación y tracking solo soportan main. También se rechaza si la rama efectiva (sin `--branch`, vía `symbolic-ref`) es `main` o `master`. |
+| Ejecución | Tras publicar y verificar la rama, `ensurePr` crea/usa el PR y se ejecuta exactamente **un** `PUT repos/{slug}/pulls/{n}/merge` con body `{ sha: <headSha>, merge_method: <metodo> }`. Sin `force`, sin `bypass`, sin `commit_title`, sin `message`. No se reintenta el PUT. |
+| Errores | 405: se leen check-runs del head (`GET repos/{slug}/commits/{sha}/check-runs?per_page=100`) y se reportan por nombre/estado/conclusión (o "Sin check-runs reportados." / "No se pudieron leer los check-runs: ..."). Luego: `Merge abortado (405): GitHub no permite mergear el PR #<n> (checks pendientes, protección de rama, o el método <m> no está habilitado en la rama base). No se reintentó el PUT.` 409: `Merge abortado (409): conflicto o el head del PR #<n> cambió (esperado <sha7>). No se reintentó el PUT.` 404: `Merge abortado (404): el PR #<n> no se encontró o no es accesible. No se reintentó el PUT.` Otros: `Merge falló para el PR #<n>: <detalle>. No se reintentó el PUT.` Respuesta sin `merged=true` o SHA no 40 hex: `Respuesta inválida al mergear el PR #<n>: se esperaba merged=true y un SHA de 40 caracteres. El merge pudo haberse aplicado.` |
+| Verificación main | Tras el merge, `GET repos/{slug}/git/ref/heads/main` debe devolver `object.sha == sha` de la respuesta del PUT (squash/rebase pueden producir un SHA distinto al head del PR). Mismatch o GET fallido → `audit.merge = null`, outcome `failed`, exit 1, `sha` top-level conserva el head de la rama. |
+| Tracking | Best-effort LOCAL: si `objectExists(cwd, mergeSha)` → `updateMainTrackingRef` a `refs/remotes/origin/main` (sin tocar `refs/heads/main`); si falla, warning y exit 0. Si el SHA del merge no existe localmente → warning "el SHA del merge no existe localmente. No se ejecutó git fetch ni git push." y exit 0 (la próxima corrida de push-api abortará en reconcile y pedirá `git fetch`). Nunca `git fetch` ni `git push`. |
+| Audit | `merge: { method, pr, sha }` donde `sha` es el SHA del merge (respuesta del PUT). Top-level `sha` queda como head de la rama. JSON plan incluye campo aditivo `merge: <metodo|null>`. |
+| Ejemplo | `g360 push-api --apply --verify "npm test" --merge squash` (si no hay `npm test`: `--no-verify --reason "..."`). |
 
 ---
 

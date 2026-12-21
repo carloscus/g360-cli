@@ -163,3 +163,203 @@ describe('pushApi con camelCase directo (H-01)', () => {
     }
   });
 });
+
+describe('Commander --merge (Q-024b)', () => {
+  it('--merge sin valor → true', () => {
+    const program = new Command();
+    program.exitOverride(() => {}).option('--merge [metodo]', 'mergear PR');
+    program.parse(['--merge'], { from: 'user' });
+    expect(program.opts().merge).toBe(true);
+  });
+
+  it('--merge squash → "squash"', () => {
+    const program = new Command();
+    program.exitOverride(() => {}).option('--merge [metodo]', 'mergear PR');
+    program.parse(['--merge', 'squash'], { from: 'user' });
+    expect(program.opts().merge).toBe('squash');
+  });
+
+  it('--merge rebase → "rebase"', () => {
+    const program = new Command();
+    program.exitOverride(() => {}).option('--merge [metodo]', 'mergear PR');
+    program.parse(['--merge', 'rebase'], { from: 'user' });
+    expect(program.opts().merge).toBe('rebase');
+  });
+
+  it('--merge no pasado → undefined', () => {
+    const program = new Command();
+    program.exitOverride(() => {}).option('--merge [metodo]', 'mergear PR');
+    program.parse([], { from: 'user' });
+    expect(program.opts().merge).toBeUndefined();
+  });
+});
+
+describe('pushApi --merge pre-condiciones (Q-024b)', () => {
+  beforeEach(() => {
+    ghMock.ghUser.mockClear();
+    ghMock.ghApi.mockClear();
+  });
+
+  it('--merge en dry-run se permite: exit 0, sin escrituras, JSON merge:merge', async () => {
+    setupRepo();
+    const mainSha = git(['rev-parse', 'refs/remotes/origin/main']);
+    const auditFile = path.join(cwd, 'audit.jsonl');
+    ghMock.ghUser.mockClear();
+    ghMock.ghApi.mockClear();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', json: true, merge: true, noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(0);
+      // ghUser sí se llama (preflight identidad), ghApi no (dry-run, sin escrituras).
+      expect(ghMock.ghUser).toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      // Sin audit en dry-run.
+      expect(fs.existsSync(auditFile)).toBe(false);
+      const stdout = logSpy.mock.calls.map((args) => String(args[0])).join('\n');
+      const planDoc = JSON.parse(stdout);
+      expect(planDoc.merge).toBe('merge');
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  it('--merge en dry-run no-json emite intención sin escrituras', async () => {
+    setupRepo();
+    const mainSha = git(['rev-parse', 'refs/remotes/origin/main']);
+    ghMock.ghUser.mockClear();
+    ghMock.ghApi.mockClear();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', merge: 'squash', noVerify: true, reason: 'test' });
+      expect(code).toBe(0);
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      const stdout = logSpy.mock.calls.map((args) => String(args[0])).join('\n');
+      expect(stdout).toContain('--merge: se mergeará el PR con método squash tras publicar y verificar la rama.');
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  const stripAnsi = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
+
+  it('--merge con --no-pr: exit 1, mensaje exacto, 0 llamadas API, sin audit', async () => {
+    setupRepo();
+    const auditFile = path.join(cwd, 'audit-no-pr.jsonl');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, merge: true, 'no-pr': true, noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => stripAnsi(String(args[0]))).join(' ');
+      expect(joined).toContain('❌ --merge requiere PR y no se puede combinar con --no-pr.');
+      expect(ghMock.ghUser).not.toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      expect(fs.existsSync(auditFile)).toBe(false);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--merge con --ff-main: exit 1, mensaje exacto, 0 llamadas API, sin audit', async () => {
+    setupRepo();
+    const auditFile = path.join(cwd, 'audit-ff-main.jsonl');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, merge: true, 'ff-main': true, noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => stripAnsi(String(args[0]))).join(' ');
+      expect(joined).toContain('❌ --merge y --ff-main son mutuamente excluyentes: ambos mueven main.');
+      expect(ghMock.ghUser).not.toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      expect(fs.existsSync(auditFile)).toBe(false);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--merge con --base develop (F-01): exit 1, mensaje exacto, 0 llamadas API, sin audit', async () => {
+    setupRepo('develop');
+    const auditFile = path.join(cwd, 'audit-f01.jsonl');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, branch: 'develop', base: 'develop', merge: true, noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => stripAnsi(String(args[0]))).join(' ');
+      expect(joined).toContain('❌ --merge requiere --base main (la verificación y el tracking solo soportan main).');
+      expect(ghMock.ghUser).not.toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      expect(fs.existsSync(auditFile)).toBe(false);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--merge método inválido: exit 1, mensaje exacto, 0 llamadas API, sin audit', async () => {
+    setupRepo();
+    const auditFile = path.join(cwd, 'audit-invalid.jsonl');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, merge: 'ff', noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => stripAnsi(String(args[0]))).join(' ');
+      expect(joined).toContain('❌ --merge acepta solo merge|squash|rebase (recibido "ff").');
+      expect(ghMock.ghUser).not.toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      expect(fs.existsSync(auditFile)).toBe(false);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--merge en rama efectiva main sin --branch (F-02): exit 1, 0 llamadas API', async () => {
+    setupRepo(); // HEAD en feature/x, no en main
+    // Forzar HEAD a main para probar F-02.
+    execFileSync('git', ['checkout', 'main'], { cwd, stdio: 'pipe' });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, merge: true, noVerify: true, reason: 'test' });
+    expect(code).toBe(1);
+    expect(ghMock.ghUser).not.toHaveBeenCalled();
+    expect(ghMock.ghApi).not.toHaveBeenCalled();
+  });
+
+  it('--merge con --branch master (F-10): exit 1, 0 llamadas API', async () => {
+    setupRepo('main'); // crea main
+    execFileSync('git', ['branch', 'master'], { cwd, stdio: 'pipe' });
+    const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, branch: 'master', base: 'main', merge: true, noVerify: true, reason: 'test' });
+    expect(code).toBe(1);
+    expect(ghMock.ghUser).not.toHaveBeenCalled();
+    expect(ghMock.ghApi).not.toHaveBeenCalled();
+  });
+
+  it('--merge con --allow-main: exit 1, mensaje exacto, 0 llamadas API, sin audit', async () => {
+    setupRepo();
+    const auditFile = path.join(cwd, 'audit-allow-main.jsonl');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, merge: true, 'allow-main': true, noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => stripAnsi(String(args[0]))).join(' ');
+      expect(joined).toContain('❌ --merge no se puede combinar con --allow-main ni publicar --branch main: la publicación directa de main no tiene PR.');
+      expect(ghMock.ghUser).not.toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      expect(fs.existsSync(auditFile)).toBe(false);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('--merge con --branch main: exit 1, mensaje exacto, 0 llamadas API, sin audit', async () => {
+    setupRepo();
+    const auditFile = path.join(cwd, 'audit-branch-main.jsonl');
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const code = await pushApi({ dir: cwd, repo: 'o/r', apply: true, merge: true, branch: 'main', base: 'main', noVerify: true, reason: 'test', 'audit-file': auditFile });
+      expect(code).toBe(1);
+      const joined = errSpy.mock.calls.map((args) => stripAnsi(String(args[0]))).join(' ');
+      expect(joined).toContain('❌ --merge no se puede combinar con --allow-main ni publicar --branch main: la publicación directa de main no tiene PR.');
+      expect(ghMock.ghUser).not.toHaveBeenCalled();
+      expect(ghMock.ghApi).not.toHaveBeenCalled();
+      expect(fs.existsSync(auditFile)).toBe(false);
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+});

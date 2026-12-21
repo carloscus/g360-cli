@@ -8,15 +8,17 @@
 import chalk from 'chalk';
 import path from 'node:path';
 import { buildPlan, resolveSlug, assertFfMainBase } from '../lib/apipush/plan.js';
-import { publish, reconcileBaseTrackingRef, verifyRemoteRef, updateBranchTrackingRef, fastForwardMain } from '../lib/apipush/publish.js';
-import { ensurePr } from '../lib/apipush/pr.js';
+import { publish, reconcileBaseTrackingRef, verifyRemoteRef, updateBranchTrackingRef, fastForwardMain, updateMainTrackingRef } from '../lib/apipush/publish.js';
+import { ensurePr, mergePullRequest, verifyMergedMain } from '../lib/apipush/pr.js';
 import { ghApi, ghUser, redactToken } from '../lib/apipush/gh-shell.js';
 import { resolveAuditFile, appendAuditLog } from '../lib/apipush/audit.js';
+import { gitText, objectExists } from '../lib/apipush/git-objects.js';
 
 /**
- * Crea el objeto de entrada de auditoría con los 17 campos y sus defaults,
+ * Crea el objeto de entrada de auditoría con los 19 campos y sus defaults,
  * `ts` al inicio y sin `sha` (se asigna solo tras verify-remote OK).
  * `ffMain` se registra tras fastForwardMain (from/to) o null si no aplica.
+ * `merge` se popula solo tras merge+verify+tracking OK del PR (F-09).
  * @param {Object} params
  * @param {string} params.base
  * @param {boolean} params.ff
@@ -44,6 +46,7 @@ function initAuditEntry({ base, ff, noVerify, noVerifyReason }) {
     mode: 'apply',
     outcome: 'noop',
     error: null,
+    merge: null, // { method, pr, sha } tras merge server-side OK; null en caso contrario
   };
 }
 
@@ -150,6 +153,7 @@ export async function pushApi(options = {}) {
     ff = false,
     'ff-main': ffMain = false,
     'allow-main': allowMain = false,
+    merge,
     verify,
     'no-verify': noVerifyOpt,
     json = false,
@@ -179,6 +183,59 @@ export async function pushApi(options = {}) {
     const reasonText = String(reason ?? '').trim();
     if (!reasonText) {
       logErr('❌ --no-verify requiere --reason <texto>. Ejemplo: --no-verify --reason "publicación aprobada por ...".');
+      return 1;
+    }
+  }
+
+  // --- Validaciones de --merge (Q-024b): antes del try, antes de ghUser,
+  // sin llamadas API, sin escribir audit. Todas con return 1. ---
+  let mergeMethod = null;
+  if (merge !== undefined && merge !== false && merge !== null) {
+    if (doPr === false) {
+      logErr('❌ --merge requiere PR y no se puede combinar con --no-pr.');
+      return 1;
+    }
+    if (ffMainBool) {
+      logErr('❌ --merge y --ff-main son mutuamente excluyentes: ambos mueven main.');
+      return 1;
+    }
+    if (allowMainBool || branch === 'main') {
+      logErr('❌ --merge no se puede combinar con --allow-main ni publicar --branch main: la publicación directa de main no tiene PR.');
+      return 1;
+    }
+    if (base !== 'main') {
+      logErr('❌ --merge requiere --base main (la verificación y el tracking solo soportan main).');
+      return 1;
+    }
+    if (merge === true) {
+      mergeMethod = 'merge';
+    } else if (['merge', 'squash', 'rebase'].includes(merge)) {
+      mergeMethod = merge;
+    } else {
+      logErr(`❌ --merge acepta solo merge|squash|rebase (recibido "${merge}").`);
+      return 1;
+    }
+
+    // F-02 / F-10: rama efectiva (sin --branch se resuelve vía symbolic-ref,
+    // misma primitiva que plan.js:117).
+    if (!branch) {
+      let effectiveBranch;
+      try {
+        effectiveBranch = gitText(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+      } catch {
+        logErr('❌ No se pudo determinar la rama local efectiva (HEAD detached u otro error de git).');
+        return 1;
+      }
+      if (effectiveBranch === 'main') {
+        logErr('❌ --merge no se puede usar cuando la rama efectiva es main: la publicación directa de main no tiene PR.');
+        return 1;
+      }
+      if (effectiveBranch === 'master') {
+        logErr('❌ --merge no se puede usar con la rama master: publicar master está prohibido.');
+        return 1;
+      }
+    } else if (branch === 'master') {
+      logErr('❌ --merge no se puede usar con la rama master: publicar master está prohibido.');
       return 1;
     }
   }
@@ -246,6 +303,8 @@ export async function pushApi(options = {}) {
         reconciled: apply
           ? { changed: !!reconciled?.changed, remoteBaseSha: reconciled?.remoteBaseSha ?? null }
           : null,
+        // Q-024b: campo aditivo merge (string|null).
+        merge: mergeMethod,
       }, null, 2));
     } else {
       console.log(chalk.bold.cyan(`\n🚀 g360 push-api — ${plan.dryRun ? 'DRY-RUN' : 'APPLY'}\n`));
@@ -258,12 +317,19 @@ export async function pushApi(options = {}) {
       if (ffMainBool && !plan.empty) {
         console.log(chalk.yellow(`  ℹ️  --ff-main: main remoto ${plan.baseSha.substring(0, 7)} → ${plan.head.substring(0, 7)} (fast-forward no atómico; PR omitido).`));
       }
+      // Q-024b: intención de --merge (se ejecuta tras publicar y verificar la rama).
+      if (mergeMethod) {
+        console.log(chalk.yellow(`  ℹ️  --merge: se mergeará el PR con método ${mergeMethod} tras publicar y verificar la rama.`));
+      }
       console.log();
     }
 
     if (plan.empty) {
       auditEntry.outcome = 'noop';
       log('No hay commits para publicar (rango vacío).');
+      if (mergeMethod) {
+        log(`ℹ️  --merge omitido: rango vacío.`);
+      }
       return 0;
     }
 
@@ -331,6 +397,32 @@ export async function pushApi(options = {}) {
         log(`ℹ️  PR ya existe: #${prRes.number} ${prRes.htmlUrl}`);
       } else {
         log(`✅ PR creado: #${prRes.number} ${prRes.htmlUrl}`);
+      }
+
+      // Q-024b: merge server-side del PR tras publicar y verificar la rama.
+      // ensurePr no se omite por --merge (al revés: --merge exige PR).
+      if (mergeMethod) {
+        const m = await mergePullRequest(plan, ghApi, { number: prRes.number, method: mergeMethod, headSha: plan.head, logEvidence });
+        const va = await verifyMergedMain(plan, ghApi, { number: prRes.number, expectedSha: m.sha });
+        // F-04: sha = SHA del merge (no del head); top-level auditEntry.sha
+        // queda como head de la rama (asignado tras verify-remote).
+        auditEntry.merge = { method: mergeMethod, pr: prRes.number, sha: m.sha };
+        logEvidence(`✅ PR #${prRes.number} mergeado con ${mergeMethod}: ${m.sha} (${m.message})`);
+        logEvidence(`✅ Ref remota verificada tras merge: refs/heads/main → ${va.sha} (GET ${va.endpoint}).`);
+
+        // F-03/F-11: tracking best-effort LOCAL (try/catch, sin rethrow).
+        // Si el SHA del merge no existe localmente, ni git fetch ni git push.
+        if (objectExists(plan.cwd, m.sha)) {
+          try {
+            updateMainTrackingRef(plan, m.sha);
+            logEvidence(`🔁 Tracking refs/remotes/origin/main actualizado a ${m.sha.substring(0, 7)}; refs/heads/main local no se modifica.`);
+          } catch (e) {
+            const detalle = redactToken(e.message || String(e));
+            logEvidence(`El PR #${prRes.number} quedó mergeado y main verificado en ${m.sha.substring(0, 7)}, pero no se pudo actualizar refs/remotes/origin/main: ${detalle}. No se reintentó el PUT.`);
+          }
+        } else {
+          logEvidence(`⚠️  PR #${prRes.number} mergeado y main verificado en ${m.sha.substring(0, 7)}, pero refs/remotes/origin/main no se actualizó: el SHA del merge no existe localmente. No se ejecutó git fetch ni git push.`);
+        }
       }
     } else if (!ffMainBool && plan.branchName !== 'main') {
       log(chalk.gray('  PR omitido (--no-pr).'));

@@ -210,6 +210,20 @@ describe('gh-shell', () => {
       }
     });
 
+    it('PUT repos/.../pulls/{n}/merge no reintenta (1 intento, sleep no llamado)', () => {
+      const sleep = vi.fn();
+      const exec = fakeExec([httpError(500)]);
+      const api = createGhApi({ exec, sleep });
+      try {
+        api('repos/o/r/pulls/3/merge', 'PUT', { sha: 'aaa', merge_method: 'merge' });
+        expect(false).toBe(true);
+      } catch (thrown) {
+        expect(exec.calls()).toBe(1);
+        expect(sleep).not.toHaveBeenCalled();
+        expect(thrown.exitCode).toBe(500);
+      }
+    });
+
     it('error final tras 3 fallos incluye método, endpoint, intentos y mensaje original; token redactado', () => {
       const sleep = vi.fn();
       const exec = fakeExec([httpError(429, 'gh: rate limited ghp_123456'), httpError(429), httpError(429)]);
