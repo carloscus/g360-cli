@@ -7,9 +7,8 @@
 
 import chalk from 'chalk';
 import path from 'node:path';
-import { revParse } from '../lib/apipush/git-objects.js';
 import { buildPlan, resolveSlug } from '../lib/apipush/plan.js';
-import { publish } from '../lib/apipush/publish.js';
+import { publish, reconcileBaseTrackingRef, verifyRemoteRef, updateBranchTrackingRef } from '../lib/apipush/publish.js';
 import { ensurePr } from '../lib/apipush/pr.js';
 import { ghApi, ghUser, redactToken } from '../lib/apipush/gh-shell.js';
 
@@ -39,7 +38,12 @@ export async function pushApi(options = {}) {
   const cwd = path.resolve(dir);
 
   const log = (msg) => { if (!json) console.log(msg); };
-  const logErr = (msg) => { if (!json) console.error(chalk.red(msg)); };
+  // logErr escribe a stderr SIEMPRE, incluso con --json, para no silenciar
+  // errores ni evidencia cuando la salida JSON va a stdout.
+  const logErr = (msg) => console.error(chalk.red(msg));
+  // Evidencia de verify-remote: stdout si no es JSON, stderr si es JSON (para
+  // no contaminar el documento JSON del plan en stdout).
+  const logEvidence = (msg) => { if (json) console.error(msg); else console.log(msg); };
 
   try {
     // Preflight de identidad (ADV-06): gh api user. Nunca imprime token.
@@ -47,6 +51,16 @@ export async function pushApi(options = {}) {
 
     const slug = resolveSlug(cwd, repo);
     const owner = slug.split('/')[0];
+
+    // Reconciliar el tracking ref de la base con el remoto (solo --apply).
+    // Iguala refs/remotes/origin/<base> al SHA remoto antes de que buildPlan lo
+    // lea. Idempotente: si ya coincide, no cambia nada. Nunca toca refs/heads/*.
+    if (apply === true) {
+      const reconciled = await reconcileBaseTrackingRef({ cwd, slug, base, gh: ghApi });
+      if (reconciled.changed) {
+        log(`🔁 Base ${base} reconciliada con el remoto (${reconciled.remoteBaseSha.substring(0, 7)}).`);
+      }
+    }
 
     // --branch se pasa como NOMBRE (default = rama actual resuelta por buildPlan vía symbolic-ref).
     const plan = buildPlan({ cwd, repo: slug, branch, base, dryRun: !apply, verify, noVerify, ff, pr: doPr, prTitle, prBody });
@@ -104,6 +118,14 @@ export async function pushApi(options = {}) {
     } else {
       log(`✅ Ref publicada: ${result.ref} → ${result.sha.substring(0,7)}`);
     }
+
+    // Verificar la ref remota tras publicar (aplica a todos los caminos que
+    // publican, incluido skipped/idempotente). No muta nada remoto.
+    const verifyInfo = await verifyRemoteRef(plan, ghApi, plan.head);
+    logEvidence(`✅ Ref remota verificada: refs/heads/${plan.branchName} → ${plan.head} (GET ${verifyInfo.endpoint}).`);
+
+    // Igualar el tracking ref local al SHA remoto verificado.
+    updateBranchTrackingRef(plan, plan.head);
 
     // PR opcional (ADV-003: continuar con PR si ref idempotente).
     if (doPr) {

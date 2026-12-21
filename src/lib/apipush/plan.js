@@ -15,8 +15,9 @@ const ALLOWED_MODES = new Set(['100644', '100755', '120000']);
 
 /**
  * Error de precondición con mensaje accionable.
+ * Se exporta para que otras capas (publish) puedan lanzar el mismo tipo.
  */
-class PreconditionError extends Error {
+export class PreconditionError extends Error {
   constructor(message) {
     super(message);
     this.name = 'PreconditionError';
@@ -119,7 +120,9 @@ export function buildPlan(opts = {}) {
     throw new PreconditionError(`No existe refs/remotes/origin/${base} localmente. Haz git fetch primero.`);
   }
   if (!isAncestor(cwd, baseSha, branch)) {
-    throw new PreconditionError(`${base} (${baseSha.substring(0,7)}) no es ancestro de ${branchName} (${headSha.substring(0,7)}). Rango vacío o HEAD no es el último.`);
+    // Mensaje neutro: buildPlan también corre en dry-run, donde no se consultó
+    // el remoto, así que no se asume que la base remota avanzó o divergió.
+    throw new PreconditionError(`${base} (${baseSha.substring(0,7)}) no es ancestro de ${branchName} (${headSha.substring(0,7)}). Ejecuta git fetch origin y rebase/merge origin/${base} en ${branchName} antes de publicar.`);
   }
 
   // Rango de commits (más viejo → más nuevo).

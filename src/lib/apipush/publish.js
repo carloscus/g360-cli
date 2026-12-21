@@ -6,8 +6,16 @@
  * sin tocar la ref hasta el paso 4.
  */
 
-import { treeOf } from './git-objects.js';
-import { redactToken } from './gh-shell.js';
+import { treeOf, objectExists, refSha, updateRef } from './git-objects.js';
+import { PreconditionError } from './plan.js';
+
+/**
+ * SHA válido de 40 caracteres hex (commit/object de git).
+ */
+const SHA40 = /^[0-9a-f]{40}$/;
+function esSha40(sha) {
+  return typeof sha === 'string' && SHA40.test(sha);
+}
 
 /**
  * Error de publicación con contexto de qué paso falló y si se tocó la ref.
@@ -198,4 +206,103 @@ async function getTreeOf(cwd, commit) {
 async function readBlob(cwd, sha) {
   const { gitBuf } = await import('./git-objects.js');
   return gitBuf(cwd, ['cat-file', 'blob', sha]);
+}
+
+/**
+ * Reconoce el ref de seguimiento local de la base con el SHA remoto.
+ * Siempre iguala al remoto (downgrade incluido si retrocedió); el guard de
+ * ancestría de buildPlan es la red de seguridad. Mutar el tracking antes de
+ * validar buildPlan es aceptable e idempotente. Nunca toca refs/heads/*.
+ * @param {Object} opts
+ * @param {string} opts.cwd
+ * @param {string} opts.slug - owner/name
+ * @param {string} opts.base - rama base (ej. main)
+ * @param {Function} opts.gh - (endpoint, method, body) => Promise (DI)
+ * @returns {Promise<{remoteBaseSha:string, changed:boolean}>}
+ */
+export async function reconcileBaseTrackingRef({ cwd, slug, base, gh }) {
+  const endpoint = `repos/${slug}/git/ref/heads/${base}`;
+  const res = await gh(endpoint, 'GET');
+  if (!res || !res.object || typeof res.object.sha !== 'string' || !esSha40(res.object.sha)) {
+    throw new PreconditionError(`No se pudo obtener el SHA remoto de la base ${base} desde ${endpoint}.`);
+  }
+  const remoteBaseSha = res.object.sha;
+  const sha7 = remoteBaseSha.substring(0, 7);
+  const trackingRef = `refs/remotes/origin/${base}`;
+
+  const localSha = refSha(cwd, trackingRef);
+  if (localSha === remoteBaseSha) {
+    return { remoteBaseSha, changed: false };
+  }
+
+  // Falta o difiere: el objeto remoto debe existir localmente antes de mover el tracking.
+  if (!objectExists(cwd, remoteBaseSha)) {
+    throw new PreconditionError(`El SHA remoto de ${base} (${sha7}) no existe localmente. Ejecuta git fetch origin y vuelve a intentar.`);
+  }
+
+  try {
+    updateRef(cwd, trackingRef, remoteBaseSha);
+  } catch (err) {
+    throw new PreconditionError(`No se pudo reconciliar ${trackingRef} con ${sha7}: ${err.message}. Ejecuta git fetch origin y vuelve a intentar.`);
+  }
+
+  return { remoteBaseSha, changed: true };
+}
+
+/**
+ * Actualiza el ref de seguimiento remoto de la rama publicada al SHA dado.
+ * Lanza PublishError si git rechaza la actualización.
+ * @param {Object} plan
+ * @param {string} sha - SHA de 40 hex (HEAD publicado)
+ * @returns {void}
+ */
+export function updateBranchTrackingRef(plan, sha) {
+  const sha7 = sha.substring(0, 7);
+  const ref = `refs/remotes/origin/${plan.branchName}`;
+  try {
+    updateRef(plan.cwd, ref, sha);
+  } catch (err) {
+    throw new PublishError(
+      `La ref remota se verificó, pero no se pudo actualizar ${ref} a ${sha7}: ${err.message}`,
+      { step: 'tracking-ref', refTouched: true }
+    );
+  }
+}
+
+/**
+ * Verifica que la ref remota publicada apunte al SHA esperado.
+ * Lanza PublishError si el GET falla, no tiene object.sha de 40 hex, o el SHA difiere.
+ * @param {Object} plan
+ * @param {Function} gh - (endpoint, method, body) => Promise (DI)
+ * @param {string} expectedSha - SHA esperado de 40 hex
+ * @returns {Promise<{endpoint:string, ref:string, sha:string}>}
+ */
+export async function verifyRemoteRef(plan, gh, expectedSha) {
+  const endpoint = `repos/${plan.slug}/git/ref/heads/${plan.branchName}`;
+  const branch = plan.branchName;
+  const expected7 = expectedSha.substring(0, 7);
+  let res;
+  try {
+    res = await gh(endpoint, 'GET');
+  } catch (err) {
+    throw new PublishError(
+      `No se pudo verificar la ref remota refs/heads/${branch} tras publicar (GET ${endpoint}): ${err.message}`,
+      { step: 'verify-remote', refTouched: true }
+    );
+  }
+  const actual = res && res.object && typeof res.object.sha === 'string' ? res.object.sha : null;
+  if (!esSha40(actual)) {
+    throw new PublishError(
+      `No se pudo verificar la ref remota refs/heads/${branch} tras publicar (GET ${endpoint}): respuesta sin object.sha`,
+      { step: 'verify-remote', refTouched: true }
+    );
+  }
+  const actual7 = actual.substring(0, 7);
+  if (actual !== expectedSha) {
+    throw new PublishError(
+      `Verify-remote falló: refs/heads/${branch} está en ${actual7} (esperado ${expected7}) según GET ${endpoint}.`,
+      { step: 'verify-remote', refTouched: true }
+    );
+  }
+  return { endpoint, ref: res.ref || `refs/heads/${branch}`, sha: actual };
 }

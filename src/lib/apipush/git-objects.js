@@ -68,6 +68,39 @@ export function revParse(cwd, ref) {
 }
 
 /**
+ * SHA de un ref, o `null` si el ref no existe (no lanza). Se usa para leer
+ * refs de seguimiento (tracking refs) que aún pueden no estar creadas.
+ * @param {string} cwd
+ * @param {string} ref - nombre completo del ref (ej. refs/remotes/origin/main)
+ * @returns {string|null}
+ */
+export function refSha(cwd, ref) {
+  try {
+    // --verify --quiet falla en silencio si el ref no existe.
+    return gitText(cwd, ['rev-parse', '--verify', '--quiet', ref]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Actualiza (o crea) un ref a un SHA. Lanza con mensaje claro si git lo rechaza.
+ * Se usa únicamente para refs de seguimiento remoto (refs/remotes/origin/*),
+ * nunca para refs/heads/*.
+ * @param {string} cwd
+ * @param {string} ref - nombre completo del ref
+ * @param {string} sha - SHA de 40 hex
+ * @returns {void}
+ */
+export function updateRef(cwd, ref, sha) {
+  try {
+    gitText(cwd, ['update-ref', ref, sha]);
+  } catch (err) {
+    throw new Error(`git update-ref ${ref} ${sha.substring(0, 7)} falló: ${err.message}`);
+  }
+}
+
+/**
  * SHA del tree de un commit.
  * @param {string} cwd
  * @param {string} commit
