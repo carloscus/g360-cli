@@ -83,6 +83,7 @@ Tabla tema → documento → contenido. Una fila por cada heading H2–H4 de `gi
 | [`g360 memory`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 present`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 audit`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 appdata audit`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 guardian`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 push-api`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 agents`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |

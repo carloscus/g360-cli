@@ -593,6 +593,22 @@ g360 guardian [opciones]
 
 # Exit codes: 0 (informativo) / 1 (bloqueante con fallo)
 
+### AppData audit (datos de apps G360)
+
+```bash
+# Auditar datos de apps G360 bajo %APPDATA%/%LOCALAPPDATA% (read-only absoluto)
+g360 appdata audit [--json] [--root <sandbox>]
+
+# Opciones:
+# --json    Salida JSON pura en stdout
+# --root    Directorio raíz sandbox para pruebas (no toca rutas reales)
+```
+
+Read-only absoluto: solo lstat/readdir, no escribe ni borra. Inventaría apps
+`g360/<app>` con estado, roles y hallazgos, más la entrada sintética
+`g360/global-tooling`. Exit 0 sin hallazgos / 1 hallazgos / 2 error.
+Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md).
+
 ### Contratos de datos y MCP
 
 Valida contratos de datos declarados en `contracts/<id>.json` (JSON Schema /

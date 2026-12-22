@@ -590,4 +590,23 @@ program
     if (typeof code === 'number') process.exitCode = code;
   });
 
+const appdataCmd = program.command('appdata').description('Auditoría read-only de datos de appdata de apps G360');
+
+appdataCmd
+  .command('audit')
+  .description('Audita datos de appdata de apps G360 (config/state/cache/logs/tmp/data + global-tooling). Read-only absoluto.')
+  .option('--root <ruta>', 'Directorio raíz sandbox para pruebas (no toca rutas reales)')
+  .option('--json', 'Salida JSON pura en stdout', false)
+  .action(async (options) => {
+    const m = await import('./commands/appdata.js');
+    const { doc, codigoSalida } = m.auditarAppdata({ root: options.root || null, json: options.json });
+    if (options.json) {
+      // stdout solo JSON, incluso en errores manejados
+      console.log(JSON.stringify(doc));
+    } else {
+      m.imprimirHumano(doc);
+    }
+    process.exitCode = codigoSalida;
+  });
+
 program.parse();

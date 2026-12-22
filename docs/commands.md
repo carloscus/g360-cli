@@ -707,6 +707,68 @@ g360-price-audit             node    âœ“       âœ“       âœ“       �
 g360-ventas-pulse            python  âœ—       !       âœ“       âœ“       âœ“       âœ“       fail
 ```
 
+### `g360 appdata audit`
+
+Auditoría **read-only absoluta** de los datos de aplicación (appdata) de las apps G360
+bajo `%APPDATA%\G360\<app>` y `%LOCALAPPDATA%\G360\<app>` (Windows), más la entrada
+sintética `g360/global-tooling`. No escribe, no borra, no rota, no toca red. Solo `lstat`/`readdir`.
+
+```bash
+g360 appdata audit [--json] [--root <sandbox>]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--json` | Salida JSON pura en stdout (un solo documento) | `false` |
+| `--root <sandbox>` | Directorio raíz sandbox para pruebas (no toca rutas reales `%APPDATA%`/`%LOCALAPPDATA%`) | — |
+
+**Qué inventaría:**
+
+- Cada directorio inmediato bajo `<G360>` (roaming = `config`; local = `state`/`cache`/`logs`/`tmp`/`data`) es una app `g360/<app>` con vendor `g360`.
+- Para cada app informa `estado` (`ok` / `hallazgos` / `error`, precedencia error > hallazgos > ok), `tamanoBytes`, `ultimoUso`, `roles` (config/state/cache/logs/tmp/data + global-tooling) y `hallazgos`.
+- Siempre presente la entrada sintética `g360/global-tooling` (kind `global-tooling`) con sus 4 raíces allowlist (`.agents`, `.g360`, `.config/opencode`, `.config/kilo`) y el finding `NOMBRE_RESERVADO` (estado `hallazgos`) si el directorio físico `G360\global-tooling` existe (roaming o local).
+- `raices.inventariadas`: `{existe, ruta}` por raíz real (`config` = APPDATA, `localAppData` = LOCALAPPDATA); raíz ausente → `existe: false`, sin finding.
+- Directorio con nombre inválido/reservado → app `estado:"error"` + finding (`NOMBRE_INVALIDO`/`NOMBRE_RESERVADO`), sin crashear.
+
+**Salida `--json` (esquema resumido):**
+
+```json
+{
+  "schemaVersion": 1,
+  "comando": "appdata audit",
+  "generadoEn": "ISO",
+  "estado": "ok|hallazgos|error",
+  "objetivo": "<--root o ruta real>",
+  "raices": { "config": "...", "localAppData": "...", "home": "...", "inventariadas": { "config": {...}, "localAppData": {...}, "home": {...} } },
+  "apps": [{ "id": "g360/<app>", "vendor": "g360", "app": "...", "kind": "...", "roots": {...}, "estado": "...", "tamanoBytes": n, "ultimoUso": "ISO|null", "roles": {...}, "hallazgos": [...] }],
+  "resumen": { "apps": n, "ok": n, "conHallazgos": n, "conError": n, "erroresRaiz": n, "hallazgos": n, "bytes": n, "roles": {...} },
+  "findings": [{ "codigo", "severidad", "mensaje", "ruta", "rol", "tamanoBytes", "edadDias", "app" }],
+  "error": null | { "codigo": "RAIZ_NO_DISPONIBLE", "mensaje": "..." }
+}
+```
+El error global (`RAIZ_NO_DISPONIBLE`) se publica también como finding top-level con `app: null` cuando una raíz existe pero no se puede leer.
+
+**Exit codes:** `0` sin hallazgos / `1` con hallazgos / `2` error (el error gana a los hallazgos).
+
+**Salida humana:** tabla de apps con estado, bytes, último uso y roles; luego resumen y, si aplica, error global.
+
+**Diferencia con `g360 audit`:** `g360 audit` audita el repositorio para compliance G360 y autosuficiencia (AGENTS.md, README, lockfile, tests honestos...). `g360 appdata audit` audita únicamente los **datos de aplicación** de las apps G360 bajo `%APPDATA%`/`%LOCALAPPDATA%` (o un `--root` sandbox), nunca el repo ni git. Detalle del contrato de higiene: ver [`docs/data-hygiene.md`](data-hygiene.md).
+
+**Ejemplos:**
+
+```bash
+# Auditar datos de apps reales (read-only)
+g360 appdata audit
+
+# Salida JSON pura
+g360 appdata audit --json
+
+# Auditar contra un sandbox sin tocar rutas reales
+g360 appdata audit --root ./sandbox --json
+```
+
 ---
 
 ### `g360 guardian`
