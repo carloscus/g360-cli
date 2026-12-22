@@ -7,6 +7,27 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [2.8.0] - 2026-12-22
+
+### Added
+- **`g360 push-api` v2 (Q-023a/b1/b2, Q-024a/b)**: `--no-verify` exige `--reason`; audit JSONL por `--apply` (`~/.g360/logs/push-api-audit.jsonl`, override `--audit-file <ruta>`); reconcile del tracking ref de la base + `verify-remote` final; reintentos acotados con backoff+jitter (solo lecturas y creación de blobs/trees/commits; nunca mutaciones de refs/PR); `--ff-main` (ff de `main` remoto al head publicado; requiere `--base main`, omite PR); `--allow-main` (publicar explícitamente rama local `main`; `master` sigue prohibido); `--merge [merge|squash|rebase]` (merge server-side del PR vía API, sin force).
+- **`g360 sync-check` (Q-024c)**: auditoría read-only de drift local-remoto por GitHub API (`-d/--dir`, `--ecosystem`, `--json`; exit 0 ok / 1 drift / 2 error), sin fetch/push/escrituras.
+- **Contrato de higiene de datos (`docs/data-hygiene.md`, Q-025a)**: roles `config/state/cache/logs/tmp/data`, raíces Windows (`%APPDATA%\G360\<app>`, `%LOCALAPPDATA%\G360\<app>`), allowlist `global-tooling`, TTL/topes (cache 30d/200MB, logs 7d/20MB, tmp huérfanos 24h), estados/hallazgos, rotación de `push-api-audit.jsonl`.
+- **`g360 appdata audit [--json] [--root <sandbox>]` (Q-025a)**: inventario read-only (tamaño, último uso, huérfanos, hallazgos; `_quarantine` excluido).
+- **`g360 uninstall <app> [--apply] [--json] [--root <sandbox>] [--config keep|remove]` (Q-025b)**: manifiesto estricto `%LOCALAPPDATA%\G360\<app>\install-manifest.json`; dry-run por defecto; cuarentena por `rename` mismo volumen a `%LOCALAPPDATA%\G360\_quarantine\<ts>\<app>` (TTL 30d documentado, sin auto-borrado); `data` siempre protegida (`DATA_PROTEGIDA`); config conservada por defecto (`--config remove` la autoriza); validación anti traversal/symlink/junction (plan/apply/pre-rename); sin borrado definitivo.
+- **Helpers de higiene en plantillas (Q-025c)**: `src/core/g360_hygiene.py` (5 plantillas Python; `platformdirs` opcional + fallback `APPDATA`/`LOCALAPPDATA`) y `scripts/g360-hygiene.mjs` (6 Node/JS; `env-paths` + fallback) con `get_dirs/getDirs`, `ensure_dirs/ensureDirs`, `sweep`, `sweep_at_startup/sweepAtStartup`; `predev`/`prebuild`/`hygiene` en `package.json`; guía Tauri/Electron; `docs/data-hygiene.md` §11; harness `AGENTS.md`.
+
+### Changed
+- **Breaking (`push-api`)**: `--no-verify` sin `--reason` ⇒ error de uso (exit 1) sin audit; cada `--apply` escribe una línea JSONL de audit.
+- **Bump 2.7.0 → 2.8.0** en `package.json`, `opencode-config.json` y `serverInfo.version` MCP (`src/lib/mcp-protocol.js`).
+- **README**: versión 2.8.0, 10 agentes, tabla de modelos alineada a `~/.agents/MODELOS.md`, Nivel A con `qa-specialist` obligatorio (sin gate), archivos instalados por `setup` actualizados, cobertura 118 archivos / 1957 tests, fila `g360 sync-check`.
+- **`G360-CLI-SKILL.md`**: opciones nuevas `push-api`, sección `g360 sync-check`, higiene/plantillas.
+- **`MULTIAGENTE.md`**: Nivel A con `qa-specialist` obligatorio (cierra deuda de docs 2.7.0).
+
+### Notes
+- Deuda declarada: refactor plan/apply de `uninstall` (R-08), W1..W9 de Q-025b (fail-closed raíz allowlist nula, paridad plan/apply por rol, rechazo explícito `..`, códigos de error fieles en `errores[]`, test mismatch identidad, resultado en fallo de reserva, exit `CUARANTENA_NO_DISPONIBLE`, limpieza TTL `_quarantine` + EXDEV real), lstat raíz `G360` en `validarComponentesNoSimbolicos` (R-11), divergencias macOS de helpers; `sweepAtStartup` JS no invocado por plantillas (predev/prebuild/hygiene).
+- `g360 setup --reset --keep-config` sincroniza harness/skill preservando config de máquina (default seguro).
+
 ## [2.7.0] - 2026-12-20
 
 ### Added

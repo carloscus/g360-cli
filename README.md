@@ -84,6 +84,7 @@ Tabla tema → documento → contenido. Una fila por cada heading H2–H4 de `gi
 | [`g360 present`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 audit`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 appdata audit`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 sync-check`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 uninstall`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 guardian`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 push-api`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
@@ -264,7 +265,7 @@ npm install -g g360-cli
 
 ```bash
 g360 --version
-# â†’ 2.6.0
+# → 2.8.0
 
 g360 health
 ```
@@ -719,10 +720,10 @@ npm run test:ui     # UI interactiva
 npm run test:coverage
 ```
 
-**Cobertura actual (v2.6.0):**
-- `commands/`: init, bring, list, audit, set-skill, addon
-- `lib/`: manifest, validator, asset-validator, python_runner, ui-review, version-sync
-- **1540 passing**
+**Cobertura actual (v2.8.0):**
+- `commands/`: init, bring, list, audit, set-skill, addon, push-api, sync-check, appdata, uninstall
+- `lib/`: manifest, validator, asset-validator, python_runner, ui-review, version-sync, mcp-protocol, hygiene
+- **118 archivos / 1957 tests passing**
 
 ---
 
@@ -815,7 +816,7 @@ Para usar g360-cli con OpenCode:
 
 ## Sistema Multiagente
 
-g360-cli incluye el comando `setup` para instalar la configuración global del sistema multiagente G360 en tu máquina. El sistema se basa en el método **Elefante–Goldfish** y despliega 6 agentes especializados en OpenCode, Kilo y Cline.
+g360-cli incluye el comando `setup` para instalar la configuración global del sistema multiagente G360 en tu máquina. El sistema se basa en el método **Elefante–Goldfish** y despliega 10 agentes especializados en OpenCode, Kilo y Cline.
 
 ### Instalación rápida
 
@@ -831,24 +832,26 @@ g360 setup --platform all
 
 | Agente | Rol | Modelo base | Variante | OpenCode | Kilo | Cline |
 |---|---|---|---|---|---|---|
-| `orchestrator` | Clasifica nivel A/B/C, invoca agentes, consolida reporte | opencode/glm-5.3-flash | `#high` | ✓ primary | ✓ primary | — |
+| `orchestrator` | Clasifica nivel A/B/C, invoca agentes, consolida reporte | opencode-go/glm-5.3-flash | `#high` | ✓ primary | ✓ primary | — |
 | `architect` | Implementa código según especificación | nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b | `#none` | ✓ subagent | ✓ g360-architect | — |
 | `proposer` | Produce la especificación técnica (no implementa) | nvidia/stepfun-ai/step-5-preview | `#medium` | ✓ subagent | ✓ g360-proposer | — |
 | `adversary` | Ataca suposiciones de specs/plans antes de implementar | nvidia/minimaxai/minimax-m3.1-flash | `#none` | ✓ subagent | ✓ g360-adversary | — |
-| `reviewer` | Revisa diff aislado vs criterio de aceptación (Goldfish) | opencode/glm-5.3-flash | `#max` | ✓ subagent | ✓ g360-reviewer | goldfish.ps1 |
-| `evaluator` | Consolida reportes del nivel, emite veredicto + recomendación | opencode/qwen3.8-flash | `#xhigh` | ✓ subagent | ✓ g360-evaluator | — |
-| `security-auditor` | Busca credenciales, CVEs, rupturas de contrato | opencode/glm-5.3-flash | `#low` | ✓ subagent | ✓ g360-security-auditor | — |
-| `data-specialist` | Audita schemas, migraciones, contratos de datos | opencode/glm-5.3-flash | `#low` | ✓ subagent | ✓ g360-data-specialist | — |
-| `qa-specialist` | Ejecuta tests, valida equivalencia y visual | nvidia/minimaxai/minimax-m3.1-flash | `#none` | ✓ subagent | ✓ g360-qa-specialist | — |
+| `reviewer` | Revisa diff aislado vs criterio de aceptación (Goldfish) | opencode-go/glm-5.3 | `#max` | ✓ subagent | ✓ g360-reviewer | goldfish.ps1 |
+| `evaluator` | Consolida reportes del nivel, emite veredicto + recomendación | opencode-go/qwen3.8-flash | `#xhigh` | ✓ subagent | ✓ g360-evaluator | — |
+| `security-auditor` | Busca credenciales, CVEs, rupturas de contrato | opencode/deepseek-v4.1-flash-free | `#low` | ✓ subagent | ✓ g360-security-auditor | — |
+| `data-specialist` | Audita schemas, migraciones, contratos de datos | opencode/deepseek-v4.1-flash-free | `#low` | ✓ subagent | ✓ g360-data-specialist | — |
+| `qa-specialist` | Ejecuta tests, valida equivalencia y visual | agnes/agnes-2.5-flash | `-` | ✓ subagent | ✓ g360-qa-specialist | — |
 | `guardian` | Contralor de encargo y evidencia (pre-vuelo/cierre), read-only | opencode-go/minimax-m3.1-flash | `#high` | ✓ subagent | ✓ g360-guardian | — |
 
-> Las variantes (`#none`, `#low`, `#high`, `#max`) controlan el nivel de razonamiento ampliado por modelo. Se asignan según coste del error: reviewer → `#max` (gate crítico), orchestrator → `#high`, auditores → `#low`, implementación/QA → `#none`. Ver `docs/decisions.md`.
+> Las variantes (`#none`, `#low`, `#medium`, `#high`, `#xhigh`, `#max`; `-` = sin variante) controlan el nivel de razonamiento ampliado por modelo. Se asignan según coste del error: reviewer → `#max` (gate crítico), evaluator → `#xhigh`, proposer → `#medium`, orchestrator → `#high`, auditores → `#low`, implementación/QA → `#none`. Ver `docs/decisions.md`.
+>
+> La fuente canónica de modelos base, variantes y fallbacks es `~/.agents/MODELOS.md` (también consultada por `MODELOS.md` del ecosistema).
 
 ### Niveles de complejidad
 
 | Nivel | Qué es | Flujo | Gate |
 |---|---|---|---|
-| **A** | Mantenimiento ligero (typo, estilo, dep menor) | implementa → (qa opcional) | Ninguno |
+| **A** | Mantenimiento ligero (typo, estilo, dep menor) | architect (implementa) → qa-specialist (verificación) | Ninguno |
 | **B** | Módulo o funcionalidad nueva | proposer → adversary → architect → reviewer → qa → evaluator → orquestador decide | Reviewer puede bloquear |
 | **C** | Estructural (schema, migración, contratos de datos) | data-specialist → proposer → adversary → reviewer ×2 → security-auditor → data-specialist → aprobar humano → architect → qa → evaluator → aprobar humano final | Aprobación obligatoria antes y después |
 
@@ -869,7 +872,7 @@ El orquestador clasifica el nivel, invoca los agentes correspondientes y present
 
 ### Protocolo de migraciones
 
-Para actualizaciones de frameworks (Flet, React, Svelte, etc.) con breaking changes, consultar `~/.agents/MIGRACIONES.md`. Este archivo existe en `src/assets/harness/shared/` pero **no es copiado automáticamente por `g360 setup`** (solo se instalan `HANDOFF.md` y `MULTIAGENTE.md`). El protocolo cubre: diagnóstico de breaking changes, estrategia de compatibilidad (sin shims automáticos), migración incremental por componentes, y rollback plan.
+Para actualizaciones de frameworks (Flet, React, Svelte, etc.) con breaking changes, consultar `~/.agents/MIGRACIONES.md`. Este archivo existe en `src/assets/harness/shared/` y `g360 setup` instala todos los docs canónicos (`HANDOFF.md`, `MODELOS.md`, `MULTIAGENTE.md`, `MIGRACIONES.md`, `GLOSARIO.md`, `GUARDIAN.md`, `MEMORIA.md`, `sync-rules.ps1`; `AGENTS.md` solo si no existe). El protocolo cubre: diagnóstico de breaking changes, estrategia de compatibilidad (sin shims automáticos), migración incremental por componentes, y rollback plan.
 
 ### Verificación
 
@@ -884,12 +887,18 @@ g360 setup --keep-config       # Reinstala preservando tu config de máquina (de
 
 | Destino | Contenido |
 |---|---|
-| `~/.config/opencode/opencode.json` | 9 agentes + permisos (shape V2) + variantes de modelo |
+| `~/.config/opencode/opencode.json` | 10 agentes + permisos (shape V2) + variantes de modelo |
 | `~/.config/opencode/agents/*.md` | Prompts de cada agente con modelo+variante (incluye proposer, evaluator, adversary) |
 | `~/.config/opencode/skills/orchestrate/SKILL.md` | Flujo A/B/C + handoff |
 | `~/.config/kilo/kilo.jsonc` | Agentes g360-* (shape V1) |
 | `~/.agents/HANDOFF.md` | Metodología elefante-goldfish |
 | `~/.agents/MULTIAGENTE.md` | Documentación del sistema + reglas de autonomía |
+| `~/.agents/MODELOS.md` | Catálogo de modelos base, variantes y fallbacks (canónico) |
+| `~/.agents/MIGRACIONES.md` | Protocolo de migraciones de frameworks |
+| `~/.agents/GUARDIAN.md` | Reglas del agente guardian (contralor de encargo) |
+| `~/.agents/GLOSARIO.md` | Glosario de términos del ecosistema G360 |
+| `~/.agents/MEMORIA.md` | Convención del vault de memoria compartida |
+| `~/.agents/sync-rules.ps1` | Sincroniza reglas locales con las globales |
 | `~/.agents/goldfish.ps1` | Revisor emulado para Cline |
 | `~/.agents/.manifest.json` | Hashes SHA-256 de integridad (ver `g360 audit --agents`) |
 

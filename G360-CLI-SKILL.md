@@ -698,7 +698,7 @@ g360 mcp
 
 ### Push API (publicar rama vía GitHub REST API)
 
-Disponible desde `g360-cli` **2.5.0**. Publica commits de una rama local (excepto `main`) vía GitHub REST API cuando
+Disponible desde `g360-cli` **2.5.0**. Publica commits de una rama local (excepto `main`, salvo `--allow-main`) vía GitHub REST API cuando
 `git push` está bloqueado. Dry-run por defecto.
 
 ```bash
@@ -706,33 +706,63 @@ Disponible desde `g360-cli` **2.5.0**. Publica commits de una rama local (except
 g360 push-api [opciones]
 
 # Opciones:
-# -d, --dir <ruta>    Repo git local (default: .)
-# --repo <owner/name> Slug remoto (default: parsear remote origin)
-# --branch <rama>     Rama local a publicar (default: HEAD)
-# --base <rama>       Rama base a comparar (default: main)
-# --apply             Ejecuta la publicación; sin este flag es dry-run
-# --pr                Crear PR tras publicar (default: true)
-# --no-pr             No crear PR
-# --pr-title <texto>  Título del PR (default: asunto del último commit)
-# --pr-body <texto>   Cuerpo del PR (default: resumen de commits del rango)
-# --ff                Permitir fast-forward de rama remota existente
-# --verify <comando>  Comando de verificación del repo antes de publicar
-# --no-verify         Omitir verificación (explícito, no recomendado)
-# --json              Salida JSON (plan o resultado)
+# -d, --dir <ruta>           Repo git local (default: .)
+# --repo <owner/name>        Slug remoto (default: parsear remote origin)
+# --branch <rama>            Rama local a publicar (default: HEAD)
+# --base <rama>              Rama base a comparar (default: main)
+# --apply                    Ejecuta la publicación; sin este flag es dry-run
+# --pr                       Crear PR tras publicar (default: true)
+# --no-pr                    No crear PR
+# --pr-title <texto>         Título del PR (default: asunto del último commit)
+# --pr-body <texto>          Cuerpo del PR (default: resumen de commits del rango)
+# --ff                       Permitir fast-forward de rama remota existente
+# --verify <comando>         Comando de verificación del repo antes de publicar
+# --no-verify                Omitir verificación. Requiere --reason (explícito; se advierte)
+# --reason <texto>           Motivo obligatorio cuando se usa --no-verify
+# --ff-main                  Fast-forward de `main` remoto al head publicado. Requiere --base main; omite PR
+# --allow-main               Permite publicar explícitamente rama local `main` (master sigue prohibido)
+# --merge [merge|squash|rebase]  Merge server-side del PR vía API, sin force
+# --audit-file <ruta>        Archivo JSONL de audit (default: ~/.g360/logs/push-api-audit.jsonl)
+# --json                     Salida JSON (plan o resultado)
 
 # Exit codes: 0 ok (incl. dry-run / nada que hacer / PR existente) /
 #               1 cualquier fallo, incluido error de uso (commander no usa 2).
+# Breaking: `--no-verify` sin `--reason` => error de uso (exit 1) sin audit.
+# Cada `--apply` escribe una línea JSONL de audit (reconcile del tracking ref
+# de la base + `verify-remote` final; reintentos acotados con backoff+jitter,
+# solo lecturas y creación de blobs/trees/commits; nunca mutaciones de refs/PR).
 
 # Ejemplos:
 g360 push-api                              # dry-run, solo plan
 g360 push-api --apply                      # publicar rama actual
 g360 push-api --apply --verify "npm test"  # verificar antes de publicar
-g360 push-api --apply --no-pr --no-verify  # sin PR, sin verify
+g360 push-api --apply --no-pr --no-verify --reason "motivo"  # sin PR, sin verify (con motivo)
 g360 push-api --apply --ff                 # fast-forward sobre remoto existente
+g360 push-api --apply --ff-main --base main  # ff de main remoto al head publicado
+g360 push-api --apply --allow-main         # publicar rama local main explícitamente
+g360 push-api --apply --merge squash       # merge server-side del PR (squash)
+g360 push-api --apply --audit-file ruta/audit.jsonl  # audit en ruta custom
 g360 push-api --json                       # salida JSON del plan
 
-# Seguridad: nunca publicar sobre main/master, nunca force, token solo vía gh,
+# Seguridad: nunca publicar sobre master, nunca force, token solo vía gh,
 # assert de SHA del árbol antes de publicar, PR opcional.
+# --no-verify requiere --reason; se advierte de la omisión de verificación.
+
+### g360 sync-check
+
+Auditoría read-only de drift local-remoto por GitHub API. Sin fetch, push ni escrituras.
+
+```bash
+g360 sync-check [opciones]
+
+# Opciones:
+# -d, --dir <ruta>    Directorio del repo (default: .)
+# --ecosystem         Auditar todo el ecosistema G360 (raíz de worktrees)
+# --json              Salida JSON pura en stdout
+
+# Exit codes: 0 ok (sin drift) / 1 drift detectado / 2 error de herramienta.
+# Read-only absoluto: solo lecturas por GitHub API, sin fetch/push/escrituras.
+# Detalle: [`docs/commands.md`](docs/commands.md) sección `### g360 sync-check`.
 ```
 
 ### `g360 slides` — HTML autocontenido desde `.deck.md`

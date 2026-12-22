@@ -25,7 +25,7 @@ Sistema de coordinación multiagente basado en el método **Elefante–Goldfish*
 
 | Nivel | Qué es | Flujo | Gate |
 |---|---|---|---|
-| **A** | Mantenimiento ligero (typo, estilo, dep menor) | implementa → (qa opcional) | Ninguno |
+| **A** | Mantenimiento ligero (typo, estilo, dep menor) | architect → qa-specialist (verificación obligatoria) | Ninguno |
 | **B** | Módulo o funcionalidad nueva | proposer → adversary → architect → reviewer → qa → evaluator → orquestador decide | Reviewer puede bloquear |
 | **C** | Estructural (schema, migración, contratos de datos) | data-specialist → proposer → adversary → reviewer ×2 → security-auditor → data-specialist (plan migración) → architect (implementa) → qa → evaluator → **aprobación humana** | Aprobación obligatoria antes de implementar |
 

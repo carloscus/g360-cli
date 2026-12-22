@@ -195,7 +195,7 @@ export async function handleRequest(root, request, log) {
       return okResponse(id, {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: {} },
-        serverInfo: { name: 'g360', version: '2.7.0' },
+        serverInfo: { name: 'g360', version: '2.8.0' },
         instructions: 'g360 contracts MCP read-only facade. JSON-RPC 2.0 over stdio NDJSON.',
       });
     }
