@@ -29,3 +29,21 @@ npm ci && npm run build
 ## Marca
 
 G360 · Signature: powered by G360
+
+## Higiene de datos
+
+Los datos de la app viven bajo `%APPDATA%\G360\<app>` (config, roaming) y
+`%LOCALAPPDATA%\G360\<app>\{state,cache,logs,tmp,data}` (local). El script
+`scripts/g360-hygiene.mjs` (ESM, Node >=18) expone `getDirs(app)`,
+`ensureDirs(app)` y `sweep(app, {now, limits})` (TTL: cache 30d, logs 7d, tmp
+24h; topes: cache 200MB, logs 20MB; nunca toca config/state/data).
+
+- **Tauri/Rust (runtime desktop):** mapear los dirs con `app.path()` o el crate
+  `directories` a `%APPDATA%\G360\<app>` (config) y
+  `%LOCALAPPDATA%\G360\<app>\{state,cache,logs,tmp,data}`. Correr `sweep` al
+  inicio de la app (en `setup`/`main`) y nunca tocar el rol `data`.
+- **Electron:** en el proceso main, usar `app.getPath('appData')`/`app.getPath('userData')`
+  o `env-paths` para derivar las mismas raices; correr `sweep` en
+  `app.whenReady()`; nunca tocar `data`.
+- **Lado Node/dev:** `npm run hygiene` (también se ejecuta en `predev` y
+  `prebuild`).

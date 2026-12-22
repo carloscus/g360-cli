@@ -7,12 +7,16 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "hygiene": "node scripts/g360-hygiene.mjs",
+    "predev": "node scripts/g360-hygiene.mjs",
+    "prebuild": "node scripts/g360-hygiene.mjs"
   },
   "dependencies": {
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "@tauri-apps/api": "^2.0.0"
+    "@tauri-apps/api": "^2.0.0",
+    "env-paths": "^3.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.0",

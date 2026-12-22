@@ -9,6 +9,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+# Higiene de datos al inicio (best-effort, nunca interrumpe el arranque).
+try:
+    from core.g360_hygiene import sweep_at_startup
+    sweep_at_startup()
+except Exception:
+    pass
+
 import customtkinter as ctk
 from core.g360_theme import G360Theme
 

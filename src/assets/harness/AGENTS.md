@@ -31,3 +31,32 @@ g360 pptx .   # manual de usuario
 2. Implementar o corregir siguiendo la politica.
 3. Verificar con `g360 review` + `g360 lint` hasta puntaje >= 90.
 4. Presentar con `g360 present` y documentar con `g360 pptx` / `g360 docs`.
+
+## Higiene de datos de la app
+
+Usar el helper de la plantilla (`src/core/g360_hygiene.py` en Python o
+`scripts/g360-hygiene.mjs` en Node/JS). Los dirs se derivan por rol:
+`config` (roaming), `state/cache/logs/tmp/data` (local). El sweep corre
+best-effort:
+
+- **Python:** el entrypoint de cada plantilla llama `sweep_at_startup()`
+  dentro de try/except antes de arrancar la UI/CLI. No hay barrido automático
+  fuera del entrypoint.
+- **Node/JS:** no hay barrido automático al arranque. Se ejecuta vía
+  `npm run hygiene` o los scripts `predev`/`prebuild` (que corren
+  `node scripts/g360-hygiene.mjs`), o llamando `sweepAtStartup()` desde el
+  proceso main (Electron/Tauri) si se desea.
+
+Siempre se respeta:
+
+- Solo archivos regulares; recursivo dentro del dir del rol.
+- Nunca descender symlinks/junctions ni borrarlos; no borrar/renombrar
+  directorios.
+- NUNCA tocar `config`, `state` ni `data`.
+- TTL: cache 30d, logs 7d, tmp huérfanos 24h (`now - mtime > ttl` estricto;
+  mtime futuro no borra). Topes: cache 200MB, logs 20MB (oldest-first).
+- Dir de rol ausente => no-op (no crear). Cualquier error se traga (no
+  interrumpe el arranque).
+
+Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md) §1-4 y §11 (contrato
+del repo g360-cli).

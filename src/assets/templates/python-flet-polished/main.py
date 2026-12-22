@@ -19,6 +19,13 @@ BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
+# Higiene de datos al inicio (best-effort, nunca interrumpe el arranque).
+try:
+    from src.core.g360_hygiene import sweep_at_startup
+    sweep_at_startup()
+except Exception:
+    pass
+
 from src.app import G360App  # noqa: E402
 from src.core.constants import LOG_PATH  # noqa: E402
 from src.core.g360_ui_state import read_ui_state  # noqa: E402

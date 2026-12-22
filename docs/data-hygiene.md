@@ -185,3 +185,69 @@ Base: `%LOCALAPPDATA%\G360\_quarantine\<YYYYMMDDTHHmmssSSSZ>\<app>\...` (sandbox
 ### `_quarantine` excluido del discovery
 
 `g360 appdata audit` excluye explícitamente el directorio `_quarantine` (nunca se lista como app, ni `NOMBRE_INVALIDO`).
+
+## 11. Aplicación en plantillas (Q-025c)
+
+Los helpers de higiene de datos se incluyen en las plantillas G360 y aplican
+este contrato (§1-4) en cada stack.
+
+### Python (5 plantillas)
+
+- Archivo: `src/core/g360_hygiene.py` (idéntico en `python-cli`,
+  `python-customtkinter`, `python-flet`, `python-flet-migrate`,
+  `python-flet-polished`), 289 líneas (solo stdlib).
+- `APP_ROLES = ('config','state','cache','logs','tmp','data')`.
+- `get_dirs(app, environ=None)` → dict rol→Path (no crea). Valida slug
+  `^[a-z0-9][a-z0-9._-]*$` (`ValueError` si inválido).
+- `ensure_dirs(app, environ=None)` crea `<app>` config +
+  `state/cache/logs/tmp/data`.
+- `sweep(app, environ=None, now=None, limits=None)` → resumen por rol
+  `{'cache':{'borrados':n,'bytes':n}, ...}`. Solo `cache`/`logs`/`tmp`.
+  TTL: cache 30d, logs 7d, tmp 24h (`now - mtime > ttl` estricto; mtime futuro
+  no borra). Topes: cache 200MB, logs 20MB; si se excede sin vencidos
+  suficientes, borra regulares más antiguos oldest-first hasta el tope.
+  Best-effort, idempotente, solo archivos regulares, no desciende
+  symlinks/junctions, nunca toca config/state/data, dir ausente ⇒ no-op.
+- `sweep_at_startup()` deriva el app id de `skill.json` (`name`) o del nombre
+  del proyecto (slug), llama `sweep` y traga excepciones (silencioso).
+- Entrypoint de cada plantilla llama `sweep_at_startup()` en try/except antes
+  de arrancar UI/CLI.
+- `platformdirs>=4.0.0` declarado donde hay archivo de dependencias
+  (`requirements.txt`/`pyproject.toml`); si no está instalado, fallback a
+  `APPDATA`/`LOCALAPPDATA` (Windows) o `~/.config`/`~/.local/share`
+  (no-Windows). `python-cli` (sin archivo de deps) lo documenta en su README
+  como opcional.
+  - **Guarda de identidad de entorno:** `platformdirs` solo se consulta cuando
+    `environ is os.environ` (el entorno real del proceso). Cuando se inyecta un
+    `environ` custom (sandbox/test), se resuelve directo por `APPDATA`/
+    `LOCALAPPDATA`/`XDG`/`Path.home()`, por lo que los tests son deterministas
+    y no dependen de si `platformdirs` está instalado ni de qué devuelva.
+- Cada README de plantilla Python incluye la sección `## Higiene de datos`.
+
+### Node/JS (6 plantillas)
+
+- Archivo: `scripts/g360-hygiene.mjs` (idéntico en `desktop-tauri`,
+  `lit-web`, `solid-web`, `svelte-web`, `web-pwa`, `web-react-vite`), ESM,
+  Node >=18. Import dinámico try/catch de `env-paths` con fallback a
+  `APPDATA`/`LOCALAPPDATA` (o XDG); `envPaths('G360', { suffix: '' })`.
+- Misma API que Python: `APP_ROLES`, `getDirs(app,{env})`, `ensureDirs`,
+  `sweep(app,{now,limits,env})`, validación de slug.
+- CLI ejecutable: `node scripts/g360-hygiene.mjs` deriva el app id con la
+  precedencia `G360_APP_ID` → `skill.json` (`name`) → `package.json` (`name`)
+  → `basename(process.cwd())` (slugificado), imprime 1 línea resumen, exit 0
+  aunque haya errores. `sweepAtStartup()` reusa la misma función
+  `derivarAppId(env)`.
+- `env-paths`^3.0.0 en `dependencies`; scripts `hygiene`, `predev`,
+  `prebuild` = `node scripts/g360-hygiene.mjs`.
+
+### Guía Tauri/Electron
+
+- **Tauri/Rust:** mapear dirs a `%APPDATA%\G360\<app>` (config) y
+  `%LOCALAPPDATA%\G360\<app>\{state,cache,logs,tmp,data}` con `app.path()`
+  o el crate `directories`; correr `sweep` al inicio; nunca tocar `data`.
+- **Electron:** `app.getPath`/env-paths en el proceso main, `sweep` en
+  `whenReady()`; nunca tocar `data`.
+- **Node/dev:** `npm run hygiene` (también `predev`/`prebuild`).
+
+Véase `G360-CLI-SKILL.md` sección "Higiene de datos en plantillas" y
+`src/assets/harness/AGENTS.md` subsección "Higiene de datos de la app".

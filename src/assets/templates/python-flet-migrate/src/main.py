@@ -3,6 +3,13 @@ from pathlib import Path
 import flet as ft
 from core.g360_theme import G360Theme
 
+# Higiene de datos al inicio (best-effort, nunca interrumpe el arranque).
+try:
+    from core.g360_hygiene import sweep_at_startup
+    sweep_at_startup()
+except Exception:
+    pass
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))

@@ -201,6 +201,18 @@ g360 init mi-app --skill flet-desktop-polished
 # ↓ usa python-flet-polished por defecto
 ```
 
+## Higiene de datos
+
+Los datos de la app viven bajo `%APPDATA%\G360\<app>` (config, roaming) y
+`%LOCALAPPDATA%\G360\<app>` (state, cache, logs, tmp, data, local). El helper
+`src/core/g360_hygiene.py` expone `get_dirs(app)`, `ensure_dirs(app)` y
+`sweep(app, ...)` (TTL: cache 30d, logs 7d, tmp 24h; topes: cache 200MB, logs
+20MB). `sweep_at_startup()` se llama al arranque del entrypoint
+(`main.py`) de forma best-effort: nunca borra config/state/data y no
+interrumpe el flujo. `platformdirs` se declara en `requirements.txt` y en
+`pyproject.toml` (dependencias); si no estuviera instalado, el helper usa
+`APPDATA`/`LOCALAPPDATA` (o `~/.config` / `~/.local/share` fuera de Windows).
+
 ---
 
 > **Estandar desde v1.14.0.** El template `python-flet` clasico queda en **legacy** — usa `python-flet-polished` para nuevos proyectos.

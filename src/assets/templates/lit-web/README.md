@@ -35,6 +35,14 @@ flowchart TD
 | Signature mode | `powered` |
 | Signature text | "powered by G360" |
 
+## Higiene de datos
+
+Los datos de la app viven bajo `%APPDATA%\G360\<app>` y
+`%LOCALAPPDATA%\G360\<app>\{state,cache,logs,tmp,data}`. El script
+`scripts/g360-hygiene.mjs` corre en `predev`/`prebuild` (`npm run hygiene`) y
+expone `sweep(app, {now, limits})` (TTL: cache 30d, logs 7d, tmp 24h; topes:
+cache 200MB, logs 20MB; nunca toca config/state/data).
+
 ## Footer
 
 ```html

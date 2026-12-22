@@ -9,6 +9,13 @@ import sys
 import os
 from pathlib import Path
 
+# Higiene de datos al inicio (best-effort, nunca interrumpe el arranque).
+try:
+    from core.g360_hygiene import sweep_at_startup
+    sweep_at_startup()
+except Exception:
+    pass
+
 VERSION = "1.0.0"
 APP_NAME = "G360 CLI"
 AUTHOR = "Carlos Cusi"

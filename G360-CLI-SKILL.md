@@ -632,6 +632,36 @@ Exits: `0` OK / `1` hallazgos (config conservada, entrada ausente, etc.) / `2` e
 Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md) §10 y
 [`docs/commands.md`](docs/commands.md) sección `### g360 uninstall`.
 
+### Higiene de datos en plantillas (Q-025c)
+
+Las plantillas incluyen helpers de higiene de datos por stack que aplican el
+contrato `docs/data-hygiene.md` §1-4:
+
+- **Python** (python-cli, python-customtkinter, python-flet, python-flet-migrate,
+  python-flet-polished): `src/core/g360_hygiene.py` con `get_dirs`,
+  `ensure_dirs`, `sweep` y `sweep_at_startup()`. El entrypoint de cada plantilla
+  llama `sweep_at_startup()` en try/except al arranque. TTL: cache 30d, logs 7d,
+  tmp 24h; topes: cache 200MB, logs 20MB. Nunca toca config/state/data.
+  `platformdirs>=4.0.0` opcional (fallback APPDATA/LOCALAPPDATA). Guarda de
+  entorno: `platformdirs` solo se consulta cuando `environ is os.environ`;
+  con `environ` inyectado se resuelve directo por APPDATA/LOCALAPPDATA/XDG.
+- **Node/JS** (desktop-tauri, lit-web, solid-web, svelte-web, web-pwa,
+  web-react-vite): `scripts/g360-hygiene.mjs` con `getDirs`, `ensureDirs`,
+  `sweep` y CLI (`node scripts/g360-hygiene.mjs`). Scripts `hygiene`,
+  `predev`, `prebuild` lo ejecutan. `env-paths` declarado con fallback a
+  APPDATA/LOCALAPPDATA (o XDG). El CLI deriva el app id con precedencia
+  `G360_APP_ID` → `skill.json` (`name`) → `package.json` (`name`) →
+  `basename(process.cwd())` (slugificado); `sweepAtStartup()` reusa la misma
+  función `derivarAppId(env)`.
+
+Los helpers hacen sweep best-effort, solo archivos regulares, sin
+descender symlinks/junctions, sin borrar directorios y nunca tocan
+config/state/data. Python: el entrypoint llama `sweep_at_startup()` al arranque.
+Node/JS: no hay barrido automático al arranque; se ejecuta vía `npm run hygiene`
+o `predev`/`prebuild`, o `sweepAtStartup()` desde el main (Electron/Tauri).
+Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md)
+y comandos `g360 appdata audit` / `g360 uninstall`.
+
 ### Contratos de datos y MCP
 
 Valida contratos de datos declarados en `contracts/<id>.json` (JSON Schema /

@@ -6,11 +6,15 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "hygiene": "node scripts/g360-hygiene.mjs",
+    "predev": "node scripts/g360-hygiene.mjs",
+    "prebuild": "node scripts/g360-hygiene.mjs"
   },
   "dependencies": {
     "@sveltejs/kit": "^2.0.0",
-    "svelte": "^4.0.0"
+    "svelte": "^4.0.0",
+    "env-paths": "^3.0.0"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.0",
