@@ -102,3 +102,86 @@ Archivo activo: `~/.g360/logs/push-api-audit.jsonl` (resoluble por `--audit-file
 ## 9. Superficie de auditoría
 
 `g360 appdata audit [--json] [--root <sandbox>]` es read-only absoluto: inventaría apps bajo `%APPDATA%\G360` y `%LOCALAPPDATA%\G360` (o el `--root` sandbox), más la entrada sintética `g360/global-tooling`. Exit codes: `0` sin hallazgos / `1` con hallazgos / `2` error (el error gana a los hallazgos). `findings` es la unión ordenada de los hallazgos de cada app **más** un finding top-level por cada raíz existente pero inleíble (`RAIZ_NO_DISPONIBLE`, `app: null`, con `ruta` de la raíz). `resumen.erroresRaiz` cuenta las raíces ilegibles. El detalle de schema, flags y ejemplos vive en [`docs/commands.md`](commands.md).
+
+## 10. Manifiesto de desinstalación y `g360 uninstall`
+
+`g360 uninstall <app>` desinstala una app G360 tipo Revo: lee el manifiesto de desinstalación, planifica qué mover y, con `--apply`, mueve entradas y manifiesto a cuarentena. Dry-run por defecto (solo lectura, nada se mueve).
+
+### Ubicación del manifiesto
+
+- Real: `%LOCALAPPDATA%\G360\<app>\install-manifest.json`
+- Sandbox `--root <ruta>`: `<root>/local-appdata/G360/<app>/install-manifest.json`
+
+El manifiesto se lee con `lstat` + `openSync`/`fstatSync` (sin escribir) y se valida antes de cualquier movimiento. `lstat` previo rechaza manifiesto symlink/junction de forma determinista. Si falta, `g360 appdata audit` nunca lo descubre como app (no es directorio de app).
+
+### Schema estricto (install-manifest.json)
+
+| Campo | Requisito |
+|-------|-----------|
+| `schemaVersion` | número exacto `1` |
+| `app` | string, coincide case-insensitive con `<app>` del manifiesto |
+| `vendor` | opcional; si presente debe ser exactamente `'g360'` (o `null`) |
+| `entries` | array, 1..1000 ítems |
+
+Cada entrada: `{ path, role, action, required? }`.
+
+- `role` ∈ `{config, state, cache, logs, tmp, data}`.
+- `action` ∈ `{remove, ask, keep}`. `ask` solo es válida para `role === 'config'`.
+- `required` opcional booleano. `true` ausente en 1ª ejecución ⇒ error (exit 2); en reintento se tolera.
+- Máximo 1 MiB; BOM UTF-8 se descarta al leer.
+- Solo propiedades propias (`Object.getOwnPropertyNames`); se rechazan `__proto__`/`constructor`/`prototype` y props desconocidas.
+
+### Gramática de `path`
+
+Relativo a la base del rol:
+- `config` base = roaming (`%APPDATA%\G360\<app>`); resto = local (`%LOCALAPPDATA%\G360\<app>`).
+- `path === '.'` solo para `config` ⇒ apunta a todo `<app>` (base roaming; `settings.json` queda en `<app>\settings.json`).
+- No-config: el primer segmento debe ser exactamente el rol (p.ej. `state\db.sqlite`).
+- Rechaza: absolutos, UNC, `:` en cualquier parte, `\0`, `..`, segmentos vacíos (`a//b`, barra inicial/final), segmento `.`, segmentos con punto/espacio final, nombres reservados Windows (case-insensitive, con/sin extensión), duplicados/solapes entre entradas (prefijo case-insensitive).
+
+### Acciones efectivas (tabla)
+
+| Rol | Acción pedida | `--config` | Efectiva | Hallazgo |
+|-----|---------------|------------|----------|----------|
+| `data` | remove / ask | cualquiera | **keep** (siempre) | `DATA_PROTEGIDA` |
+| `config` | ask | keep | keep | `CONSERVADA_POR_DEFECTO` |
+| `config` | remove | keep | keep | `CONFIG_NO_AUTORIZADA` |
+| `config` | remove | remove | remove | — |
+| no-config | remove | — | remove | — |
+| cualquier | keep | — | keep | — |
+
+**`data remove/ask → SIEMPRE keep + DATA_PROTEGIDA`**: el rol `data` es protector, nunca se elimina aunque pida `remove`/`ask`. `global-tooling` es nombre reservado: rechazado como app.
+
+### Plan (dry-run)
+
+Solo lectura (`lstat`/`readFile`/`readdir`; sin `mkdir`/`rename`/`unlink`/`rmdir`). Estados por entrada: `planificado` / `conservado` / `ausente`. Cada entrada de `acciones` trae `destino` con la ruta indicativa de cuarentena (no reservada, solo informativa). `required` ausente solo falla en 1ª ejecución.
+
+Resumen semántico: `planificados` (entradas a mover), `movidos` (en apply), `conservados`, `ausentes`, `errores` (incluye fallo de manifiesto `MANIFIESTO_NO_MOVIDO`).
+
+### Apply (movimiento a cuarentena)
+
+Base: `%LOCALAPPDATA%\G360\_quarantine\<YYYYMMDDTHHmmssSSSZ>\<app>\...` (sandbox: `<root>/local-appdata/G360/_quarantine/...`).
+- `cuarentena.destino` = `<q>/<ts>/<app>` (directorio de la app dentro de la cuarentena), no `<q>/<ts>`.
+- Locales: `<app>/<role>/...`; config: `<app>/config/...`.
+- Reserva exclusiva `<ts>` con sufijos `-1..-1024` si colisiona.
+- Solo `rename` mismo volumen (sin copiar+borrar, sin `rm`/`unlink`).
+- Errores parciales: siguen; ítem fallido se marca `error`, el resto continúa.
+- Manifiesto ítem implícito: se mueve a `<app>/install-manifest.json` **solo si todo OK** (`manifiesto.resultado = 'movido'`). Si parcial, queda en origen (`manifiesto.resultado = 'conservado-parcial'`). Si no hay movimientos (todas keep/ausente), queda en origen (`manifiesto.resultado = 'conservado'`).
+- `manifiesto.resultado` ∈ `planificado` (plan) | `movido` | `conservado` (no hubo movimientos, queda en origen) | `conservado-parcial` (fallo parcial, queda en origen) | `sin-manifiesto` (manifiesto ausente y hay cuarentena previa ⇒ no-op) | `error` (no se pudo mover).
+- `resumen.planificados` en apply = `movidos + erroresItems.length` (entradas que se intentaron mover); en dry-run = entradas con estado `planificado`. `manifiesto.resultado = 'conservado'` cuando el destino es inválido (`DESTINO_INVALIDO`) o no hubo movimientos.
+- `isValidSlug(name)` (src/lib/hygiene/paths.js): acepta slug `^[a-z0-9][a-z0-9._-]*$`, rechaza punto/espacio final (`app.`, `app `) y nombres reservados Windows por base antes del primer punto (`CON.txt`, `NUL.json` ⇒ inválidos; `app.v1` ⇒ válido). Alineado con `nombreError`.
+- Reintento: si ya existe cuarentena de la app y manifiesto ausente ⇒ no-op `sin-manifiesto` exit 0.
+- 1ª vs 2ª ejecución: sin cuarentena previa y manifiesto ausente ⇒ `MANIFIESTO_AUSENTE` exit 2. Residual si se borra la cuarentena.
+- TTL 30 días, sin auto-purga.
+
+### Seguridad / TOCTOU
+
+- Allowlist de roles y validación de `path` antes de resolver.
+- Rechaza symlink/junction en origen (invalida plan completo, exit 2, sin writes).
+- Revalidación de componentes, tipo e identidad (`fileIndex`/`ino`; degradación tipo+size+mtime) justo antes de cada `rename`.
+- Destino inválido (componente destino symlink/junction) aborta el resto de la corrida (`DESTINO_INVALIDO`, exit 1); manifiesto queda en origen.
+- TOCTOU residual: entre plan y `rename` un proceso externo puede modificar el archivo.
+
+### `_quarantine` excluido del discovery
+
+`g360 appdata audit` excluye explícitamente el directorio `_quarantine` (nunca se lista como app, ni `NOMBRE_INVALIDO`).

@@ -113,6 +113,11 @@ function descubrirDesdeDirs(apps, dirs, nowMs, ctx, errorRef, fsImpl) {
   for (const { dir: g360Dir, origen } of dirs) {
     const hijos = hijosInmediatos(g360Dir, { errorRef, origen, g360Dir, fs: fsImpl });
     for (const nombre of hijos) {
+      // '_quarantine' es la base de cuarentena de g360 uninstall: nunca se audita como app.
+      // (Además, '_quarantine' no es un slug de app válido por empezar con '_', pero se
+      // excluye explícitamente antes de cualquier lstat para evitar lecturas innecesarias.)
+      // F-07: skip '_quarantine' case-insensitive (nunca se audita como app).
+      if (String(nombre).toLowerCase() === '_quarantine') continue;
       const full = path.join(g360Dir, nombre);
       const { stat } = lstatSafe(full);
       if (!stat) continue;

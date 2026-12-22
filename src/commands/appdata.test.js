@@ -4,7 +4,7 @@
  * Read-only absoluto, siempre --root (nunca rutas reales en tests).
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs-extra';
 import path from 'path';
 import os from 'node:os';
@@ -408,5 +408,37 @@ describe('appdata audit: discovery y estado (API directa)', () => {
     expect(app.tamanoBytes).toBe(0);
     expect(doc.resumen.conError).toBe(1);
     expect(codigoSalida).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Regresión Q-025b: _quarantine no contamina appdata audit (A-13)
+// ---------------------------------------------------------------------------
+
+describe('appdata audit: _quarantine no se audita como app (Q-025b A-13)', () => {
+  it('con _quarantine presente => no lo lista como app, sin NOMBRE_INVALIDO, exit igual al de apps normales', () => {
+    fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360', '_quarantine'));
+    fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360', '_quarantine', 'ts1', 'miapp'));
+    fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360', 'miapp', 'cache'));
+    fs.writeFileSync(path.join(tmp, 'local-appdata', 'G360', 'miapp', 'cache', 'x.bin'), Buffer.alloc(10));
+    const { doc, codigoSalida } = auditarAppdata({ root: tmp });
+    const apps = doc.apps.map((a) => a.app);
+    expect(apps).not.toContain('_quarantine');
+    expect(doc.apps.some((a) => a.app === 'miapp')).toBe(true);
+    expect(doc.findings.some((f) => f.codigo === 'NOMBRE_INVALIDO')).toBe(false);
+    expect(codigoSalida).toBe(0);
+  });
+
+  it('F-07: con _QUARANTINE (case-insensitive) tampoco se lista como app', () => {
+    fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360', '_QUARANTINE'));
+    fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360', '_QUARANTINE', 'ts1', 'miapp'));
+    fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360', 'miapp', 'cache'));
+    fs.writeFileSync(path.join(tmp, 'local-appdata', 'G360', 'miapp', 'cache', 'x.bin'), Buffer.alloc(10));
+    const { doc, codigoSalida } = auditarAppdata({ root: tmp });
+    const apps = doc.apps.map((a) => a.app);
+    expect(apps).not.toContain('_QUARANTINE');
+    expect(apps).not.toContain('_quarantine');
+    expect(doc.apps.some((a) => a.app === 'miapp')).toBe(true);
+    expect(codigoSalida).toBe(0);
   });
 });

@@ -45,6 +45,7 @@ const memory = lazy('./commands/memory.js', 'memory');
 const pushApi = lazy('./commands/push-api.js', 'pushApi');
 const syncCheck = lazy('./commands/sync-check.js', 'syncCheck');
 const report = lazy('./commands/report.js', 'report');
+const uninstall = lazy('./commands/uninstall.js', 'uninstallAction');
 
 // Comando config (no requiere archivo separado)
 function configAction(options) {
@@ -605,6 +606,53 @@ appdataCmd
       console.log(JSON.stringify(doc));
     } else {
       m.imprimirHumano(doc);
+    }
+    process.exitCode = codigoSalida;
+  });
+
+program
+  .command('uninstall <app>')
+  .description('Desinstala una app G360 con manifiesto y cuarentena (tipo Revo). Read-only en dry-run; --apply mueve a cuarentena.')
+  .option('--apply', 'Efectuar el movimiento a cuarentena (sin este flag es dry-run)', false)
+  .option('--json', 'Salida JSON pura en stdout (un solo documento)', false)
+  .option('--root <ruta>', 'Directorio raíz sandbox para pruebas (no toca rutas reales %APPDATA%/%LOCALAPPDATA%)', null)
+  .option('--config <keep|remove>', 'Autorizar eliminación de config: keep (default) o remove', 'keep')
+  .action(async (app, options) => {
+    const { uninstallAction, imprimirJson, imprimirHumano } = await import('./commands/uninstall.js');
+    const { resultado, codigoSalida, error } = await uninstallAction(app, {
+      apply: options.apply === true,
+      json: options.json === true,
+      root: options.root || null,
+      config: options.config || 'keep',
+    });
+    if (options.json) {
+      // stdout solo JSON, incluso en errores manejados
+      if (resultado) {
+        imprimirJson(resultado, options.root || null);
+      } else if (error) {
+        console.log(JSON.stringify({
+          schemaVersion: 1,
+          comando: 'uninstall',
+          modo: options.apply ? 'apply' : 'dry-run',
+          app,
+          root: options.root || null,
+          estado: 'error',
+          acciones: [],
+          manifiesto: { origen: null, destino: null, resultado: null },
+          cuarentena: { base: null, destino: null, reservada: false, reservadoEn: null, ttlDias: 30, autoBorrado: false },
+          resumen: { planificados: 0, movidos: 0, conservados: 0, ausentes: 0, errores: 0 },
+          hallazgos: [],
+          errores: [{ codigo: error.codigo, mensaje: error.mensaje, ruta: error.ruta || null, rol: null }],
+          error: { codigo: error.codigo, mensaje: error.mensaje, ruta: error.ruta || null },
+        }));
+      }
+    } else {
+      if (resultado) {
+        imprimirHumano(resultado, options.root || null);
+      } else if (error) {
+        console.error(chalk.red(`❌ ${error.codigo}: ${error.mensaje}`));
+        if (error.ruta) console.error(chalk.gray(`  Ruta: ${error.ruta}`));
+      }
     }
     process.exitCode = codigoSalida;
   });

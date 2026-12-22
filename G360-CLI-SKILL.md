@@ -609,6 +609,29 @@ Read-only absoluto: solo lstat/readdir, no escribe ni borra. Inventaría apps
 `g360/global-tooling`. Exit 0 sin hallazgos / 1 hallazgos / 2 error.
 Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md).
 
+### g360 uninstall
+
+```bash
+# Desinstalar una app G360 con manifiesto y cuarentena (tipo Revo)
+g360 uninstall <app> [--apply] [--json] [--root <sandbox>] [--config keep|remove]
+
+# Opciones:
+# --apply    Mueve entradas + manifiesto a _quarantine/<ts>/<app>/... (sin --apply es dry-run)
+# --json     Salida JSON pura en stdout (un solo documento)
+# --root     Directorio raíz sandbox para pruebas (no toca rutas reales %APPDATA%/%LOCALAPPDATA%)
+# --config   keep (default) o remove: autoriza eliminación de config. Data siempre se conserva.
+```
+
+Dry-run default: planificación 100% lectura, cero escrituras, snapshot intacto.
+`--apply` mueve a cuarentena (`_quarantine/<ts>/<app>/...`), nunca borra definitivamente.
+Data siempre se conserva (`DATA_PROTEGIDA`) aunque pida `remove`/`ask`. Config default `keep`;
+`--config remove` autoriza mover config también. Manifiesto:
+`%LOCALAPPDATA%\G360\<app>\install-manifest.json`.
+Exits: `0` OK / `1` hallazgos (config conservada, entrada ausente, etc.) / `2` error de dominio
+(nombre inválido, manifiesto ausente/inválido, symlink, ruta inválida).
+Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md) §10 y
+[`docs/commands.md`](docs/commands.md) sección `### g360 uninstall`.
+
 ### Contratos de datos y MCP
 
 Valida contratos de datos declarados en `contracts/<id>.json` (JSON Schema /

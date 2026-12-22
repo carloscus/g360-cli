@@ -72,8 +72,14 @@ export function appOfId(id) {
  */
 export function isValidSlug(name) {
   if (typeof name !== 'string' || name.length === 0) return false;
+  // Punto o espacio final: nombres como 'app.' o 'app ' son invocables/ambiguos en Windows.
+  if (name.endsWith('.') || name.endsWith(' ')) return false;
   if (!SLUG_RE.test(name)) return false;
-  if (RESERVED_NAMES.has(name.toUpperCase())) return false;
+  // Reservados Windows (case-insensitive), con o sin extensión: la base antes
+  // del primer '.' es lo que el SO trata como nombre de dispositivo.
+  // 'CON.txt' y 'NUL.json' quedan rechazados; 'app.v1' sigue válido (base 'app' no reservada).
+  const baseNombre = String(name).split('.')[0];
+  if (RESERVED_NAMES.has(baseNombre.toUpperCase())) return false;
   return true;
 }
 
@@ -88,9 +94,13 @@ export function nombreError(name) {
   if (name.includes('..') || name.includes('/') || name.includes('\\')) {
     return 'NOMBRE_INVALIDO';
   }
-  // Reservados Windows (case-insensitive) antes del slug: 'CON'/'con'/'Com1'
-  // son nombres válidos como slug pero reservados por el SO.
-  if (RESERVED_NAMES.has(name.toUpperCase())) return 'NOMBRE_RESERVADO';
+  // Punto o espacio final: nombres como 'app.' o 'app ' son invocables/ambiguos en Windows.
+  if (name.endsWith('.') || name.endsWith(' ')) return 'NOMBRE_INVALIDO';
+  // Reservados Windows (case-insensitive), con o sin extensión: la base antes
+  // del primer '.' es lo que el SO trata como nombre de dispositivo.
+  // 'CON.txt' y 'NUL.json' quedan reservados; 'app.v1' sigue válido (base 'app' no reservada).
+  const baseNombre = String(name).split('.')[0];
+  if (RESERVED_NAMES.has(baseNombre.toUpperCase())) return 'NOMBRE_RESERVADO';
   if (!SLUG_RE.test(name.toLowerCase())) return 'NOMBRE_INVALIDO';
   return null;
 }

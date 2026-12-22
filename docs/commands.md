@@ -767,6 +767,89 @@ g360 appdata audit --json
 
 # Auditar contra un sandbox sin tocar rutas reales
 g360 appdata audit --root ./sandbox --json
+---
+
+### `g360 uninstall`
+
+Desinstala una app G360 tipo Revo con manifiesto y cuarentena. Dry-run por defecto (solo lectura); `--apply` mueve entradas y manifiesto a cuarentena.
+
+```bash
+g360 uninstall <app> [--apply] [--json] [--root <sandbox>] [--config keep|remove]
+```
+
+**Uso:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `<app>` | Nombre de la app a desinstalar (slug válido; `global-tooling` rechazado) | — |
+| `--apply` | Ejecutar el movimiento a cuarentena (sin este flag es dry-run) | `false` |
+| `--json` | Salida JSON pura en stdout (un solo documento) | `false` |
+| `--root <sandbox>` | Directorio raíz sandbox para pruebas (no toca rutas reales) | — |
+| `--config <keep\|remove>` | Autorizar eliminación de config: `keep` (default) o `remove` | `keep` |
+
+**Qué hace:**
+
+- Lee y valida el manifiesto estricto `%LOCALAPPDATA%\G360\<app>\install-manifest.json` (sandbox: `<root>/local-appdata/G360/<app>/install-manifest.json`) con `lstat` + `openSync`/`fstatSync` (sin escribir): `schemaVersion 1`, `app` case-insensitive, `vendor` opcional exacto `'g360'`, `entries` 1..1000 con `{path, role, action, required?}`. `lstat` previo rechaza manifiesto symlink/junction.
+- Planifica cada entrada: acción efectiva (ver tabla) y estado `planificado` / `conservado` / `ausente`.
+- En dry-run es 100% lectura (`lstat`/`readFile`/`readdir`): nada se mueve ni se crea cuarentena.
+- Con `--apply`, mueve entradas planificadas y el manifiesto a `<base>\G360\_quarantine\<YYYYMMDDTHHmmssSSSZ>\<app>\...` solo con `rename` (mismo volumen, sin copiar+borrar, sin `rm`/`unlink`). Reserva exclusiva `<ts>` con sufijos `-1..-1024`. TTL 30 días, sin auto-purga.
+
+**Acciones efectivas / hallazgos:**
+
+| Rol | Acción pedida | `--config` | Efectiva | Hallazgo |
+|-----|---------------|------------|----------|----------|
+| `data` | remove / ask | cualquiera | **keep** (siempre) | `DATA_PROTEGIDA` |
+| `config` | ask | keep | keep | `CONSERVADA_POR_DEFECTO` |
+| `config` | remove | keep | keep | `CONFIG_NO_AUTORIZADA` |
+| `config` | remove | remove | remove | — |
+| no-config | remove | — | remove | — |
+| cualquier | keep | — | keep | — |
+
+`data` es protector: `data remove/ask → SIEMPRE keep + DATA_PROTEGIDA`. `global-tooling` es nombre reservado (rechazado, exit 2).
+
+**Salida `--json` (resumido):**
+
+```json
+{
+  "schemaVersion": 1,
+  "comando": "uninstall",
+  "modo": "dry-run|apply",
+  "app": "<app>",
+  "root": "<sandbox|null>",
+  "estado": "ok|hallazgos|error",
+  "acciones": [{ "path", "origen", "role", "accionSolicitada", "accion", "resultado", "destino" }],
+  "manifiesto": { "origen", "destino", "resultado" },
+  "cuarentena": { "base", "destino", "reservada", "reservadoEn", "ttlDias": 30, "autoBorrado": false },
+  "resumen": { "planificados", "movidos", "conservados", "ausentes", "errores" },
+  "hallazgos": [{ "codigo", "severidad", "mensaje", "ruta", "rol" }],
+  "errores": [{ "codigo", "mensaje", "ruta", "rol" }],
+  "error": null | { "codigo", "mensaje", "ruta" }
+}
+```
+
+`manifiesto.resultado` ∈ `planificado` | `movido` | `conservado` | `conservado-parcial` | `sin-manifiesto` | `error`. En dry-run `acciones` trae `destino` indicativo (no reservado) y `resultado` planificado/conservado/ausente por entrada.
+
+**Exit codes:** `0` ok / `1` con hallazgos o error parcial conservativo (dry-run con hallazgos conservativos = 1, no es fallo; `DESTINO_INVALIDO` y fallo parcial de ítem = 1) / `2` error de dominio (nombre inválido, manifiesto ausente sin cuarentena, ruta inválida, symlink/junction en origen, cuare­ntena no disponible). El error gana a los hallazgos.
+
+**Reintento / 1ª vs 2ª ejecución:**
+
+- Si existe cuarentena previa de la app y manifiesto ausente ⇒ no-op `sin-manifiesto`, exit 0.
+- 1ª ejecución sin cuarentena y manifiesto ausente ⇒ `MANIFIESTO_AUSENTE`, exit 2.
+- Si se borra la cuarentena residual, vuelve a 1ª ejecución.
+
+**Seguridad:** allowlist de roles, rechaza symlink/junction en origen (exit 2, sin writes), revalidación de tipo/identidad/contención antes de cada `rename`, destino inválido aborta el resto de la corrida. TOCTOU residual documentado. `_quarantine` excluido del discovery de `g360 appdata audit`.
+
+**Ejemplos (sandbox):**
+
+```bash
+# Dry-run default: solo planifica, no mueve nada
+g360 uninstall mi-app --root ./sandbox
+
+# Dry-run JSON
+g360 uninstall mi-app --root ./sandbox --json --config keep
+
+# Apply: mueve a cuarentena (solo config autorizada con --config remove)
+g360 uninstall mi-app --root ./sandbox --apply --json --config remove
 ```
 
 ---
