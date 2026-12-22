@@ -386,11 +386,9 @@ export function planificarUninstall(app, ctx, opts = {}) {
     // R-02/F-01 + R-04: validar TODOS los componentes desde la raíz allowlist del rol
     // hasta el origen (incluido <G360>, <app>, <rol>), no solo debajo del dir de rol.
     const raizRol = raizAllowlistPorRol(ctx, res.rol);
-    if (raizRol) {
-      const comp = validarComponentesNoSimbolicos(res.origen, raizRol, { fs: fsImpl });
-      if (!comp.ok) {
-        return { ok: false, error: { codigo: 'SIMBOLICO_RECHAZADO', mensaje: comp.error.mensaje, ruta: comp.error.ruta || res.origen }, plan: null, resultado: null };
-      }
+    const comp = validarComponentesNoSimbolicos(res.origen, raizRol, { fs: fsImpl });
+    if (!comp.ok) {
+      return { ok: false, error: { codigo: 'SIMBOLICO_RECHAZADO', mensaje: comp.error.mensaje, ruta: comp.error.ruta || res.origen }, plan: null, resultado: null };
     }
     const entrada = manifest.entries[i];
     const { accion, hallazgo, motivo } = accionEfectiva(entrada, configRemove);
@@ -527,7 +525,29 @@ function esSimbolico(st) {
  */
 function validarComponentesNoSimbolicos(dir, root, deps = {}) {
   const fsImpl = deps.fs || fs;
+  // W-1 (fail-closed): raiz allowlist nula -> error, no salto.
+  if (!root) {
+    return { ok: false, error: { codigo: 'RUTA_INVALIDA', mensaje: 'Raiz allowlist no disponible para ' + dir, ruta: dir } };
+  }
+  // R-11: lstat de la raiz allowlist; rechazar si es symlink/junction.
+  let stRaiz;
+  try {
+    stRaiz = fsImpl.lstatSync(root);
+  } catch (err) {
+    if (err && err.code === 'ENOENT') {
+      stRaiz = null;
+    } else {
+      return { ok: false, error: { codigo: 'RUTA_INVALIDA', mensaje: 'No se pudo leer la raiz allowlist ' + root + ': ' + (err && err.message), ruta: root } };
+    }
+  }
+  if (stRaiz && esSimbolico(stRaiz)) {
+    return { ok: false, error: { codigo: 'SIMBOLICO_RECHAZADO', mensaje: 'Raiz allowlist ' + root + ' es symlink/junction', ruta: root } };
+  }
   const partes = path.relative(root, dir).split(path.sep).filter(Boolean);
+  // W-3: rechazo explícito de traversal '..'.
+  if (partes.includes('..')) {
+    return { ok: false, error: { codigo: 'RUTA_INVALIDA', mensaje: 'Ruta ' + dir + ' queda fuera de la raiz allowlist ' + root, ruta: dir } };
+  }
   let acumulado = root;
   for (const parte of partes) {
     acumulado = path.join(acumulado, parte);
@@ -790,7 +810,7 @@ export function aplicarUninstall(app, ctx, opts = {}) {
   //    invalida plan completo (exit 2, sin writes).
   for (const res of resueltas) {
     const raizRol = raizAllowlistPorRol(ctx, res.rol);
-    const comp = validarComponentesNoSimbolicos(res.origen, raizRol || res.origen, { fs: fsImpl });
+    const comp = validarComponentesNoSimbolicos(res.origen, raizRol, { fs: fsImpl });
     if (!comp.ok) {
       return { ok: false, resultado: null, error: comp.error };
     }
