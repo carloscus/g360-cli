@@ -18,7 +18,7 @@ const COMANDO = 'uninstall';
 const SCHEMA_VERSION = 1;
 const CODIGOS_EXIT_2 = new Set([
   'NOMBRE_INVALIDO', 'NOMBRE_RESERVADO', 'MANIFIESTO_INVALIDO', 'MANIFIESTO_AUSENTE',
-  'RUTA_INVALIDA', 'SIMBOLICO_RECHAZADO', 'CUARANTENA_NO_DISPONIBLE',
+  'RUTA_INVALIDA', 'SIMBOLICO_RECHAZADO', 'DESTINO_INVALIDO', 'CUARANTENA_NO_DISPONIBLE',
 ]);
 
 /**
@@ -112,6 +112,11 @@ function imprimirJson(resultado, root) {
       accion: a.accion,
       resultado: a.resultado,
       destino: a.destino || null,
+      motivo: a.motivo,
+      hallazgos: (a.hallazgos || []).map((h) => ({
+        codigo: h.codigo,
+        mensaje: h.mensaje,
+      })),
     })),
     manifiesto: {
       origen: resultado.manifiesto && resultado.manifiesto.origen,
@@ -135,9 +140,9 @@ function imprimirJson(resultado, root) {
       rol: h.rol || null,
     })),
     errores: (resultado.errores || []).map((e) => ({
-      codigo: e.codigo,
-      mensaje: e.mensaje,
-      ruta: e.ruta || null,
+      codigo: e.codigo || (e.error && e.error.codigo),
+      mensaje: e.mensaje || (e.error && e.error.mensaje),
+      ruta: e.ruta || (e.error && e.error.ruta) || null,
       rol: e.rol || null,
     })),
     error: resultado.error || null,

@@ -745,10 +745,10 @@ g360 appdata audit [--json] [--root <sandbox>]
   "apps": [{ "id": "g360/<app>", "vendor": "g360", "app": "...", "kind": "...", "roots": {...}, "estado": "...", "tamanoBytes": n, "ultimoUso": "ISO|null", "roles": {...}, "hallazgos": [...] }],
   "resumen": { "apps": n, "ok": n, "conHallazgos": n, "conError": n, "erroresRaiz": n, "hallazgos": n, "bytes": n, "roles": {...} },
   "findings": [{ "codigo", "severidad", "mensaje", "ruta", "rol", "tamanoBytes", "edadDias", "app" }],
-  "error": null | { "codigo": "RAIZ_NO_DISPONIBLE", "mensaje": "..." }
+  "error": null | { "codigo": "RAIZ_NO_DISPONIBLE|CUARENTENA_ILEGIBLE", "mensaje": "..." }
 }
 ```
-El error global (`RAIZ_NO_DISPONIBLE`) se publica también como finding top-level con `app: null` cuando una raíz existe pero no se puede leer.
+El error global (`RAIZ_NO_DISPONIBLE`) se publica también como finding top-level con `app: null` cuando una raíz existe pero no se puede leer. La cuarentena se audita sin borrar: `CUARENTENA_EXPIRADA` (dir `<ts>/<app>` con mtime > 30 días, severidad warn, `rol:'cuarentena'`) y `CUARENTENA_ILEGIBLE` (base o nivel de timestamp ilegible, severidad error) aparecen como findings top-level; si hay `CUARENTENA_ILEGIBLE` sin error de raíz, `error` = `{codigo:'CUARENTENA_ILEGIBLE', mensaje}` y la salida humana muestra el detalle. Precedencia de `estado`: error > hallazgos > ok. No se siguen symlinks/junctions en `_quarantine`.
 
 **Exit codes:** `0` sin hallazgos / `1` con hallazgos / `2` error (el error gana a los hallazgos).
 
@@ -817,7 +817,7 @@ g360 uninstall <app> [--apply] [--json] [--root <sandbox>] [--config keep|remove
   "app": "<app>",
   "root": "<sandbox|null>",
   "estado": "ok|hallazgos|error",
-  "acciones": [{ "path", "origen", "role", "accionSolicitada", "accion", "resultado", "destino" }],
+  "acciones": [{ "path", "origen", "role", "accionSolicitada", "accion", "resultado", "destino", "motivo", "hallazgos" }],
   "manifiesto": { "origen", "destino", "resultado" },
   "cuarentena": { "base", "destino", "reservada", "reservadoEn", "ttlDias": 30, "autoBorrado": false },
   "resumen": { "planificados", "movidos", "conservados", "ausentes", "errores" },
@@ -829,7 +829,17 @@ g360 uninstall <app> [--apply] [--json] [--root <sandbox>] [--config keep|remove
 
 `manifiesto.resultado` ∈ `planificado` | `movido` | `conservado` | `conservado-parcial` | `sin-manifiesto` | `error`. En dry-run `acciones` trae `destino` indicativo (no reservado) y `resultado` planificado/conservado/ausente por entrada.
 
-**Exit codes:** `0` ok / `1` con hallazgos o error parcial conservativo (dry-run con hallazgos conservativos = 1, no es fallo; `DESTINO_INVALIDO` y fallo parcial de ítem = 1) / `2` error de dominio (nombre inválido, manifiesto ausente sin cuarentena, ruta inválida, symlink/junction en origen, cuare­ntena no disponible). El error gana a los hallazgos.
+**Estados y códigos de salida:**
+
+- `ok`: sin hallazgos ni errores. Exit 0.
+- `hallazgos`: hay hallazgos de nivel advertencia (p. ej. `DATA_PROTEGIDA`, `CONFIG_NO_AUTORIZADA`) pero no hay error de movimiento. Exit 1.
+- `error`: hay algún error de dominio o de movimiento. `estado === 'error'` o `resumen.errores > 0` ⇒ `ok: false`. Exit 1 si el error es parcial (algún ítem no se movió) y el resto prosigue; exit 2 si es error global de dominio (`NOMBRE_INVALIDO`, `NOMBRE_RESERVADO`, `MANIFIESTO_INVALIDO`, `MANIFIESTO_AUSENTE`, `RUTA_INVALIDA`, `SIMBOLICO_RECHAZADO`, `DESTINO_INVALIDO`) o `CUARANTENA_NO_DISPONIBLE`.
+
+**Fallo de reserva / preflight (ADV-003):** si no se puede reservar la carpeta de cuarentena (raiz LOCALAPPDATA no disponible, camino simbólico/junction, destino inválido, o fallo al crear la carpeta de app en cuarentena), se aborta sin mover nada: `estado='error'`, cada acción `resultado='error'`, `resumen.planificados=0`, `resumen.errores === errores.length`, `manifiesto.origen` no nulo, `manifiesto.resultado='conservado'`, `cuarentena.reservada=false`, y `error`/`errores[]` poblado con el código real. La librería (`aplicarUninstall`) devuelve `resultado` real (no `null`) y el comando lo usa; `errores[]` en la salida JSON se normaliza a `{codigo, mensaje, ruta, rol}`. Exit 2 (`CUARANTENA_NO_DISPONIBLE` cuando la causa es EXDEV/raiz no disponible).
+
+**EXDEV en movimiento (ADV-007):** si un `rename` falla con `EXDEV` (cruce de volúmenes), se intenta una sola vez, sin retry ni copia; ese ítem queda con `resultado='error'` y código `CUARENTENA_NO_DISPONIBLE`, y se consolida el error global `CUARANTENA_NO_DISPONIBLE` (exit 2). Si el manifiesto falla con EXDEV, el error global es `CUARENTENA_NO_DISPONIBLE` y el manifiesto se conserva en origen. El preflight compara el `dev` de la raíz de rol de cada entrada planificada (p. ej. config en roaming) contra el `dev` de la base de cuarentena (o su ancestro existente): si difieren ⇒ `CUARANTENA_NO_DISPONIBLE` sin movimientos. No hay reintento automático de cuarentena.
+
+**TOCTOU / revalidación:** antes de cada `rename` se revalida contención, tipo e identidad del origen; un origen que deja de ser seguro se marca como ítem con error y no se mueve. Las rutas relativas se rechazan si son absolutas (`path.isAbsolute`, p. ej. otra unidad) además de `..`. Antes de mover el manifiesto se revalidan sus componentes y el propio archivo (symlink/junction ⇒ `SIMBOLICO_RECHAZADO`; ausente ⇒ `MANIFIESTO_NO_MOVIDO`, sin moverlo).
 
 **Reintento / 1ª vs 2ª ejecución:**
 

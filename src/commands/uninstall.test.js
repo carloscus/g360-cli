@@ -215,6 +215,7 @@ describe('uninstall CLI: JSON y humano (sandbox)', () => {
   it('manifiesto ausente + cuarentena existente => no-op sin-manifiesto exit 0', () => {
     const q = path.join(tmp, 'local-appdata', 'G360', '_quarantine', 'ts1', app);
     fs.ensureDirSync(q);
+    fs.writeFileSync(path.join(q, 'install-manifest.json'), JSON.stringify({ app, version: 1 }));
     fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360', app));
     const { code, stdout } = runCliSafe(['uninstall', app, '--root', tmp, '--json']);
     expect(code).toBe(0);
@@ -229,9 +230,10 @@ describe('uninstall CLI: JSON y humano (sandbox)', () => {
     });
     let code = runCliCode(['uninstall', app, '--root', tmp, '--apply', '--json']);
     expect(code).toBe(2);
-    // crear cuarentena previa y reintentar
+    // crear cuarentena previa y reintentar (con evidencia real, ADV-002)
     const q = path.join(tmp, 'local-appdata', 'G360', '_quarantine', 'ts1', app);
     fs.ensureDirSync(q);
+    fs.writeFileSync(path.join(q, 'install-manifest.json'), JSON.stringify({ app, version: 1 }));
     code = runCliCode(['uninstall', app, '--root', tmp, '--apply', '--json']);
     expect(code).toBe(0);
     const { stdout } = runCliSafe(['uninstall', app, '--root', tmp, '--apply', '--json']);
@@ -245,7 +247,7 @@ describe('uninstall CLI: JSON y humano (sandbox)', () => {
     expect(code).toBe(2);
   });
 
-  it('_quarantine junction => DESTINO_INVALIDO exit 1, víctima intacta', () => {
+  it('_quarantine junction => DESTINO_INVALIDO exit 2, víctima intacta', () => {
     construirSandboxUninstall(tmp, app, {
       cache: [{ nombre: 'x.bin', size: 100 }],
     }, {
@@ -264,12 +266,37 @@ describe('uninstall CLI: JSON y humano (sandbox)', () => {
     }
     expect(juncOk).toBe(true); // este entorno soporta junction/symlink
     const { code, stdout } = runCliSafe([...argsBase(), '--apply', '--json']);
-    expect(code).toBe(1);
+    expect(code).toBe(2);
     const doc = soloJson(stdout);
     expect(doc.error.codigo).toBe('DESTINO_INVALIDO');
     // víctima intacta: nada se escribió fuera del árbol
     expect(fs.existsSync(path.join(victim, 'intocable.txt'))).toBe(true);
     expect(fs.readdirSync(victim)).toEqual(['intocable.txt']);
+  });
+
+  it('fallo de reserva (_quarantine es archivo) => doc real (manifiesto.origen, acciones error, resumen.errores) y exit 2', () => {
+    construirSandboxUninstall(tmp, app, {
+      cache: [{ nombre: 'x.bin', size: 100 }],
+    }, {
+      entries: [{ path: 'cache', role: 'cache', action: 'remove' }],
+    });
+    // _quarantine como archivo regular: mkdir del nivel <ts> falla
+    fs.writeFileSync(path.join(tmp, 'local-appdata', 'G360', '_quarantine'), 'no soy un directorio');
+    const { code, stdout } = runCliSafe([...argsBase(), '--apply', '--json']);
+    expect(code).toBe(2);
+    const doc = soloJson(stdout);
+    expect(doc.estado).toBe('error');
+    expect(doc.error.codigo).toBe('CUARANTENA_NO_DISPONIBLE');
+    // W-6: no es el doc sintético vacío; usa el resultado real del fallo de reserva
+    expect(doc.manifiesto.origen).toBeTruthy();
+    expect(doc.manifiesto.resultado).toBe('conservado');
+    expect(doc.cuarentena.reservada).toBe(false);
+    expect(doc.resumen.planificados).toBe(0);
+    expect(doc.resumen.errores).toBe(doc.errores.length);
+    expect(doc.errores.length).toBeGreaterThan(0);
+    expect(doc.errores.every((e) => e.codigo === 'CUARANTENA_NO_DISPONIBLE')).toBe(true);
+    expect(doc.acciones.length).toBeGreaterThan(0);
+    expect(doc.acciones.every((a) => a.resultado === 'error')).toBe(true);
   });
 });
 

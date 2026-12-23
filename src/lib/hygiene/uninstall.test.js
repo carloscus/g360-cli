@@ -15,6 +15,8 @@ import {
   planificarUninstall,
   aplicarUninstall,
   TTL_DIAS,
+  validarComponentesNoSimbolicos,
+  validarDestinoNoSimbolico,
 } from './uninstall.js';
 import {
   leerYValidarManifest,
@@ -500,9 +502,10 @@ describe('uninstall: plan / dry-run (B)', () => {
   });
 
   it('required ausente con cuarentena existente (retry) => ausente ok', () => {
-    // crear cuarentena previa de la app
+    // crear cuarentena previa de la app (con evidencia real, ADV-002)
     const q = path.join(root, 'local-appdata', 'G360', '_quarantine', 'ts1', app);
     fs.ensureDirSync(q);
+    fs.writeFileSync(path.join(q, 'install-manifest.json'), JSON.stringify({ app, version: 1 }));
     construirAppSandbox(root, app, { cache: [] }, { entries: [{ path: 'cache/noexiste', role: 'cache', action: 'remove', required: true }] });
     const res = runPlan(app, ctx);
     expect(res.ok).toBe(true);
@@ -663,16 +666,66 @@ describe('uninstall: apply / cuarentena (C)', () => {
     expect(tsDirs.some((d) => d.startsWith(`${ts}-`))).toBe(true);
   });
 
-  it('apply: rename falla (DI EXDEV) => error ítem, resto sigue, exit 1', () => {
+  it('apply: rename falla (DI EXDEV) => error ítem CUARENTENA_NO_DISPONIBLE, resto sigue, exit 2', () => {
     const fallar = (origen, destino) => { const err = new Error('EXDEV'); err.code = 'EXDEV'; throw err; };
     const res = runApply(app, ctx, { renameSync: fallar });
     expect(res.ok).toBe(false);
-    expect(res.error.codigo).toBe('MOVIMIENTO_FALLIDO');
+    expect(res.error.codigo).toBe('CUARENTENA_NO_DISPONIBLE');
     // el ítem que falló (config ask -> keep, no se mueve; cache remove -> se intenta mover y falla)
     const cacheItem = res.resultado.acciones.find((a) => a.role === 'cache');
     expect(cacheItem.resultado).toBe('error');
     // config se conserva (ask -> keep, no se mueve por rename)
     expect(fs.existsSync(path.join(roamingAppDir, 'settings.json'))).toBe(true);
+  });
+
+  it('ADV-007: EXDEV en rename de entrada => CUARENTENA_NO_DISPONIBLE (código de error de ítem y global)', () => {
+    construirAppSandbox(root, app, { cache: [{ nombre: 'x.bin', size: 10 }] }, {
+      entries: [{ path: 'cache/x.bin', role: 'cache', action: 'remove' }],
+    });
+    const fallar = () => { const err = new Error('EXDEV'); err.code = 'EXDEV'; throw err; };
+    const res = runApply(app, ctx, { renameSync: fallar });
+    expect(res.ok).toBe(false);
+    expect(res.error.codigo).toBe('CUARENTENA_NO_DISPONIBLE');
+    expect(res.resultado.estado).toBe('error');
+    const cacheItem = res.resultado.acciones.find((a) => a.role === 'cache');
+    expect(cacheItem.resultado).toBe('error');
+    expect(res.resultado.errores.some((e) => e.codigo === 'CUARENTENA_NO_DISPONIBLE')).toBe(true);
+    expect(res.resultado.manifiesto.resultado).toBe('conservado-parcial');
+  });
+
+  it('ADV-007: preflight dev de entrada (config roaming) distinto al destino => CUARANTENA_NO_DISPONIBLE sin movimientos', () => {
+    construirAppSandbox(root, app, {
+      config: [{ nombre: 'settings.json', size: 20 }],
+      cache: [{ nombre: 'x.bin', size: 10 }],
+    }, {
+      entries: [
+        { path: 'settings.json', role: 'config', action: 'remove' },
+        { path: 'cache/x.bin', role: 'cache', action: 'remove' },
+      ],
+    });
+    const roamingAppDir = path.join(root, 'roaming-appdata', 'G360', app);
+    const fsDev = new Proxy(fsNative, {
+      get(t, k) {
+        if (k === 'lstatSync') {
+          return (p, o) => {
+            const st = t[k](p, o);
+            if (path.resolve(String(p)) === path.resolve(roamingAppDir)) {
+              return Object.assign(Object.create(Object.getPrototypeOf(st)), st, { dev: (st.dev || 0) + 4242 });
+            }
+            return st;
+          };
+        }
+        return t[k];
+      },
+    });
+    const res = runApply(app, ctx, { config: 'remove', fs: fsDev, renameSync: fsNative.renameSync.bind(fsNative) });
+    expect(res.ok).toBe(false);
+    expect(res.error.codigo).toBe('CUARANTENA_NO_DISPONIBLE');
+    expect(res.resultado.estado).toBe('error');
+    expect(res.resultado.resumen.planificados).toBe(0);
+    // sin movimientos: nada en _quarantine y cache sigue en origen
+    expect(fs.existsSync(path.join(root, 'local-appdata', 'G360', '_quarantine'))).toBe(false);
+    expect(fs.existsSync(path.join(appDir, 'cache', 'x.bin'))).toBe(true);
   });
 
   it('apply: fallo de move de manifiesto => error exit 1', () => {
@@ -979,5 +1032,180 @@ describe('uninstall: seguridad / TOCTOU (D)', () => {
     // cache/a sigue en origen (no se movió por el fallo)
     expect(fs.existsSync(path.join(appDir, 'cache', 'a', 'x.bin'))).toBe(true);
     expect(fs.existsSync(path.join(appQ, 'cache', 'a'))).toBe(false);
+  });
+
+  it('ADV-003: fallo de reserva => estado error, planificados=0, manifiesto conservado, cuarentena no reservada, error poblado', () => {
+    construirAppSandbox(root, app, { cache: [{ nombre: 'x.bin', size: 10 }] }, {
+      entries: [{ path: 'cache/x.bin', role: 'cache', action: 'remove' }],
+    });
+
+    // fs cuyo mkdirSync falle (simula no poder reservar la carpeta de cuarentena)
+    const fsFalla = new Proxy(fsNative, {
+      get(t, prop) {
+        if (prop === 'mkdirSync') {
+          return () => { const err = new Error('no se puede reservar'); err.code = 'ENOSPC'; throw err; };
+        }
+        return t[prop];
+      },
+    });
+    const res = runApply(app, ctxSandbox(root, app), {
+      fs: fsFalla, renameSync: fsNative.renameSync.bind(fsNative),
+    });
+    expect(res.ok).toBe(false);
+    // W-6: el fallo de reserva propaga el resultado real (no null).
+    const r = res.resultado;
+    expect(r).toBeTruthy();
+    expect(r.estado).toBe('error');
+    expect(r.resumen.planificados).toBe(0);
+    expect(r.resumen.errores).toBe(r.errores.length);
+    expect(r.errores.length).toBeGreaterThan(0);
+    expect(r.errores.every((e) => e.error && e.error.codigo === 'CUARANTENA_NO_DISPONIBLE')).toBe(true);
+    expect(r.manifiesto.origen).toBeTruthy();
+    expect(r.manifiesto.resultado).toBe('conservado');
+    expect(r.cuarentena.reservada).toBe(false);
+    expect(r.cuarentena.destino).toBeNull();
+    expect(r.acciones.length).toBeGreaterThan(0);
+    expect(r.acciones.every((a) => a.resultado === 'error')).toBe(true);
+    expect(r.error).toBeTruthy();
+    expect(r.error.codigo).toBe('CUARANTENA_NO_DISPONIBLE');
+    expect(res.error.codigo).toBe('CUARANTENA_NO_DISPONIBLE');
+    expect(res.error.mensaje).toContain('no se puede reservar');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Contrato público: claves exactas y no-fuga de metadatos internos
+// ---------------------------------------------------------------------------
+describe('uninstall: contrato JSON público (claves exactas, sin fugas)', () => {
+  const app = 'miapp';
+  const KEYS_ENTRADA = ['accion', 'accionSolicitada', 'destino', 'hallazgos', 'motivo', 'origen', 'path', 'resultado', 'role'];
+  const KEYS_PLAN = ['acciones', 'app', 'configRemove', 'cuarentena', 'entradas', 'error', 'errores', 'estado', 'hallazgos', 'manifiesto', 'modo', 'resumen'];
+  const KEYS_RESULTADO = ['acciones', 'app', 'configRemove', 'cuarentena', 'error', 'errores', 'estado', 'hallazgos', 'manifiesto', 'modo', 'resumen'];
+
+  it('plan/resultado exponen sólo claves públicas y no filtran referencia/tipoEsperado/entrada', () => {
+    const root = tmp;
+    construirAppSandbox(root, app, {
+      config: [{ nombre: 'settings.json', size: 20 }],
+      cache: [{ nombre: 'x.bin', size: 10 }],
+    }, {
+      entries: [
+        { path: 'settings.json', role: 'config', action: 'ask' },
+        { path: 'cache/x.bin', role: 'cache', action: 'remove' },
+      ],
+    });
+    const ctx = ctxSandbox(root, app);
+    const planRes = runPlan(app, ctx);
+    expect(planRes.ok).toBe(true);
+    expect(Object.keys(planRes.plan).sort()).toEqual(KEYS_PLAN);
+    for (const e of planRes.plan.entradas) {
+      expect(Object.keys(e).sort()).toEqual(KEYS_ENTRADA);
+      expect(e.referencia).toBeUndefined();
+      expect(e.tipoEsperado).toBeUndefined();
+      expect(e.entrada).toBeUndefined();
+    }
+    for (const a of planRes.plan.acciones) {
+      expect(Object.keys(a).sort()).toEqual(KEYS_ENTRADA);
+    }
+    expect(planRes.plan.manifiesto).not.toHaveProperty('referencia');
+
+    const applyRes = runApply(app, ctx);
+    expect(applyRes.ok).toBe(true);
+    expect(Object.keys(applyRes.resultado).sort()).toEqual(KEYS_RESULTADO);
+    for (const a of applyRes.resultado.acciones) {
+      expect(Object.keys(a).sort()).toEqual(KEYS_ENTRADA);
+      expect(a.referencia).toBeUndefined();
+      expect(a.tipoEsperado).toBeUndefined();
+      expect(a.entrada).toBeUndefined();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Seguridad: rutas absolutas y TOCTOU del manifiesto antes del rename
+// ---------------------------------------------------------------------------
+describe('uninstall: seguridad de rutas y TOCTOU del manifiesto', () => {
+  const app = 'miapp';
+
+  it('validarComponentesNoSimbolicos rechaza ruta absoluta fuera de la raíz (otra unidad en Windows)', () => {
+    if (process.platform !== 'win32') return;
+    const res = validarComponentesNoSimbolicos('D:\\evil\\app', 'C:\\raiz', { fs });
+    expect(res.ok).toBe(false);
+    expect(res.error.codigo).toBe('RUTA_INVALIDA');
+  });
+
+  it('validarDestinoNoSimbolico rechaza destino absoluto de otra unidad (sin skip de letra de unidad)', () => {
+    if (process.platform !== 'win32') return;
+    const res = validarDestinoNoSimbolico('D:\\evil\\x', 'C:\\raiz\\G360', { fs });
+    expect(res.ok).toBe(false);
+    expect(res.error.codigo).toBe('DESTINO_INVALIDO');
+  });
+
+  it('manifiesto convertido en symlink antes del rename => no se mueve, error SIMBOLICO_RECHAZADO', () => {
+    const root = tmp;
+    construirAppSandbox(root, app, { cache: [{ nombre: 'x.bin', size: 10 }] }, {
+      entries: [{ path: 'cache/x.bin', role: 'cache', action: 'remove' }],
+    });
+    const manifestPath = path.join(root, 'local-appdata', 'G360', app, 'install-manifest.json');
+    let lstatManifestCalls = 0;
+    const fsToc = new Proxy(fsNative, {
+      get(t, k) {
+        if (k === 'lstatSync') {
+          return (p, o) => {
+            const st = t[k](p, o);
+            if (path.resolve(String(p)) === path.resolve(manifestPath)) {
+              lstatManifestCalls += 1;
+              if (lstatManifestCalls >= 2) {
+                return new Proxy(st, {
+                  get(t2, k2) {
+                    if (k2 === 'isSymbolicLink') return () => true;
+                    return typeof t2[k2] === 'function' ? t2[k2].bind(t2) : t2[k2];
+                  },
+                });
+              }
+            }
+            return st;
+          };
+        }
+        return t[k];
+      },
+    });
+    const res = runApply(app, ctxSandbox(root, app), { fs: fsToc, renameSync: fsNative.renameSync.bind(fsNative) });
+    expect(res.ok).toBe(false);
+    expect(fs.existsSync(manifestPath)).toBe(true); // manifiesto queda en origen
+    expect(res.resultado.manifiesto.resultado).toBe('error');
+    expect(res.resultado.errores.some((e) => e.codigo === 'SIMBOLICO_RECHAZADO' && e.ruta === manifestPath)).toBe(true);
+    // error global SIMBOLICO_RECHAZADO => CLI exit 2 (docs/commands.md)
+    expect(res.error.codigo).toBe('SIMBOLICO_RECHAZADO');
+    // la entrada cache sí se movió (el fallo del manifiesto es posterior)
+    expect(res.resultado.acciones.find((a) => a.role === 'cache').resultado).toBe('movido');
+  });
+
+  it('manifiesto ausente justo antes del rename => no se mueve, error MANIFIESTO_NO_MOVIDO', () => {
+    const root = tmp;
+    construirAppSandbox(root, app, { cache: [{ nombre: 'x.bin', size: 10 }] }, {
+      entries: [{ path: 'cache/x.bin', role: 'cache', action: 'remove' }],
+    });
+    const manifestPath = path.join(root, 'local-appdata', 'G360', app, 'install-manifest.json');
+    let lstatManifestCalls = 0;
+    const fsToc = new Proxy(fsNative, {
+      get(t, k) {
+        if (k === 'lstatSync') {
+          return (p, o) => {
+            if (path.resolve(String(p)) === path.resolve(manifestPath)) {
+              lstatManifestCalls += 1;
+              if (lstatManifestCalls >= 2) {
+                const e = new Error('ausente'); e.code = 'ENOENT'; throw e;
+              }
+            }
+            return t[k](p, o);
+          };
+        }
+        return t[k];
+      },
+    });
+    const res = runApply(app, ctxSandbox(root, app), { fs: fsToc, renameSync: fsNative.renameSync.bind(fsNative) });
+    expect(res.ok).toBe(false);
+    expect(res.resultado.manifiesto.resultado).toBe('error');
+    expect(res.resultado.errores.some((e) => e.codigo === 'MANIFIESTO_NO_MOVIDO' && e.ruta === manifestPath)).toBe(true);
   });
 });

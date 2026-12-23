@@ -4,13 +4,13 @@
  * Read-only absoluto, siempre --root (nunca rutas reales en tests).
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs-extra';
 import path from 'path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 
-import { auditarAppdata } from './appdata.js';
+import { auditarAppdata, imprimirHumano } from './appdata.js';
 
 const CLI = path.join(process.cwd(), 'src', 'cli.js');
 
@@ -440,5 +440,153 @@ describe('appdata audit: _quarantine no se audita como app (Q-025b A-13)', () =>
     expect(apps).not.toContain('_quarantine');
     expect(doc.apps.some((a) => a.app === 'miapp')).toBe(true);
     expect(codigoSalida).toBe(0);
+  });
+
+  // ---------------------------------------------------------------------------
+  // ADV-008/009/010: auditoría de cuarentena (CUARENTENA_EXPIRADA / CUARENTENA_ILEGIBLE)
+  // ---------------------------------------------------------------------------
+  describe('appdata audit: cuarentena (ADV-008/009/010)', () => {
+    const ahora = Date.now();
+    const baseQ = () => path.join(tmp, 'local-appdata', 'G360', '_quarantine');
+    const crearCu = (ts, app, diasAtras) => {
+      const appDir = path.join(baseQ(), ts, app);
+      fs.ensureDirSync(appDir);
+      if (typeof diasAtras === 'number') {
+        const mtime = ahora - diasAtras * 24 * 60 * 60 * 1000;
+        fs.utimesSync(appDir, new Date(mtime), new Date(mtime));
+      }
+      return appDir;
+    };
+
+    it('CUARENTENA_EXPIRADA: dir de app en cuarentena con edad > TTL_DIAS (30d) => hallazgo warn, estado hallazgos, exit 1', () => {
+      crearCu('ts1', 'miapp', 40);
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora });
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_EXPIRADA')).toBe(true);
+      const h = doc.findings.find((f) => f.codigo === 'CUARENTENA_EXPIRADA');
+      expect(h.severidad).toBe('warn');
+      expect(h.rol).toBe('cuarentena');
+      expect(h.app).toBe('miapp');
+      expect(h.edadDias).toBeGreaterThan(30);
+      expect(doc.estado).toBe('hallazgos');
+      expect(codigoSalida).toBe(1);
+    });
+
+    it('CUARENTENA no vence a los 30 días exactamente (edad == TTL no supera)', () => {
+      crearCu('ts1', 'miapp', 30);
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora });
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_EXPIRADA')).toBe(false);
+      expect(doc.estado).toBe('ok');
+      expect(codigoSalida).toBe(0);
+    });
+
+    it('mtime futuro => edad 0, no vence CUARENTENA_EXPIRADA', () => {
+      const appDir = crearCu('ts1', 'miapp', -5); // mtime 5 días en el futuro
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora });
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_EXPIRADA')).toBe(false);
+      expect(doc.estado).toBe('ok');
+      expect(codigoSalida).toBe(0);
+    });
+
+    it('_quarantine ausente => sin hallazgos de cuarentena, estado ok, exit 0', () => {
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora });
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_EXPIRADA' || f.codigo === 'CUARENTENA_ILEGIBLE')).toBe(false);
+      expect(doc.estado).toBe('ok');
+      expect(codigoSalida).toBe(0);
+    });
+
+    it('_quarantine vacío (sin apps) => sin hallazgos, estado ok, exit 0', () => {
+      fs.ensureDirSync(baseQ());
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora });
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_EXPIRADA' || f.codigo === 'CUARENTENA_ILEGIBLE')).toBe(false);
+      expect(doc.estado).toBe('ok');
+      expect(codigoSalida).toBe(0);
+    });
+
+    it('CUARENTENA_ILEGIBLE: base ilegible (EACCES) => estado error, exit 2, doc.error.codigo y mensaje', () => {
+      crearCu('ts1', 'miapp', 40);
+      const base = baseQ();
+      const fsFalso = new Proxy(fs, {
+        get(t, k) {
+          if (k === 'readdirSync') {
+            return (p, ...a) => {
+              if (path.resolve(String(p)) === path.resolve(base)) {
+                const e = new Error('denegado'); e.code = 'EACCES'; throw e;
+              }
+              return t[k](p, ...a);
+            };
+          }
+          return t[k];
+        },
+      });
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora }, { fs: fsFalso });
+      expect(doc.estado).toBe('error');
+      expect(codigoSalida).toBe(2);
+      expect(doc.error).toBeTruthy();
+      expect(doc.error.codigo).toBe('CUARENTENA_ILEGIBLE');
+      expect(doc.error.mensaje).toContain('cuarentena');
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_ILEGIBLE' && f.severidad === 'error' && f.rol === 'cuarentena')).toBe(true);
+      // la salida humana debe mostrar el detalle (no un exit 2 mudo)
+      const logs = [];
+      const spy = vi.spyOn(console, 'log').mockImplementation((...a) => { logs.push(a.join(' ')); });
+      try { imprimirHumano(doc); } finally { spy.mockRestore(); }
+      expect(logs.join('\n')).toContain('CUARENTENA_ILEGIBLE');
+    });
+
+    it('CUARENTENA_EXPIRADA: la salida humana muestra el detalle del hallazgo top-level', () => {
+      crearCu('ts1', 'miapp', 40);
+      const { doc } = auditarAppdata({ root: tmp, nowMs: ahora });
+      const logs = [];
+      const spy = vi.spyOn(console, 'log').mockImplementation((...a) => { logs.push(a.join(' ')); });
+      try { imprimirHumano(doc); } finally { spy.mockRestore(); }
+      const out = logs.join('\n');
+      expect(out).toContain('CUARENTENA_EXPIRADA');
+      expect(out).toContain('miapp');
+    });
+
+    it('junction en _quarantine/<ts>/<app> => no se sigue ni se reporta (no desciende)', () => {
+      const target = path.join(tmp, 'target-cuarentena');
+      fs.ensureDirSync(target);
+      fs.writeFileSync(path.join(target, 'x.bin'), Buffer.alloc(10));
+      const tsDir = path.join(baseQ(), 'ts1');
+      fs.ensureDirSync(tsDir);
+      const appLink = path.join(tsDir, 'miapp');
+      let juncOk = false;
+      try { fs.symlinkSync(target, appLink, 'junction'); juncOk = true; } catch {
+        try { fs.symlinkSync(target, appLink); juncOk = true; } catch { juncOk = false; }
+      }
+      if (!juncOk) return; // entorno sin soporte de symlink/junction
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora });
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_EXPIRADA' || f.codigo === 'CUARENTENA_ILEGIBLE')).toBe(false);
+      expect(doc.estado).toBe('ok');
+      expect(codigoSalida).toBe(0);
+    });
+
+    it('junction en la base _quarantine => CUARENTENA_ILEGIBLE (no se sigue ni se desciende)', () => {
+      // target con una cuarentena que parecería expirada si se siguiera el junction
+      const target = path.join(tmp, 'target-base-cuarentena');
+      const targetApp = path.join(target, 'ts1', 'miapp');
+      fs.ensureDirSync(targetApp);
+      const old = new Date(ahora - 40 * 24 * 60 * 60 * 1000);
+      fs.utimesSync(targetApp, old, old);
+      fs.ensureDirSync(path.join(tmp, 'local-appdata', 'G360'));
+      const base = baseQ();
+      let juncOk = false;
+      try { fs.symlinkSync(target, base, 'junction'); juncOk = true; } catch {
+        try { fs.symlinkSync(target, base); juncOk = true; } catch { juncOk = false; }
+      }
+      if (!juncOk) return; // entorno sin soporte de symlink/junction
+      const { doc, codigoSalida } = auditarAppdata({ root: tmp, nowMs: ahora });
+      expect(doc.estado).toBe('error');
+      expect(codigoSalida).toBe(2);
+      expect(doc.error).toBeTruthy();
+      expect(doc.error.codigo).toBe('CUARENTENA_ILEGIBLE');
+      const h = doc.findings.find((f) => f.codigo === 'CUARENTENA_ILEGIBLE');
+      expect(h).toBeTruthy();
+      expect(h.severidad).toBe('error');
+      expect(h.rol).toBe('cuarentena');
+      expect(h.app).toBeNull();
+      // no descendió al target: no apareció CUARENTENA_EXPIRADA
+      expect(doc.findings.some((f) => f.codigo === 'CUARENTENA_EXPIRADA')).toBe(false);
+    });
   });
 });

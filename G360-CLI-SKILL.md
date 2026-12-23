@@ -606,8 +606,10 @@ g360 appdata audit [--json] [--root <sandbox>]
 
 Read-only absoluto: solo lstat/readdir, no escribe ni borra. Inventaría apps
 `g360/<app>` con estado, roles y hallazgos, más la entrada sintética
-`g360/global-tooling`. Exit 0 sin hallazgos / 1 hallazgos / 2 error.
-Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md).
+`g360/global-tooling`. Reporta cuarentena (sin borrar): `CUARENTENA_EXPIRADA`
+(dir `<ts>/<app>` con edad > 30 d) y `CUARENTENA_ILEGIBLE` (no se pudo leer);
+precedencia de estado global error > hallazgos > ok. Exit 0 sin hallazgos /
+1 hallazgos / 2 error. Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md).
 
 ### g360 uninstall
 
@@ -627,8 +629,9 @@ Dry-run default: planificación 100% lectura, cero escrituras, snapshot intacto.
 Data siempre se conserva (`DATA_PROTEGIDA`) aunque pida `remove`/`ask`. Config default `keep`;
 `--config remove` autoriza mover config también. Manifiesto:
 `%LOCALAPPDATA%\G360\<app>\install-manifest.json`.
-Exits: `0` OK / `1` hallazgos (config conservada, entrada ausente, etc.) / `2` error de dominio
-(nombre inválido, manifiesto ausente/inválido, symlink, ruta inválida).
+Exits: `0` OK / `1` hallazgos o error parcial conservativo / `2` error (nombre inválido, manifiesto ausente/inválido, symlink, ruta inválida, cuarentena no disponible).
+Fallo de reserva (ADV-003): `estado='error'`, `planificados=0`, manifiesto conservado, cuarentena no reservada.
+EXDEV (ADV-007): una sola pasada, sin retry; `CUARENTENA_NO_DISPONIBLE` (exit 2) en preflight (dev por raíz de rol) o en rename de entrada/manifiesto. `DESTINO_INVALIDO` exit 2. Fallo de reserva propaga resultado real (no null).
 Detalle: [`docs/data-hygiene.md`](docs/data-hygiene.md) §10 y
 [`docs/commands.md`](docs/commands.md) sección `### g360 uninstall`.
 

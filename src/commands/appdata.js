@@ -17,6 +17,7 @@ import {
   resolveGlobalToolingRoots,
   resolveRolePath,
 } from '../lib/hygiene/paths.js';
+import { TTL_DIAS } from '../lib/hygiene/uninstall.js';
 import { evaluarRol, evaluarGlobalTooling, crearReloj, edadDias } from '../lib/hygiene/inventory.js';
 
 const SCHEMA_VERSION = 1;
@@ -314,6 +315,119 @@ function agregarGlobalTooling(apps, ctx, nowMs) {
  * @param {Object} options { json, root, nowMs }
  * @returns {{doc, codigoSalida:number}}
  */
+/**
+ * Audita la base de cuarentena de uninstall (<g360Dir>/_quarantine).
+ * Genera hallazgos CUARENTENA_EXPIRADA (dir de app en cuarentena con edad >
+ * TTL_DIAS) y CUARENTENA_ILEGIBLE (no se puede leer la base o un nivel de
+ * timestamp). Read-only: nunca escribe ni borra.
+ * ADV-009/ADV-0010.
+ * @param {string} g360DirLocal ruta del directorio G360 de local-appdata
+ * @param {number} ahoraMs reloj para edadDias del mtime del dir <app>
+ * @param {Object} fsImpl
+ * @returns {Array<{codigo,severidad,mensaje,ruta,app,rol,edadDias}>}
+ */
+function auditarCuarentena(g360DirLocal, ahoraMs, fsImpl) {
+  const hallazgos = [];
+  const baseCu = path.join(g360DirLocal, '_quarantine');
+  // Seguridad: lstat de la base antes de readdir; nunca seguir symlink/junction.
+  let statBase;
+  try {
+    statBase = fsImpl.lstatSync(baseCu);
+  } catch (err) {
+    const code = err && err.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return hallazgos; // no hay cuarentena
+    hallazgos.push({
+      codigo: 'CUARENTENA_ILEGIBLE',
+      severidad: 'error',
+      mensaje: `No se pudo leer la base de cuarentena '${baseCu}': ${err && err.message}`,
+      ruta: baseCu,
+      rol: 'cuarentena',
+      app: null,
+      edadDias: null,
+    });
+    return hallazgos;
+  }
+  if (statBase && statBase.isSymbolicLink()) {
+    hallazgos.push({
+      codigo: 'CUARENTENA_ILEGIBLE',
+      severidad: 'error',
+      mensaje: `La base de cuarentena '${baseCu}' es symlink/junction; no se sigue`,
+      ruta: baseCu,
+      rol: 'cuarentena',
+      app: null,
+      edadDias: null,
+    });
+    return hallazgos;
+  }
+  if (!statBase || !statBase.isDirectory()) {
+    hallazgos.push({
+      codigo: 'CUARENTENA_ILEGIBLE',
+      severidad: 'error',
+      mensaje: `La base de cuarentena '${baseCu}' no es un directorio`,
+      ruta: baseCu,
+      rol: 'cuarentena',
+      app: null,
+      edadDias: null,
+    });
+    return hallazgos;
+  }
+  let entries;
+  try {
+    entries = fsImpl.readdirSync(baseCu);
+  } catch (err) {
+    const code = err && err.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return hallazgos; // no hay cuarentena
+    hallazgos.push({
+      codigo: 'CUARENTENA_ILEGIBLE',
+      severidad: 'error',
+      mensaje: `No se pudo leer la base de cuarentena '${baseCu}': ${err && err.message}`,
+      ruta: baseCu,
+      rol: 'cuarentena',
+      app: null,
+      edadDias: null,
+    });
+    return hallazgos;
+  }
+  for (const ts of entries) {
+    const tsDir = path.join(baseCu, ts);
+    let statTs;
+    try { statTs = fsImpl.lstatSync(tsDir); } catch { continue; }
+    if (!statTs || !statTs.isDirectory()) continue;
+    let apps;
+    try { apps = fsImpl.readdirSync(tsDir); } catch {
+      hallazgos.push({
+        codigo: 'CUARENTENA_ILEGIBLE',
+        severidad: 'error',
+        mensaje: `No se pudo leer el nivel de timestamp '${ts}' en cuarentena`,
+        ruta: tsDir,
+        rol: 'cuarentena',
+        app: null,
+        edadDias: null,
+      });
+      continue;
+    }
+    for (const app of apps) {
+      const appDir = path.join(tsDir, app);
+      let statApp;
+      try { statApp = fsImpl.lstatSync(appDir); } catch { continue; }
+      if (!statApp || !statApp.isDirectory()) continue;
+      const edad = Math.round(edadDias(statApp.mtimeMs, ahoraMs) * 100) / 100;
+      if (edad > TTL_DIAS) {
+        hallazgos.push({
+          codigo: 'CUARENTENA_EXPIRADA',
+          severidad: 'warn',
+          mensaje: `Cuarentena de app '${app}' (ts ${ts}) expirada: ${edad} días > ${TTL_DIAS}`,
+          ruta: appDir,
+          rol: 'cuarentena',
+          app,
+          edadDias: edad,
+        });
+      }
+    }
+  }
+  return hallazgos;
+}
+
 function auditarAppdata(options = {}, deps = {}) {
   const nowMs = typeof options.nowMs === 'number' ? options.nowMs : Date.now();
   const reloj = crearReloj({ nowMs });
@@ -321,10 +435,20 @@ function auditarAppdata(options = {}, deps = {}) {
     mode: options.root ? 'sandbox' : 'real',
     root: options.root || null,
   };
-  const fsImpl = deps.fs;
+  const fsImpl = deps.fs || fs;
 
   const { apps, raices, errorGlobal } = descubrirAppsReales(ctx, reloj(), fsImpl);
   agregarGlobalTooling(apps, ctx, reloj());
+  // ADV-008/009/010: hallazgos de cuarentena participan del estado global
+  // con precedencia error > hallazgos > ok.
+  const hallazgosCuarentena = raices.localAppData
+    ? auditarCuarentena(raices.localAppData, reloj(), fsImpl)
+    : [];
+  const cuarentenaError = hallazgosCuarentena.filter((h) => h.severidad === 'error').length;
+  const cuarentenaHallazgo = hallazgosCuarentena.filter((h) => h.severidad === 'warn').length;
+  const cuarentenaErrorMsgs = hallazgosCuarentena
+    .filter((h) => h.severidad === 'error')
+    .map((h) => h.mensaje);
 
   // Finalizar estado de cada app (precedencia: error > hallazgos > ok, F-18).
   for (const app of apps.values()) {
@@ -398,10 +522,24 @@ function auditarAppdata(options = {}, deps = {}) {
     }
   }
 
+  // Hallazgos de cuarentena (ADV-008/009/010) como findings top-level.
+  for (const h of hallazgosCuarentena) {
+    findings.push({
+      codigo: h.codigo,
+      severidad: h.severidad,
+      mensaje: h.mensaje,
+      ruta: h.ruta || null,
+      rol: h.rol || null,
+      tamanoBytes: null,
+      edadDias: h.edadDias || null,
+      app: h.app || null,
+    });
+  }
+
   // errores de rol/raíz no disponibles cuentan como app en error si hay LECTURA_ERROR/RAIZ_NO_DISPONIBLE
   const estadoGlobal = errorGlobal ? 'error'
-    : conError > 0 ? 'error'
-    : conHallazgos > 0 ? 'hallazgos' : 'ok';
+    : conError > 0 || cuarentenaError > 0 ? 'error'
+    : conHallazgos > 0 || cuarentenaHallazgo > 0 ? 'hallazgos' : 'ok';
 
   const doc = {
     schemaVersion: SCHEMA_VERSION,
@@ -448,7 +586,9 @@ function auditarAppdata(options = {}, deps = {}) {
     findings,
     error: errorGlobal
       ? { codigo: 'RAIZ_NO_DISPONIBLE', mensaje: errorGlobal.map((e) => e.mensaje).join('; ') }
-      : null,
+      : cuarentenaErrorMsgs.length > 0
+        ? { codigo: 'CUARENTENA_ILEGIBLE', mensaje: cuarentenaErrorMsgs.join('; ') }
+        : null,
   };
 
   const codigoSalida = estadoGlobal === 'error' ? 2 : estadoGlobal === 'hallazgos' ? 1 : 0;
@@ -496,6 +636,17 @@ function imprimirHumano(doc) {
       for (const h of app.hallazgos) {
         console.log(`    ⚠ ${h.codigo}: ${h.mensaje}`);
       }
+    }
+  }
+
+  // Hallazgos top-level (cuarentena y raíces ilegibles): no pertenecen a una app
+  // de `doc.apps`, así que se muestran aparte para explicar estado/exit.
+  const hallazgosTop = (doc.findings || []).filter((f) => f.app === null || f.rol === 'cuarentena');
+  if (hallazgosTop.length > 0) {
+    console.log('\n' + chalk.bold('Hallazgos de cuarentena / raíz:'));
+    for (const f of hallazgosTop) {
+      console.log(`  ⚠ ${f.codigo} [${f.severidad}]: ${f.mensaje}`);
+      if (f.ruta) console.log(chalk.gray(`    Ruta: ${f.ruta}`));
     }
   }
 

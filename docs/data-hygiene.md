@@ -165,26 +165,34 @@ Base: `%LOCALAPPDATA%\G360\_quarantine\<YYYYMMDDTHHmmssSSSZ>\<app>\...` (sandbox
 - Locales: `<app>/<role>/...`; config: `<app>/config/...`.
 - Reserva exclusiva `<ts>` con sufijos `-1..-1024` si colisiona.
 - Solo `rename` mismo volumen (sin copiar+borrar, sin `rm`/`unlink`).
-- Errores parciales: siguen; ítem fallido se marca `error`, el resto continúa.
+- Errores parciales: siguen; ítem fallido se marca `error` con código real (`MOVIMIENTO_FALLIDO`), el resto continúa.
+- `ok` del wrapper (`aplicarUninstall`) es `false` cuando `estado === 'error'` o `resumen.errores > 0`.
 - Manifiesto ítem implícito: se mueve a `<app>/install-manifest.json` **solo si todo OK** (`manifiesto.resultado = 'movido'`). Si parcial, queda en origen (`manifiesto.resultado = 'conservado-parcial'`). Si no hay movimientos (todas keep/ausente), queda en origen (`manifiesto.resultado = 'conservado'`).
 - `manifiesto.resultado` ∈ `planificado` (plan) | `movido` | `conservado` (no hubo movimientos, queda en origen) | `conservado-parcial` (fallo parcial, queda en origen) | `sin-manifiesto` (manifiesto ausente y hay cuarentena previa ⇒ no-op) | `error` (no se pudo mover).
 - `resumen.planificados` en apply = `movidos + erroresItems.length` (entradas que se intentaron mover); en dry-run = entradas con estado `planificado`. `manifiesto.resultado = 'conservado'` cuando el destino es inválido (`DESTINO_INVALIDO`) o no hubo movimientos.
 - `isValidSlug(name)` (src/lib/hygiene/paths.js): acepta slug `^[a-z0-9][a-z0-9._-]*$`, rechaza punto/espacio final (`app.`, `app `) y nombres reservados Windows por base antes del primer punto (`CON.txt`, `NUL.json` ⇒ inválidos; `app.v1` ⇒ válido). Alineado con `nombreError`.
-- Reintento: si ya existe cuarentena de la app y manifiesto ausente ⇒ no-op `sin-manifiesto` exit 0.
+- Reintento: si ya existe cuarentena de la app (evidencia real: dir `<ts>/<app>` con contenido; ADV-002) y manifiesto ausente ⇒ no-op `sin-manifiesto` exit 0.
 - 1ª vs 2ª ejecución: sin cuarentena previa y manifiesto ausente ⇒ `MANIFIESTO_AUSENTE` exit 2. Residual si se borra la cuarentena.
 - TTL 30 días, sin auto-purga.
+
+**Fallo de reserva / preflight (ADV-003):** si no se puede reservar la carpeta de cuarentena (raiz LOCALAPPDATA no disponible, camino simbólico/junction, destino inválido, o fallo al crear la carpeta de app en cuarentena) se aborta sin mover nada: `estado='error'`, cada acción `resultado='error'`, `resumen.planificados=0`, `resumen.errores === errores.length`, `manifiesto.origen` no nulo, `manifiesto.resultado='conservado'`, `cuarentena.reservada=false`, y `error`/`errores[]` poblado con el código real. `aplicarUninstall` propaga el resultado real (no `null`) y el comando lo usa. Exit 2 (`CUARANTENA_NO_DISPONIBLE` cuando la causa es EXDEV/raiz no disponible).
+
+**EXDEV en movimiento (ADV-007):** si un `rename` falla con `EXDEV`, se intenta una sola vez, sin retry ni copia; ese ítem queda `resultado='error'` con `CUARANTENA_NO_DISPONIBLE` y se consolida error global `CUARANTENA_NO_DISPONIBLE` (exit 2); el preflight compara el `dev` de la raíz de rol de cada entrada planificada (p. ej. config en roaming) contra el `dev` de la base de cuarentena (o su ancestro existente), y si difieren ⇒ `CUARANTENA_NO_DISPONIBLE` sin movimientos. Si el manifiesto falla con EXDEV, el error global es `CUARENTENA_NO_DISPONIBLE` y el manifiesto se conserva en origen.
+
+**TOCTOU / revalidación:** antes de cada `rename` se revalida contención, tipo e identidad del origen; un origen inseguro se marca como ítem con error y no se mueve.
 
 ### Seguridad / TOCTOU
 
 - Allowlist de roles y validación de `path` antes de resolver.
 - Rechaza symlink/junction en origen (invalida plan completo, exit 2, sin writes).
 - Revalidación de componentes, tipo e identidad (`fileIndex`/`ino`; degradación tipo+size+mtime) justo antes de cada `rename`.
-- Destino inválido (componente destino symlink/junction) aborta el resto de la corrida (`DESTINO_INVALIDO`, exit 1); manifiesto queda en origen.
+- Destino inválido (componente destino symlink/junction) aborta el resto de la corrida (`DESTINO_INVALIDO`, exit 2); manifiesto queda en origen.
+- Endurecimientos: las rutas relativas se rechazan si son absolutas (`path.isAbsolute`: p. ej. otra unidad en Windows) además de `..`; antes del `rename` del manifiesto se revalidan sus componentes y el propio archivo (symlink/junction ⇒ `SIMBOLICO_RECHAZADO`; ausente ⇒ `MANIFIESTO_NO_MOVIDO`, sin moverlo); `appdata audit` hace `lstat` de `_quarantine` antes de leer y nunca sigue un symlink/junction en la base (`CUARENTENA_ILEGIBLE`).
 - TOCTOU residual: entre plan y `rename` un proceso externo puede modificar el archivo.
 
 ### `_quarantine` excluido del discovery
 
-`g360 appdata audit` excluye explícitamente el directorio `_quarantine` (nunca se lista como app, ni `NOMBRE_INVALIDO`).
+`g360 appdata audit` excluye explícitamente el directorio `_quarantine` como app (nunca se lista como app, ni `NOMBRE_INVALIDO`). Aparte lo audita sin borrar: reporta `CUARENTENA_EXPIRADA` (warn; `edadDias` mtime del dir `<app>` > TTL 30d) y `CUARENTENA_ILEGIBLE` (error; base/nivel ilegible) como findings top-level; si hay `CUARENTENA_ILEGIBLE` el `error` del documento es `{codigo:'CUARENTENA_ILEGIBLE', mensaje}` y exit 2. No sigue symlinks/junctions dentro de `_quarantine`.
 
 ## 11. Aplicación en plantillas (Q-025c)
 

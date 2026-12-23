@@ -723,7 +723,7 @@ npm run test:coverage
 **Cobertura actual (v2.8.0):**
 - `commands/`: init, bring, list, audit, set-skill, addon, push-api, sync-check, appdata, uninstall
 - `lib/`: manifest, validator, asset-validator, python_runner, ui-review, version-sync, mcp-protocol, hygiene
-- **118 archivos / 1957 tests passing**
+- **118 archivos / 1975 tests passing**
 
 ---
 
