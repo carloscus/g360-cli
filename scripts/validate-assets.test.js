@@ -59,6 +59,26 @@ describe('scripts/validate-assets', () => {
       fs.copySync(snippetsSrc, path.join(tmpRoot, 'src/assets/snippets/snippets.json'));
     }
 
+    // Assets de workspace (gate agregado en validate-assets.js).
+    const workspaceAssets = [
+      'AGENTS.md',
+      'WORKTREES.md',
+      'COLA.md',
+      'README.md',
+      'workspace.json',
+      'templates/README_TEMPLATE.md',
+    ];
+    for (const rel of workspaceAssets) {
+      fs.copySync(
+        path.join(ROOT, 'src/assets/workspace', rel),
+        path.join(tmpRoot, 'src/assets/workspace', rel)
+      );
+    }
+    fs.copySync(
+      path.join(ROOT, 'src/schemas/workspace-schema.json'),
+      path.join(tmpRoot, 'src/schemas/workspace-schema.json')
+    );
+
     fallbacksTmpPath = path.join(tmpRoot, 'src/assets/config/model-fallbacks.json');
     // Copia del model-fallbacks (el que se muta por test).
     fs.copySync(path.join(ROOT, 'src/assets/config/model-fallbacks.json'), fallbacksTmpPath);
@@ -154,5 +174,23 @@ describe('scripts/validate-assets', () => {
     const { code, err } = await runValidate(tmpRoot);
     expect(code).toBe(1);
     expect(err).toContain('signature-assets');
+  });
+
+  it('sale con exit 1 cuando falta un asset de workspace (ADV-011)', async () => {
+    fs.removeSync(path.join(tmpRoot, 'src/assets/workspace', 'AGENTS.md'));
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('workspace-assets');
+    expect(err).toContain('AGENTS.md');
+  });
+
+  it('sale con exit 1 cuando workspace.json no cumple el schema (ADV-011)', async () => {
+    const wsPath = path.join(tmpRoot, 'src/assets/workspace', 'workspace.json');
+    const ws = fs.readJsonSync(wsPath);
+    ws.version = 99; // invalido: debe ser 1
+    fs.writeJsonSync(wsPath, ws, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('workspace-assets');
   });
 });

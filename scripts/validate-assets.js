@@ -231,6 +231,53 @@ try {
   fail(`contract.schema.json: no se pudo leer o compilar "${contractSchemaPath}": ${err.message}.`);
 }
 
+// 7. Workspace assets: 5 archivos raíz + template + workspace.json vs schema (ADV-011).
+const WORKSPACE_ASSETS = [
+  'AGENTS.md',
+  'WORKTREES.md',
+  'COLA.md',
+  'README.md',
+  'workspace.json',
+  'templates/README_TEMPLATE.md',
+];
+const workspaceDir = path.join(ROOT, 'src/assets/workspace');
+let workspaceOk = true;
+for (const rel of WORKSPACE_ASSETS) {
+  const fpath = path.join(workspaceDir, rel);
+  if (!fs.existsSync(fpath)) {
+    fail(`workspace-assets: falta "${rel}" en src/assets/workspace/.`);
+    workspaceOk = false;
+  }
+}
+if (workspaceOk) {
+  // Validar workspace.json con AJV contra workspace-schema.json.
+  const wsPath = path.join(workspaceDir, 'workspace.json');
+  const schemaPath = path.join(ROOT, 'src/schemas', 'workspace-schema.json');
+  try {
+    const ws = fs.readJsonSync(wsPath);
+    const schema = fs.readJsonSync(schemaPath);
+    // workspace-schema.json declara draft-2020-12; usar Ajv 2020 y registrar el
+    // meta-schema bajo la clave exacta que referencia el schema.
+    const ajv2020 = new Ajv2020({ allErrors: true, strict: false });
+    const meta2020 = ajv2020.getSchema('https://json-schema.org/draft/2020-12/schema');
+    ajv2020.addMetaSchema(meta2020.schema, 'http://json-schema.org/draft-2020-12/schema#');
+    const compiled = ajv2020.compile(schema);
+    const valid = compiled(ws);
+    if (!valid) {
+      const detalle = (compiled.errors || [])
+        .map((err) => `${err.instancePath || '(raíz)'} ${err.message}`)
+        .join('; ');
+      fail(`workspace-assets: "${wsPath}" no cumple workspace-schema.json. ${detalle}.`);
+      workspaceOk = false;
+    } else {
+      ok(`workspace-assets: ${WORKSPACE_ASSETS.length} archivos presentes y workspace.json válido (v${ws.version}, remote="${ws.remote}")`);
+    }
+  } catch (err) {
+    fail(`workspace-assets: no se pudo leer "${wsPath}" o el schema "${schemaPath}": ${err.message}.`);
+    workspaceOk = false;
+  }
+}
+
 // 6. Archivos declarados en `files` existen en disco
 const positives = (pkg.files || []).filter((f) => !f.startsWith('!'));
 for (const f of positives) {

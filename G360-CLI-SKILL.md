@@ -766,7 +766,58 @@ g360 sync-check [opciones]
 # Exit codes: 0 ok (sin drift) / 1 drift detectado / 2 error de herramienta.
 # Read-only absoluto: solo lecturas por GitHub API, sin fetch/push/escrituras.
 # Detalle: [`docs/commands.md`](docs/commands.md) sección `### g360 sync-check`.
+
+### `g360 workspace` — inicializa y sincroniza un workspace G360
+
+Crea (o actualiza idempotentemente) la estructura de un workspace G360:
+AGENTS.md, WORKTREES.md, README.md, `projects/COLA.md`,
+`templates/README_TEMPLATE.md`, `projects/.trees/.gitignore` y `workspace.json` (v1).
+
+```bash
+g360 workspace init [dir] [opciones]
+g360 workspace sync [dir] [opciones]
 ```
+
+#### `g360 workspace init [dir]`
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `[dir]` | Directorio destino | `.` |
+| `--name <nombre>` | Nombre del workspace | `workspace` |
+| `--force` | Actualiza el bloque dentro del marker de archivos gestionados que difieren (sin él se preservan) | `false` |
+| `--dry-run` | Previsualizar sin escribir archivos | `false` |
+
+**Comportamiento:**
+- Crea `AGENTS.md`, `WORKTREES.md`, `README.md`,
+  `templates/README_TEMPLATE.md`, `workspace.json` (v1), `projects/COLA.md`
+  (solo si no existe) y `projects/.trees/.gitignore` (con `*`).
+- `init` es idempotente: ejecutarlo dos veces da el mismo archivo.
+- Archivo existente **sin** marker = `preserved`, nunca se sobrescribe (ni con `--force`).
+- `COLA.md` y `workspace.json` nunca se sobrescriben.
+- `--dry-run` no crea ni directorios ni archivos.
+
+#### `g360 workspace sync [dir]`
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `[dir]` | Directorio destino | `.` |
+| `--dry-run` | Previsualizar sin escribir archivos | `false` |
+
+**Comportamiento:**
+- Actualiza solo la **allowlist exacta** dentro de markers:
+  `AGENTS.md`, `WORKTREES.md`, `README.md`, `templates/README_TEMPLATE.md`.
+- `COLA.md`, `workspace.json`, `projects/.trees/` y extras en `templates/` se preservan.
+- Reporta `create` / `update` / `unchanged` / `preserved` por archivo.
+- `--dry-run` no escribe nada.
+- Precondición: `workspace.json` debe existir y ser válido (v1). Si falta o es inválido, `sync` sale con código 2 sin escribir nada.
+- `workspace.json` exige `version: 1`; `remote` permite `""` (placeholder) o string; `additionalProperties: false`. No se infiere URL de catalog.json.
+
+**Códigos de salida:** `0` ok / `2` error de uso o validación (p.ej. `--bogus`, ruta con symlink/junction, destino con `.git` que no es raíz de workspace, `workspace.json` ausente/inválido en `sync`).
+
+**Registro lazy:** el módulo de workspace se importa solo al invocar
+`init`/`sync`; `g360 --help` no lo importa.
+
+**Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 workspace`.
 
 ### `g360 slides` — HTML autocontenido desde `.deck.md`
 

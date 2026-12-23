@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-2020-12/schema#",
+  "$id": "https://g360.cusi.dev/schemas/workspace-schema.json",
+  "title": "workspace.json v1 - manifiesto de workspace G360",
+  "description": "Manifiesto de un workspace G360 generado por `g360 workspace init|sync`. V1 exige `version: 1`. `remote` permite string vacía (placeholder) o URL; no se infiere de catalog.json.",
+  "type": "object",
+  "required": [
+    "version",
+    "name",
+    "remote"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Versión del manifiesto de workspace. V1 acepta solo 1."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "Nombre kebab-case del workspace."
+    },
+    "remote": {
+      "type": "string",
+      "description": "URL remota del workspace. String vacía (placeholder) o URL válida. No se infiere de catalog.json."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Fecha de creación (ISO 8601)."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Fecha de última actualización (ISO 8601)."
+    },
+    "allowlist": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Archivos que `sync` gestiona (dentro de markers). Fuera de esta lista: preserved."
+    },
+    "assets": {
+      "type": "object",
+      "description": "Assets canónicos copiados al inicializar."
+    }
+  },
+  "additionalProperties": false
+}

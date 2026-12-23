@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "mi-workspace",
+  "remote": "",
+  "createdAt": "<fecha-iso>",
+  "updatedAt": "<fecha-iso>",
+  "allowlist": [
+    "AGENTS.md",
+    "WORKTREES.md",
+    "README.md",
+    "templates/README_TEMPLATE.md"
+  ],
+  "assets": {
+    "workspace": "src/assets/workspace"
+  }
+}

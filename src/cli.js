@@ -89,6 +89,41 @@ const pkg = readJsonSafe(path.join(__dirname, '../package.json'));
 
 const program = new Command();
 
+// ADV-008: errores de uso del grupo `workspace` (opción desconocida,
+// argumento requerido, etc.) salen con código 2, no 1. exitOverride se aplica
+// solo cuando se invoca `workspace`; el resto de comandos conserva el exit 1
+// por defecto de Commander (p.ej. `uninstall` sin <app>).
+// Detecta SOLO una invocación real del grupo `workspace` (primer argumento
+// no-opción === 'workspace'), no cualquier literal que contenga la palabra.
+function isWorkspaceCommand(argv) {
+  // argv[0]=node, argv[1]=script; el comando real empieza en argv[2].
+  for (let i = 2; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('-') || a === '--') continue;
+    return a === 'workspace';
+  }
+  return false;
+}
+
+program.exitOverride((err) => {
+  if (err.code === 'commander.executeSubCommandAsync') {
+    throw new Error(err.message);
+  }
+  if (err.exitCode === 0) {
+    process.exit(0);
+    return;
+  }
+  if (isWorkspaceCommand(process.argv)) {
+    console.error(chalk.red(`❌ ${err.message}`));
+    process.exitCode = 2;
+    process.exit(2);
+    return;
+  }
+  // Otros comandos: dejar el comportamiento por defecto de Commander (exit 1).
+  process.exitCode = err.exitCode || 1;
+  process.exit(process.exitCode);
+});
+
 program
   .name('g360')
   .description('CLI tool for bootstrapping G360 ecosystem projects')
@@ -552,6 +587,36 @@ program
   .description('Servidor MCP read-only por stdio (JSON-RPC 2.0 / NDJSON) para agentes')
   .action(async () => {
     await mcp();
+  });
+
+// Grupo `g360 workspace` (lazy: el módulo se importa solo al invocar init/sync;
+// `g360 --help` no lo importa — ADV-012).
+const workspaceCmd = program
+  .command('workspace')
+  .description('Inicializa y sincroniza la estructura de un workspace G360 (init | sync)');
+
+workspaceCmd
+  .command('init')
+  .description('Crea/actualiza la estructura de un workspace G360 con markers (idempotente)')
+  .option('--dir <ruta>', 'Directorio destino', '.')
+  .option('--name <nombre>', 'Nombre del workspace', 'workspace')
+  .option('--force', 'Refrescar solo archivos que ya tienen el marker workspace')
+  .option('--dry-run', 'Previsualizar sin escribir archivos')
+  .action(async (options) => {
+    const { initAction } = await import('./commands/workspace.js');
+    const code = await initAction(options.dir, options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+workspaceCmd
+  .command('sync')
+  .description('Actualiza solo la allowlist exacta dentro de markers (preserva COLA.md y workspace.json)')
+  .option('--dir <ruta>', 'Directorio destino', '.')
+  .option('--dry-run', 'Previsualizar sin escribir archivos')
+  .action(async (options) => {
+    const { syncAction } = await import('./commands/workspace.js');
+    const code = await syncAction(options.dir, options);
+    if (typeof code === 'number') process.exitCode = code;
   });
 
 program

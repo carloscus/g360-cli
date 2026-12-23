@@ -1225,6 +1225,120 @@ locales/remotos. Solo lectura.
 
 ---
 
+### `g360 workspace`
+
+Inicializa y sincroniza la estructura de un **workspace G360** (AGENTS.md,
+WORKTREES.md, README.md, `projects/COLA.md`, `templates/README_TEMPLATE.md`,
+`projects/.trees/.gitignore` y `workspace.json`). Los archivos gestionados usan un
+marker block `<!-- g360:workspace:begin -->` / `<!-- g360:workspace:end -->`
+distinto del bloque `g360:agents` de `g360 agents`; nunca se toca lo que
+quede fuera del bloque.
+
+```bash
+g360 workspace init [dir] [opciones]
+g360 workspace sync [dir] [opciones]
+```
+
+#### `g360 workspace init [dir]`
+
+Crea (o actualiza idempotentemente) la estructura de un workspace G360.
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `[dir]` | Directorio destino | `.` |
+| `--name <nombre>` | Nombre del workspace | `workspace` |
+| `--force` | Actualiza el bloque dentro del marker de archivos gestionados que difieren (sin él se preservan) | `false` |
+| `--dry-run` | Previsualizar sin escribir archivos | `false` |
+
+**Comportamiento:**
+- Crea `AGENTS.md`, `WORKTREES.md`, `README.md`,
+  `templates/README_TEMPLATE.md`, `workspace.json` (v1), `projects/COLA.md`
+  (solo si no existe) y `projects/.trees/.gitignore` (con `*`).
+- `init` es idempotente: ejecutarlo dos veces da el mismo archivo.
+- Archivo existente **sin** marker = `preserved`, nunca se sobrescribe (ni con `--force`).
+- `COLA.md` y `workspace.json` nunca se sobrescriben.
+- `--dry-run` no crea ni directorios ni archivos.
+
+**Ejemplos:**
+
+```bash
+# Inicializar workspace en el directorio actual
+g360 workspace init --name mi-workspace
+
+# Previsualizar sin escribir
+g360 workspace init --name mi-workspace --dry-run
+
+# Refrescar solo archivos con marker (no toca archivos sin marker)
+g360 workspace init --force
+```
+
+#### `g360 workspace sync [dir]`
+
+Actualiza solo la **allowlist exacta** dentro de markers:
+`AGENTS.md`, `WORKTREES.md`, `README.md`, `templates/README_TEMPLATE.md`.
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `[dir]` | Directorio destino | `.` |
+| `--dry-run` | Previsualizar sin escribir archivos | `false` |
+
+**Comportamiento:**
+- Actualiza solo los 4 archivos de la allowlist, dentro del marker workspace.
+- `COLA.md`, `workspace.json`, `projects/.trees/` y cualquier extra en
+  `templates/` se preservan (nunca se tocan).
+- Reporta `create` / `update` / `unchanged` / `preserved` por archivo.
+- `--dry-run` no escribe nada.
+- Precondición: `workspace.json` debe existir y ser válido (v1). Si falta o es inválido, `sync` sale con código 2 sin escribir nada.
+- `workspace.json` exige `version: 1`; `remote` permite `""` (placeholder) o string; `additionalProperties: false`. No se infiere URL de catalog.json.
+
+**Códigos de salida:** `0` ok / `2` error de uso o validación (p.ej. `--bogus`, ruta con symlink/junction, destino con `.git` que no es raíz de workspace, `workspace.json` ausente/inválido en sync).
+
+**Ejemplos:**
+
+```bash
+# Sincronizar archivos gestionados del workspace
+g360 workspace sync
+
+# Previsualizar cambios sin escribir
+g360 workspace sync --dry-run
+```
+
+**Salida de ejemplo:**
+
+```text
+🔄 g360 workspace sync
+
+  Destino: C:\...\mi-workspace
+
+  + create   AGENTS.md          archivo ausente: se crea con bloque marker
+  ~ update   WORKTREES.md       contenido diferente dentro del marker: se actualiza
+  = unchanged README.md         contenido equivalente (CRLF->LF normalizado): sin cambios
+  • preserved projects/COLA.md  COLA.md: protected, sync nunca la toca
+  • preserved workspace.json    workspace.json: protected, sync nunca la toca
+  • preserved projects/.trees/  projects/.trees: preserved, sync nunca lo toca
+
+  + creados: 1   ~ actualizados: 1   = sin cambios: 1   • preservados: 3
+
+✅ Workspace sincronizado.
+```
+
+**Códigos de salida:** `0` ok / `2` error de uso o validación (p.ej.
+`--bogus`, ruta con symlink/junction, destino con `.git` que no es raíz de
+workspace).
+
+**Protección (ADV-001/ADV-002):**
+- `init`/`sync` solo actualizan el contenido **DENTRO** del marker
+  `<!-- g360:workspace:begin -->` … `<!-- g360:workspace:end -->`.
+- El bloque `g360:agents` de `g360 agents` se preserva intacto; son markers
+  distintos.
+- `COLA.md` y `workspace.json` nunca se sobrescriben.
+
+---
+
 ### `g360 agents`
 
 Genera (o actualiza) el `AGENTS.md` de un repo con el comando de verificación
