@@ -29,7 +29,7 @@ const baseValido = {
 };
 
 describe('model-fallbacks-schema', () => {
-  it('acepta el JSON v2 válido del repo (10 roles, 30 IDs)', () => {
+  it('acepta el JSON v2 válido del repo (10 roles, 50 IDs)', () => {
     const fallbacks = fs.readJsonSync(
       path.join(ROOT, 'src/assets/config/model-fallbacks.json')
     );
@@ -40,6 +40,8 @@ describe('model-fallbacks-schema', () => {
     expect(fallbacks.roles.guardian.fallbacks).toEqual([
       'agnes/agnes-2.5-flash',
       'opencode/glm-5.3-flash#none',
+      'nvidia/minimaxai/minimax-m3.1-flash#high',
+      'openrouter/minimax/minimax-m3.1-flash#high',
     ]);
   });
 

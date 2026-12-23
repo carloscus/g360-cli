@@ -116,14 +116,33 @@ describe('model-resolver — encadenamiento de fallback con modelHistory', () =>
     expect(segundo).toBe('opencode-go/deepseek-v4.1-flash#high');
   });
 
-  it('tercera resolución llega al último fallback de architect', () => {
+  it('tercera resolución llega al tercer modelo de architect (fallback 2)', () => {
     resolveModel('architect');
     resolveModel('architect');
     const tercero = resolveModel('architect');
     expect(tercero).toBe('agnes/agnes-3.0-flash#none');
   });
 
-  it('cuarta resolución retorna null (sin más fallbacks)', () => {
+  it('cuarta resolución avanza al cuarto modelo de architect (fallback 3, NVIDIA)', () => {
+    resolveModel('architect');
+    resolveModel('architect');
+    resolveModel('architect');
+    const cuarto = resolveModel('architect');
+    expect(cuarto).toBe('nvidia/nvidia/nemotron-3.5-lightning-30b-a3b#high');
+  });
+
+  it('quinta resolución llega al último fallback de architect (OpenRouter)', () => {
+    resolveModel('architect');
+    resolveModel('architect');
+    resolveModel('architect');
+    resolveModel('architect');
+    const quinto = resolveModel('architect');
+    expect(quinto).toBe('openrouter/anthropic/claude-sonnet-5.6#high');
+  });
+
+  it('sexta resolución retorna null (sin más fallbacks)', () => {
+    resolveModel('architect');
+    resolveModel('architect');
     resolveModel('architect');
     resolveModel('architect');
     resolveModel('architect');
@@ -178,12 +197,12 @@ describe('model-resolver — casos borde de familia y fallbackReason', () => {
   });
 
   it('resolveModel retorna null cuando todos los candidatos están excluidos por familia', () => {
-    const modelo = resolveModel('security-auditor', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'minimax-m3.1-flash-free']);
+    const modelo = resolveModel('security-auditor', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'minimax-m3.1-flash-free', 'glm-5.3-flash', 'deepseek-v4.1-flash-1214']);
     expect(modelo).toBe(null);
   });
 
   it('resolveModel retorna null cuando todos los candidatos están excluidos por familia (data-specialist)', () => {
-    const modelo = resolveModel('data-specialist', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'agnes-3.0-flash']);
+    const modelo = resolveModel('data-specialist', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'agnes-3.0-flash', 'glm-5.3-flash', 'deepseek-v4.1-flash-1214']);
     expect(modelo).toBe(null);
   });
 
@@ -254,7 +273,7 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
 
   it('resolveModel con fallbackReason quota y excludedFamilies que bloquean todo retorna null', () => {
     resetModelHistory();
-    const modelo = resolveModel('reviewer', 'quota', ['glm-5.3', 'kimi-k3', 'agnes-3.0-flash']);
+    const modelo = resolveModel('reviewer', 'quota', ['glm-5.3', 'kimi-k3', 'agnes-3.0-flash', 'glm-5.3-flash', 'glm-5.4']);
     expect(modelo).toBe(null);
   });
 });
@@ -298,7 +317,9 @@ describe('model-resolver — resolveModelForTui (equivalentes por TUI)', () => {
   });
 
   it('retorna null cuando no hay más equivalentes para el TUI', () => {
-    // security-auditor tiene 3 modelos: consumirlos todos
+    // security-auditor tiene 5 modelos: consumirlos todos
+    resolveModelForTui('security-auditor', 'opencode');
+    resolveModelForTui('security-auditor', 'opencode');
     resolveModelForTui('security-auditor', 'opencode');
     resolveModelForTui('security-auditor', 'opencode');
     resolveModelForTui('security-auditor', 'opencode');

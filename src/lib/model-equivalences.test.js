@@ -154,10 +154,10 @@ describe('model-equivalences — loadEquivalences con archivo real', () => {
     }
   });
 
-  it('guardian tiene 3 modelos con mapeos opencode+kilo', () => {
+  it('guardian tiene 5 modelos con mapeos opencode+kilo', () => {
     const result = loadEquivalences();
     const models = result.roles.guardian;
-    expect(models.length).toBe(3);
+    expect(models.length).toBe(5);
     expect(models[0].canonical).toBe('opencode-go/minimax-m3.1-flash#high');
     expect(models[0].family).toBe('minimax-m3.1-flash');
     expect(models[0].costTier).toBe('free');
@@ -165,6 +165,8 @@ describe('model-equivalences — loadEquivalences con archivo real', () => {
     expect(models[0].tui_ids.kilo).toBe('kilo/kilo-auto/free');
     expect(models[1].canonical).toBe('agnes/agnes-2.5-flash');
     expect(models[2].canonical).toBe('opencode/glm-5.3-flash#none');
+    expect(models[3].canonical).toBe('nvidia/minimaxai/minimax-m3.1-flash#high');
+    expect(models[4].canonical).toBe('openrouter/minimax/minimax-m3.1-flash#high');
   });
 
   it('cada modelo tiene canonical, family, costTier válido y tui_ids opencode+kilo', () => {

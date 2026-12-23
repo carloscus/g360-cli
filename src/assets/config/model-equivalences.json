@@ -20,6 +20,18 @@
           "family": "qwen3.8-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "opencode-go/qwen3.8-flash#xhigh", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/z-ai/glm-5.3-flash#thinking",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/z-ai/glm-5.3-flash#thinking", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "openrouter/z-ai/glm-5.4#high",
+          "family": "glm-5.4",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/z-ai/glm-5.4#high", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -42,6 +54,18 @@
           "family": "agnes-3.0-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "agnes/agnes-3.0-flash#none", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b#high",
+          "family": "nemotron-3.5-lightning-30b-a3b",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/nvidia/nemotron-3.5-lightning-30b-a3b#high", "kilo": "kilo/nvidia/nemotron-3.5-lightning:free" }
+        },
+        {
+          "canonical": "openrouter/anthropic/claude-sonnet-5.6#high",
+          "family": "claude-sonnet-5.6",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/anthropic/claude-sonnet-5.6#high", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -64,6 +88,18 @@
           "family": "agnes-3.0-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "agnes/agnes-3.0-flash", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/z-ai/glm-5.3-flash#thinking",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/z-ai/glm-5.3-flash#thinking", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "openrouter/z-ai/glm-5.4#max",
+          "family": "glm-5.4",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/z-ai/glm-5.4#max", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -86,6 +122,18 @@
           "family": "minimax-m3.1-flash-free",
           "costTier": "free",
           "tui_ids": { "opencode": "opencode/minimax-m3.1-flash-free#low", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/z-ai/glm-5.3-flash#thinking",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/z-ai/glm-5.3-flash#thinking", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "openrouter/deepseek/deepseek-v4.1-flash-1214#low",
+          "family": "deepseek-v4.1-flash-1214",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/deepseek/deepseek-v4.1-flash-1214#low", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -108,6 +156,18 @@
           "family": "agnes-3.0-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "agnes/agnes-3.0-flash#low", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/z-ai/glm-5.3-flash#thinking",
+          "family": "glm-5.3-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/z-ai/glm-5.3-flash#thinking", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "openrouter/deepseek/deepseek-v4.1-flash-1214#low",
+          "family": "deepseek-v4.1-flash-1214",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/deepseek/deepseek-v4.1-flash-1214#low", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -130,6 +190,18 @@
           "family": "glm-5.3-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "opencode/glm-5.3-flash#none", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/minimaxai/minimax-m3.1-flash#high",
+          "family": "minimax-m3.1-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/minimaxai/minimax-m3.1-flash#high", "kilo": "kilo/nvidia/minimaxai/minimax-m3.1-flash:free" }
+        },
+        {
+          "canonical": "openrouter/google/gemini-3.8-flash#high",
+          "family": "gemini-3.8-flash",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/google/gemini-3.8-flash#high", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -152,6 +224,18 @@
           "family": "glm-5.3-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "opencode/glm-5.3-flash#low", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/minimaxai/minimax-m3.1-flash#thinking",
+          "family": "minimax-m3.1-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/minimaxai/minimax-m3.1-flash#thinking", "kilo": "kilo/nvidia/minimaxai/minimax-m3.1-flash:free" }
+        },
+        {
+          "canonical": "openrouter/minimax/minimax-m3.1-flash#low",
+          "family": "minimax-m3.1-flash",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/minimax/minimax-m3.1-flash#low", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -174,6 +258,18 @@
           "family": "glm-5.3-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "opencode/glm-5.3-flash#none", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/stepfun-ai/step-5-preview#high",
+          "family": "step-5-preview",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/stepfun-ai/step-5-preview#high", "kilo": "kilo/nvidia/stepfun-ai/step-5-preview:free" }
+        },
+        {
+          "canonical": "openrouter/stepfun/step-5#high",
+          "family": "step-5-preview",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/stepfun/step-5#high", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -196,6 +292,18 @@
           "family": "glm-5.3-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "opencode/glm-5.3-flash#xhigh", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/nvidia/nemotron-3-ultra-550b-a55b#high",
+          "family": "nemotron-3-ultra-550b-a55b",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/nvidia/nemotron-3-ultra-550b-a55b#high", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "openrouter/anthropic/claude-opus-5.6#xhigh",
+          "family": "claude-opus-5.6",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/anthropic/claude-opus-5.6#xhigh", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     },
@@ -218,6 +326,18 @@
           "family": "glm-5.3-flash",
           "costTier": "free",
           "tui_ids": { "opencode": "opencode/glm-5.3-flash#none", "kilo": "kilo/kilo-auto/free" }
+        },
+        {
+          "canonical": "nvidia/minimaxai/minimax-m3.1-flash#high",
+          "family": "minimax-m3.1-flash",
+          "costTier": "free",
+          "tui_ids": { "opencode": "nvidia/minimaxai/minimax-m3.1-flash#high", "kilo": "kilo/nvidia/minimaxai/minimax-m3.1-flash:free" }
+        },
+        {
+          "canonical": "openrouter/minimax/minimax-m3.1-flash#high",
+          "family": "minimax-m3.1-flash",
+          "costTier": "paid",
+          "tui_ids": { "opencode": "openrouter/minimax/minimax-m3.1-flash#high", "kilo": "kilo/kilo-auto/free" }
         }
       ]
     }
