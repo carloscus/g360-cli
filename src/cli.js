@@ -632,11 +632,12 @@ workspaceCmd
     if (typeof code === 'number') process.exitCode = code;
   });
 
-// Grupo `g360 task` (Q-028c-1, lazy): start/status solo local; el módulo se
-// importa recién al invocar una acción (`g360 --help` no lo carga).
+// Grupo `g360 task` (Q-028c-1 / Q-028c-2a, lazy): start/status/finish solo
+// local; el módulo se importa recién al invocar una acción (`g360 --help` no
+// lo carga).
 const taskCmd = program
   .command('task')
-  .description('Inicia y consulta tareas G360 sobre un workspace (start | status; solo local)');
+  .description('Inicia, consulta y cierra tareas G360 sobre un workspace (start | status | finish; solo local)');
 
 taskCmd
   .command('start <repo> <task-id>')
@@ -657,6 +658,22 @@ taskCmd
   .action(async (options) => {
     const { statusAction } = await import('./commands/task.js');
     const code = await statusAction(options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+taskCmd
+  .command('finish <task-id>')
+  .description('Cierra una tarea localmente: verifica, commitea en la rama del worktree y pasa COLA a "en revision" (merge/push/limpieza solo se planifican)')
+  .option('--local', 'Ejecuta finish solo local (default)')
+  .option('--remote', 'Finish remoto (Q-028c-2b, pendiente: imprime aviso y sale 2 sin ejecutar)')
+  .option('--dry-run', 'Ejecuta la verificación y muestra el plan sin commitear ni escribir COLA')
+  .option('--yes', 'Aprobación humana explícita para aplicar el finish local')
+  .option('--verify <cmd>', 'Comando de verificación (default: sección Verificación de AGENTS.md)')
+  .option('--verify-timeout <ms>', 'Timeout de la verificación en milisegundos (default: 600000)')
+  .option('--dir <ruta>', 'Raíz del workspace', '.')
+  .action(async (taskId, options) => {
+    const { finishAction } = await import('./commands/task.js');
+    const code = await finishAction(taskId, options);
     if (typeof code === 'number') process.exitCode = code;
   });
 

@@ -421,7 +421,47 @@ g360 task status [--dir <ruta>]
   excepción inesperada. `task status` es read-only (reporta discrepancias con
   exit 0).
 - **Guardian / finish:** `start`/`status` no verifican, commitean, mergean ni
-  publican; `finish` (Q-028c-2) es Nivel C con aprobación humana explícita.
+  publican. `g360 task finish` (Q-028c-2a, abajo) es Nivel C con aprobación
+  humana explícita (`--yes` o `--dry-run`) y solo hace local: verifica,
+  commitea y pasa COLA a `en revision`; merge/push/limpieza solo se planifican.
+
+Detalle completo en [`docs/commands.md`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md).
+
+### `g360 task finish`
+
+Cierra **localmente** una tarea iniciada con `g360 task start` (Q-028c-2a):
+ejecuta la verificación del repo, commitea los cambios en la rama del worktree
+y pasa `projects/COLA.md` de `en curso` a `en revision`. Merge, push y limpieza
+solo se **planifican** (no se ejecutan ni se escribe en remotos).
+
+```bash
+g360 task finish <task-id> [--dir <ruta>] [--dry-run] [--yes] [--verify <cmd>] [--verify-timeout <ms>] [--local] [--remote]
+```
+
+| Opción | Descripción | Default |
+|--------|-------------|---------|
+| `<task-id>` | ID de tarea (normalizado; busca metadatos en `projects/.trees/<repo>/.tasks/`) | - |
+| `--dir <ruta>` | Punto de partida; asciende hasta `workspace.json` v1 válido | `.` |
+| `--dry-run` | Ejecuta la verificación y muestra los planes sin commitear ni escribir COLA | `false` |
+| `--yes` | Aprobación humana explícita para aplicar (commit + COLA `en revision`) | `false` |
+| `--verify <cmd>` | Comando de verificación (pisa la sección `Verificación` de `AGENTS.md`) | `AGENTS.md` del worktree |
+| `--verify-timeout <ms>` | Timeout de la verificación en milisegundos (entero > 0) | `600000` |
+| `--local` | Modo local (default, no cambia el comportamiento) | `true` |
+| `--remote` | Finish remoto: **pendiente (Q-028c-2b)**; imprime aviso y sale 2 sin ejecutar nada | `false` |
+
+- **Aprobación:** sin `--yes` ni `--dry-run` sale 2 sin ejecutar nada.
+- **Verificación:** `--verify` o primer bloque de la sección `Verificación` de
+  `AGENTS.md` del worktree (líneas unidas con `&&`); si falla o hace timeout
+  (600000 ms default; `--verify-timeout`) => exit 2, sin commit ni cambios en COLA.
+- **Commit:** en la rama registrada del worktree; si no hay cambios reporta
+  `sin cambios` y no commitea.
+- **COLA:** celda Estado in-place `en curso` -> `en revision` (atómica,
+  temp+rename, CAS por hash); `en revision` es idempotente (`unchanged`).
+- **Planes dry-run:** merge (`git merge --no-ff`), push (`git push origin
+  <rama>`) y limpieza (`worktree` + metadatos) siempre `executed: false`; se
+  muestran pero requieren aprobación y quedan para chunks posteriores.
+- **Exit codes:** `0` ok / `dry-run` / `sin cambios`; `2` error de uso o
+  validación (`--remote` incluido); `1` solo excepción inesperada.
 
 Detalle completo en [`docs/commands.md`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md).
 

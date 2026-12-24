@@ -237,11 +237,11 @@ export function validateBranchSyntax(branch) {
 // Utilidades de filesystem y procesos
 // ---------------------------------------------------------------------------
 
-function sha256(text) {
+export function sha256(text) {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-function lstatOrNull(p) {
+export function lstatOrNull(p) {
   try {
     return fsNative.lstatSync(p);
   } catch (err) {
@@ -270,7 +270,7 @@ function pathsEqual(a, b) {
  * @param {string} b
  * @returns {boolean}
  */
-function branchNamesEqual(a, b) {
+export function branchNamesEqual(a, b) {
   if (a === null || a === undefined || b === null || b === undefined) return false;
   if (process.platform === 'win32') {
     return String(a).toLowerCase() === String(b).toLowerCase();
@@ -285,7 +285,7 @@ function branchNamesEqual(a, b) {
  * @param {string} what
  * @returns {string} target resuelto
  */
-function ensureContained(parent, target, what) {
+export function ensureContained(parent, target, what) {
   const p = path.resolve(parent);
   const t = path.resolve(target);
   const rel = path.relative(p, t);
@@ -343,7 +343,7 @@ function rejectSymlinkComponent(candidate, resolved) {
  * @param {string} [root] raíz desde la que validar (default: raíz del filesystem)
  * @returns {string} ruta resuelta
  */
-function assertNoSymlinkComponents(absPath, root) {
+export function assertNoSymlinkComponents(absPath, root) {
   const resolved = path.resolve(absPath);
   const base =
     root === undefined || root === null ? path.parse(resolved).root : path.resolve(root);
@@ -561,7 +561,7 @@ export function defaultGitRunner(args, opts = {}) {
   });
 }
 
-function gitDetail(res) {
+export function gitDetail(res) {
   const text = String((res && (res.stderr || res.stdout)) || '').trim();
   return text || 'sin salida';
 }
@@ -715,7 +715,7 @@ async function branchExists(repoAbs, branch, runGit) {
  * @param {string} line
  * @returns {string[]}
  */
-function splitUnescapedPipes(line) {
+export function splitUnescapedPipes(line) {
   const parts = [];
   let current = '';
   let escaped = false;
@@ -741,7 +741,7 @@ function splitUnescapedPipes(line) {
   return parts;
 }
 
-function unescapeCellPipes(text) {
+export function unescapeCellPipes(text) {
   return String(text).replace(/\\\|/g, '|');
 }
 
@@ -750,7 +750,7 @@ function unescapeCellPipes(text) {
  * @param {string} content
  * @returns {Array<{text:string, eol:string}>}
  */
-function splitLinesKeepEol(content) {
+export function splitLinesKeepEol(content) {
   const lines = [];
   let i = 0;
   while (i < content.length) {
@@ -771,7 +771,7 @@ function splitLinesKeepEol(content) {
   return lines;
 }
 
-function joinLinesKeepEol(lines) {
+export function joinLinesKeepEol(lines) {
   return lines.map((l) => l.text + l.eol).join('');
 }
 
@@ -823,7 +823,7 @@ function isHeaderCells(cells) {
  * @param {Array<{text:string,eol:string}>} lines
  * @returns {Object|null}
  */
-function findColaHeaderMap(lines) {
+export function findColaHeaderMap(lines) {
   for (let i = 0; i < lines.length; i++) {
     const row = parseColaRowLine(lines[i].text);
     if (!row || !isHeaderCells(row.cells)) continue;
@@ -880,7 +880,7 @@ export function parseColaRows(content) {
  * @param {string} value
  * @returns {string}
  */
-function replaceColaCell(line, cellIndex, value) {
+export function replaceColaCell(line, cellIndex, value) {
   const parts = splitUnescapedPipes(line);
   const idx = cellIndex + 1;
   if (idx < 1 || idx >= parts.length - 1) return line;

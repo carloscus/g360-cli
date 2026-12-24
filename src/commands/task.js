@@ -1,6 +1,6 @@
 /**
  * @file src/commands/task.js
- * @description Comando `g360 task start|status` (Q-028c-1, Nivel B, M).
+ * @description Comando `g360 task start|status|finish` (Q-028c-1 / Q-028c-2a).
  *
  * Registrado de forma lazy en src/cli.js: el módulo se importa solo cuando se
  * invoca `task` (ADV-12). Solo operaciones locales: no hace fetch/push/merge
@@ -13,6 +13,7 @@
 import chalk from 'chalk';
 import path from 'path';
 import { TaskError, startTask, statusTask } from '../lib/task.js';
+import { finishTask } from '../lib/task-finish.js';
 
 function isTaskError(err) {
   return err instanceof TaskError || (err && err.name === 'TaskError');
@@ -158,6 +159,137 @@ export async function statusAction(options = {}) {
   try {
     const result = await statusTask({ workspaceDir });
     printStatus(result);
+    return result.exitCode ?? 0;
+  } catch (err) {
+    printError(err);
+    return isTaskError(err) ? 2 : 1;
+  }
+}
+
+function describeCommitState(commit) {
+  if (!commit.changed) return 'sin cambios';
+  return commit.executed ? 'hecho' : 'planeado';
+}
+
+function printFinishResult(result) {
+  const { plan, status, warnings = [] } = result;
+  const title =
+    status === 'dry-run'
+      ? '📋 g360 task finish (dry-run)'
+      : '📋 g360 task finish';
+  console.log(chalk.bold.cyan(`\n${title}\n`));
+
+  if (plan.repo) console.log(`  Repo:      ${chalk.yellow(plan.repo)}`);
+  if (plan.taskId) console.log(`  Tarea:     ${chalk.white(plan.taskId)}`);
+  if (plan.branch) console.log(`  Rama:      ${chalk.gray(plan.branch)}`);
+  if (plan.worktreeDir) console.log(`  Worktree:  ${chalk.gray(plan.worktreeDir)}`);
+
+  if (plan.verify) {
+    const v = plan.verify;
+    const estado = v.ok
+      ? chalk.green('ok')
+      : chalk.red(v.timedOut ? 'timeout' : `falló (exit ${v.code})`);
+    console.log(`  Verificación: ${estado} — ${chalk.gray(v.cmd)}`);
+  }
+  if (plan.commit) {
+    const estado = describeCommitState(plan.commit);
+    const detalle = plan.commit.changed ? ` — ${chalk.gray(plan.commit.message)}` : '';
+    console.log(`  Commit:    ${estado}${detalle}`);
+  }
+  if (plan.merge) {
+    console.log(
+      `  Merge:     ${chalk.gray(plan.merge.command)} (planificado, requiere aprobación)`
+    );
+  }
+  if (plan.push) {
+    console.log(
+      `  Push:      ${chalk.gray(plan.push.command)} (planificado, requiere aprobación)`
+    );
+  }
+  if (plan.cleanup) {
+    const targets = (plan.cleanup.targets || []).join(', ');
+    console.log(`  Limpieza:  ${chalk.gray(targets)} (planificada, no ejecutada)`);
+  }
+  if (plan.cola) {
+    const cola = plan.cola;
+    const sufijo = cola.executed
+      ? 'aplicada'
+      : cola.action === 'unchanged'
+        ? 'sin cambios'
+        : 'planeada';
+    console.log(
+      `  COLA:      ${chalk.gray(cola.path)} (${cola.action} -> ${cola.to}, ${sufijo})`
+    );
+  }
+
+  for (const warning of warnings) {
+    if (status === 'error' && warning === plan.error) continue;
+    console.log(chalk.yellow(`  ⚠️  ${warning}`));
+  }
+
+  if (status === 'error') {
+    console.error(chalk.red(`\n  ❌ ${plan.error || 'Error en g360 task finish'}\n`));
+    return;
+  }
+  if (status === 'dry-run') {
+    console.log(
+      chalk.yellow(
+        '\n  ⚠️  dry-run: no se commiteó ni se escribió COLA; merge/push/limpieza solo se planifican.\n'
+      )
+    );
+    return;
+  }
+  if (plan.commit && !plan.commit.changed) {
+    console.log(
+      chalk.green(
+        '\n  ✅ Tarea cerrada localmente (sin cambios que commitear; COLA en revision). Merge/push/limpieza pendientes.\n'
+      )
+    );
+  } else {
+    console.log(
+      chalk.green(
+        '\n  ✅ Tarea cerrada localmente (commit en la rama; COLA en revision). Merge/push/limpieza pendientes.\n'
+      )
+    );
+  }
+}
+
+/**
+ * Ejecuta `g360 task finish <task-id> [--dir] [--dry-run] [--yes] [--verify]
+ * [--verify-timeout <ms>]` (Q-028c-2a, local-only). `--remote` (Q-028c-2b,
+ * pendiente) sale 2 sin ejecutar nada.
+ * @param {string} taskId
+ * @param {Object} options
+ * @returns {Promise<number>} 0 ok / 2 error manejado / 1 inesperado
+ */
+export async function finishAction(taskId, options = {}) {
+  if (options.remote) {
+    console.error(chalk.red('❌ Q-028c-2b: finish remoto pendiente'));
+    return 2;
+  }
+  const workspaceDir = path.resolve(process.cwd(), options.dir ?? '.');
+  // Commander camelCasea `--verify-timeout` a `verifyTimeout`; aceptamos también
+  // `verifyTimeoutMs` para llamadas programáticas del core.
+  const rawVerifyTimeout =
+    options.verifyTimeout !== undefined && options.verifyTimeout !== null
+      ? options.verifyTimeout
+      : options.verifyTimeoutMs;
+  const verifyTimeoutMs =
+    rawVerifyTimeout === undefined || rawVerifyTimeout === null
+      ? undefined
+      : Number(rawVerifyTimeout);
+  try {
+    const result = await finishTask({
+      workspaceDir,
+      taskId,
+      dryRun: Boolean(options.dryRun),
+      yes: Boolean(options.yes),
+      verifyCmd: options.verify,
+      verifyTimeoutMs,
+      runGit: options.runGit,
+      runShell: options.runShell,
+    });
+    printFinishResult(result);
     return result.exitCode ?? 0;
   } catch (err) {
     printError(err);

@@ -956,8 +956,9 @@ projects/.trees/<repo>/.tasks/<task-id>.json  metadatos (fuera de todo worktree)
   explícito, timeout total <=3s; no cierra ni mueve tabs; estados `opened` o
   `degraded` con motivo. Un fallo de Herdr deja warning y **exit 0**.
 - Guardian / Nivel C: `start`/`status` no hacen verify/commit/merge/push.
-  El `finish` (Q-028c-2) es Nivel C con aprobación humana explícita y queda
-  fuera de este comando.
+  `g360 task finish` (Q-028c-2a, abajo) es Nivel C con aprobación humana
+  explícita (`--yes` o `--dry-run`) y solo hace local; merge/push/limpieza solo
+  se planifican.
 
 **Exit codes:** `0` ok / `2` error de uso o validación (workspace sin
 `workspace.json` v1 válido; repo inexistente, sin `.git` => corré `g360
@@ -970,6 +971,71 @@ excepción inesperada.
 `g360 --help` no lo importa.
 
 **Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 task start|status`.
+
+### `g360 task finish` — cierra la tarea localmente y pasa COLA a `en revision`
+
+Cierra **localmente** una tarea iniciada con `g360 task start` (Q-028c-2a):
+ejecuta la verificación del repo, commitea los cambios en la rama del worktree
+y pasa la fila de `COLA.md` de `en curso` a `en revision`. Merge, push y
+limpieza solo se **planifican** (no se ejecutan ni se escriben remotos).
+
+```bash
+g360 task finish <task-id> [--dir <ruta>] [--dry-run] [--yes] [--verify <cmd>] [--verify-timeout <ms>] [--local] [--remote]
+```
+
+| Opción | Descripción | Default |
+|--------|-------------|---------|
+| `<task-id>` | ID de tarea (normalizado; metadatos en `projects/.trees/<repo>/.tasks/`) | - |
+| `--dir <ruta>` | Punto de partida; asciende hasta `workspace.json` v1 válido | `.` |
+| `--dry-run` | Ejecuta la verificación y muestra el plan sin commitear ni escribir COLA | `false` |
+| `--yes` | Aprobación humana explícita para aplicar (commit + COLA `en revision`) | `false` |
+| `--verify <cmd>` | Comando de verificación (pisa la sección `Verificación` de `AGENTS.md`) | `AGENTS.md` del worktree |
+| `--verify-timeout <ms>` | Timeout de la verificación en milisegundos (entero > 0) | `600000` |
+| `--local` | Modo local (default; no cambia el comportamiento) | `true` |
+| `--remote` | Finish remoto: **pendiente (Q-028c-2b)**; imprime aviso y sale 2 sin ejecutar nada | `false` |
+
+- **Nivel C / aprobación:** sin `--yes` ni `--dry-run` sale 2 sin ejecutar la
+  verificación ni escribir nada.
+- **Verificación:** `--verify` o primer bloque de la sección `Verificación` de
+  `AGENTS.md` del worktree (líneas útiles unidas con `&&`, comentarios
+  ignorados). Fallo o timeout (default 600000 ms; ajustable con
+  `--verify-timeout`) => exit 2 sin commit y sin tocar COLA. La salida que se
+  guarda en `plan.verify` y en el error se trunca a las últimas ~30 líneas
+  (marca `[... N líneas omitidas ...]`) para evitar volcados de megabytes.
+- **Commit:** en la rama registrada del worktree; si no hay cambios reporta
+  `sin cambios` (warning `SIN_CAMBIOS`) y no commitea.
+- **Riesgos aceptados:** la verificación corre con `shell: true` porque el
+  comando viene del `AGENTS.md` del worktree o de `--verify` explícito; el
+  commit usa `git add -A` sin filtro de secretos porque el worktree es
+  dedicado a la tarea (revisable con `--dry-run`).
+- **COLA:** celda Estado in-place `en curso` -> `en revision` (atómica,
+  temp+rename, CAS por hash); si ya está `en revision` es `unchanged`
+  (idempotente). Salida muestra la acción (`update`/`unchanged`).
+- **Worktree:** `meta.worktree` debe ser absoluto, quedar dentro de
+  `projects/.trees/<repo>` (`ensureContained`) y cada componente desde la raíz
+  del workspace se valida con `lstat`: cualquier symlink/junction (worktree o
+  intermedio) => exit 2 antes de usarlo como `cwd`.
+- **Planes dry-run:** merge (`git merge --no-ff`), push (`git push origin
+  <rama>`) y limpieza (`worktree` + metadatos) siempre con `executed: false`;
+  se presentan pero requieren aprobación y quedan para chunks posteriores.
+  El cierre Herdr (`herdr workspace close --label "g360/<repo>"`) solo si
+  `HERDR_ENV=1` queda como string de plan (`executed: false`), no se ejecuta;
+  su sintaxis se validará contra el Herdr instalado en runtime.
+  El merge target es `main` (desde `origin/HEAD` o default) y se asume el
+  checkout principal `projects/<repo>` en `main` (`plan.merge.note`).
+  `--dry-run` no escribe nada.
+- **`--remote`:** sale 2 e imprime `Q-028c-2b: finish remoto pendiente` sin
+  ejecutar nada (Q-028c-2b).
+- **Rendimiento / lazy:** el módulo `commands/task.js` se importa solo al
+  invocar `task finish`; `g360 --help` no lo carga.
+
+**Exit codes:** `0` ok (finish aplicado o `--dry-run` con plan válido, incluido
+`sin cambios`) / `2` error de uso (`--bogus`, falta `<task-id>`), `--remote`
+pendiente, o validación/verificación (sin `--yes` ni `--dry-run`, workspace,
+metadatos, worktree/rama, `AGENTS.md` sin verificación, verificación fallida,
+COLA ausente/inválida/concurrente) / `1` solo excepción inesperada.
+
+**Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 task finish`.
 
 ### `g360 slides` — HTML autocontenido desde `.deck.md`
 

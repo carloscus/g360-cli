@@ -1598,8 +1598,8 @@ projects/.trees/<repo>/.tasks/<task-id>.json        metadatos (fuera de todo wor
   `action: repaired` cuando completa piezas faltantes.
 - **Otra tarea en curso:** se detecta en COLA (repo separado por coma) y en
   metadatos `.tasks/*.json` con estado `en curso`; una sola tarea `en curso` por
-  repo. Metadatos históricos (`hecha`/`descartada`) no bloquean (su limpieza
-  corresponde a Q-028c-2).
+  repo. Metadatos en `en revision` y los históricos (`hecha`/`descartada`) no
+  bloquean nuevos starts del mismo repo (su limpieza corresponde a Q-028c-2).
 - **`--dry-run`:** ejecuta las validaciones (rutas, workspace, repo git +
   `rev-parse --show-toplevel`, rama, ocupación de rama/destino, metadatos,
   COLA) y reporta el plan de worktree+metadatos+COLA; no crea
@@ -1620,9 +1620,10 @@ projects/.trees/<repo>/.tasks/<task-id>.json        metadatos (fuera de todo wor
   incluye los contadores (`repos`, `worktrees`, `entries`, `tasks`,
   `colaEnCurso`, `discrepancies`).
 - **Guardian / Nivel C:** `start`/`status` no verifican, commitean, mergean ni
-  publican. El finish (verificación + guardian + commit + merge + push +
-  limpieza, Q-028c-2) es Nivel C, requiere aprobación humana explícita y queda
-  fuera de este comando.
+  publican. `g360 task finish` (Q-028c-2a, abajo) es Nivel C con aprobación
+  humana explícita (`--yes` o `--dry-run`) y solo hace local: verifica,
+  commitea en la rama del worktree y pasa COLA a `en revision`; merge, push y
+  limpieza solo se planifican.
 
 **Opciones de `task start`:**
 
@@ -1690,6 +1691,154 @@ g360 task status --dir ../G360-ecosystem
       ⚠️  discrepancia: COLA estado "pendiente" (esperado "en curso")
   ...
   ⚠️  Discrepancias (1): ...
+```
+
+---
+
+### `g360 task finish`
+
+Cierra **localmente** una tarea iniciada con `g360 task start` (Q-028c-2a):
+ejecuta la verificación del repo, commitea los cambios en la rama del worktree
+y pasa la fila de `COLA.md` de `en curso` a `en revision`. Merge, push y
+limpieza solo se **planifican**: este chunk no escribe en remotos ni borra
+worktrees/metadatos.
+
+```bash
+g360 task finish <task-id> [opciones]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `<task-id>` | ID de tarea (se normaliza y se buscan sus metadatos bajo `projects/.trees/<repo>/.tasks/`) | - |
+| `--dir <ruta>` | Punto de partida; se asciende hasta `workspace.json` v1 válido | `.` |
+| `--dry-run` | Ejecuta la verificación y muestra el plan sin commitear ni escribir COLA | `false` |
+| `--yes` | Aprobación humana explícita para aplicar (commit + COLA `en revision`) | `false` |
+| `--verify <cmd>` | Comando de verificación; pisa la sección `Verificación` de `AGENTS.md` | sección `Verificación` de `AGENTS.md` |
+| `--verify-timeout <ms>` | Timeout de la verificación en milisegundos (entero > 0; Commander lo entrega como `options.verifyTimeout`) | `600000` |
+| `--local` | Modo local (default; no cambia el comportamiento) | `true` |
+| `--remote` | Finish remoto: **pendiente (Q-028c-2b)**; imprime el aviso y sale 2 sin ejecutar nada | `false` |
+
+- **Aprobación:** sin `--yes` ni `--dry-run` el comando sale 2 sin ejecutar la
+  verificación ni escribir nada (Nivel C, aprobación humana explícita).
+- **Verificación:** usa `--verify` si se pasa; si no, extrae el primer bloque
+  de la sección `Verificación` de `AGENTS.md` del worktree (une las líneas
+  útiles con `&&`, ignora comentarios). Si falla o hace timeout (default
+  600000 ms; ajustable con `--verify-timeout`) => exit 2, sin commit y sin
+  tocar COLA. En timeout se mata el **árbol de procesos** completo
+  (`killProcessTree`): en Windows `taskkill /PID <pid> /T /F`; en POSIX se
+  spawnea el shell `detached` y se envía `SIGKILL` al grupo (`-pid`), con
+  fallback a `child.kill()`. Así no quedan hijos (p. ej. el `node` de la
+  suite) vivos reteniendo stdout/stderr.
+  - **Salida acotada:** `plan.verify.stdout`/`stderr` y el mensaje de error se
+    truncan a las últimas ~30 líneas (`truncateVerifyOutput`, marca
+    `[... N líneas omitidas ...]`); además el runner retiene solo una cola
+    acotada en memoria (`STREAM_TAIL_MAX_CHARS`). Evita volcar megabytes.
+- **Commit:** en la rama registrada del worktree; si no hay cambios reporta
+  `sin cambios` (warning `SIN_CAMBIOS`) y no commitea.
+- **Riesgos aceptados (sin cambio de comportamiento):**
+  - La verificación corre con `shell: true` porque soporta `&&`; el comando
+    sale de la sección `Verificación` del `AGENTS.md` del worktree o del
+    `--verify` explícito del usuario, y el worktree es dedicado a la tarea.
+  - El commit usa `git add -A` sin filtro de secretos: el worktree está
+    dedicado a la tarea y su contenido es el que quedó preparado (revisable
+    antes con `--dry-run`).
+- **COLA:** la fila de la tarea pasa de `en curso` a `en revision` con el
+  mismo mecanismo in-place + atómico (temp+rename, CAS por hash) de `task
+  start`; si ya está `en revision` es `unchanged` (idempotente). Se exige una
+  tabla con header que incluya las columnas `ID` y `Estado`. Decisión de
+  diseño (`findEstadoColumnIndex`): sin header con `Estado` **no** se cae a
+  "última columna" por heurística; editar por posición puede corromper otra
+  celda si la tabla tiene columnas extra/renombradas, así que se sale 2 con
+  error claro. Comportamiento estable, sin fallback posicional.
+- **CAS concurrente y estado parcial:** antes de commitear se hace un preflight
+  CAS de `COLA.md` (relectura + comparación de hash); si `COLA.md` cambió
+  durante la verificación se sale 2 **sin crear commit**. Si la COLA cambia
+  justo después del commit (race entre el preflight y la escritura atómica), se
+  sale 2 reportando estado parcial: el commit ya quedó en la rama y la COLA y
+  los metadatos no se actualizaron; se reintenta `g360 task finish` cuando la
+  COLA esté estable.
+- **Metadata (estado transitorio):** al aplicar, el campo `state` de
+  `projects/.trees/<repo>/.tasks/<id>.json` también pasa a `en revision`
+  (escritura atómica temp+rename, preserva modo). Así `assertNoOtherMetadata`
+  no bloquea nuevos starts del mismo repo: solo `en curso` bloquea. Re-ejecutar
+  finish sobre una tarea `en revision` sale 0, no duplica commit
+  (`SIN_CAMBIOS`) y deja metadata/COLA sin cambios.
+- **Worktree de metadatos:** antes de usarse como `cwd`, `meta.worktree` se
+  valida como ruta absoluta; se llama `ensureContained(projects/.trees/<repo>,
+  meta.worktree)` (rechaza rutas fuera del árbol de worktrees del repo, aunque
+  estén dentro de `.trees/`) y `assertNoSymlinkComponents(worktreePath, root)`,
+  que recorre **cada componente** desde la raíz del workspace con `lstat` y
+  rechaza si alguno (incluidos `.trees/<repo>` e intermedios) es
+  symlink/junction. Cualquier fallo => exit 2 antes de ejecutar la
+  verificación.
+- **Planes (siempre `executed: false`):** merge (`git merge --no-ff`), push
+  (`git push origin <rama>`) y limpieza. El merge target **no está hardcodeado**:
+  se resuelve con un **preflight read-only** `git -C projects/<repo>
+  symbolic-ref --quiet refs/remotes/origin/HEAD` (de `refs/remotes/origin/trunk`
+  sale `trunk`); si falla o no hay `origin/HEAD`, fallback a `main`. Antes de
+  armar el plan de merge se hace otro preflight read-only `git -C
+  projects/<repo> rev-parse --abbrev-ref HEAD`: si el checkout principal no
+  está en `targetBranch`, no se aborta; se agrega el warning `checkout no está
+  en la rama de la tarea; el plan asume <targetBranch>` (y el mismo aviso en
+  `plan.merge.note`). `plan.merge` incluye `targetBranch` (la rama real
+  resuelta), `targetBranchSource` (`origin/HEAD` o `default (fallback: main)`),
+  `checkoutBranch`, `checkoutMatchesTarget` y `note`; nunca ejecuta el merge.
+  `planTaskCleanup` enumera en
+  `plan.cleanup.steps`: `worktree` (`git worktree remove`), `branch`
+  (`git branch -d`), `metadata` (borrar tras `hecha`), `cola` (celda ->
+  `hecha`, tras `hecha`) y `herdr-workspace` (cerrar `g360/<repo>`) solo si
+  `HERDR_ENV=1`. El paso Herdr queda solo como string de plan
+  (`herdr workspace close --label "g360/<repo>"`, `executed: false`): **no se
+  ejecuta** en este chunk; su sintaxis se validará contra el Herdr instalado
+  en runtime cuando la limpieza se implemente/ejecute. Requieren aprobación y
+  quedan para chunks posteriores; `--dry-run` los muestra sin ejecutar nada y
+  no escribe.
+- **`--remote`:** fuera de este chunk (Q-028c-2b); imprime
+  `Q-028c-2b: finish remoto pendiente` y sale 2 sin ejecutar nada.
+
+**Códigos de salida:**
+
+| Código | Significado |
+|--------|-------------|
+| `0` | OK: finish local aplicado (`--yes`) o `--dry-run` con plan válido (incluye `sin cambios`). |
+| `2` | Error de uso (`--bogus`, falta `<task-id>`), `--remote` pendiente, o error de validación/verificación (sin `--yes` ni `--dry-run`, workspace inválido, metadatos ausentes/ambiguos, worktree o rama inválidos, `AGENTS.md` sin comando de verificación, verificación fallida, COLA ausente/en estado inválido/concurrente). |
+| `1` | Solo excepción inesperada no manejada. |
+
+**Ejemplos:**
+
+```bash
+# Ver plan y verificación sin escribir nada
+g360 task finish Q-028c-1 --dry-run --dir ../G360-ecosystem
+
+# Aplicar (verifica, commitea y pasa COLA a "en revision")
+g360 task finish Q-028c-1 --yes --dir ../G360-ecosystem
+
+# Verificación explícita
+g360 task finish Q-028c-1 --yes --verify "npm ci && npm test" --dir ../G360-ecosystem
+
+# Finish remoto: pendiente (Q-028c-2b), sale 2 sin ejecutar
+g360 task finish Q-028c-1 --remote --dir ../G360-ecosystem
+```
+
+**Salida de ejemplo (`--dry-run`):**
+
+```text
+📋 g360 task finish (dry-run)
+
+  Repo:      g360-cli
+  Tarea:     q-028c-1
+  Rama:      feat/q-028c-1-task
+  Worktree:  C:\...\projects\.trees\g360-cli\feat\q-028c-1-task
+  Verificación: ok — npm test
+  Commit:    planeado — chore(task): finish q-028c-1
+  Merge:     git -C "C:\...\projects\g360-cli" merge --no-ff "feat/q-028c-1-task" (planificado, requiere aprobación)
+  Push:      git -C "C:\...\projects\g360-cli" push origin "feat/q-028c-1-task" (planificado, requiere aprobación)
+  Limpieza:  C:\...\projects\.trees\g360-cli\feat\q-028c-1-task, feat/q-028c-1-task, C:\...\projects\.trees\g360-cli\.tasks\q-028c-1.json, C:\...\projects\COLA.md (planificada, no ejecutada)
+  COLA:      C:\...\projects\COLA.md (update -> en revision, planeada)
+
+  ⚠️  dry-run: no se commiteó ni se escribió COLA; merge/push/limpieza solo se planifican.
 ```
 
 ---
