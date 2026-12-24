@@ -522,6 +522,32 @@ describe('colisiones y rutas', () => {
     fs.removeSync(victim);
   });
 
+  it('init --dry-run con projects/ junction => reporta error sin escribir COLA.md (Security B / Q-029)', async () => {
+    const victim = path.join(os.tmpdir(), 'g360-workspace-victim-coladr-' + Date.now());
+    fs.ensureDirSync(victim);
+    const projectsJunc = path.join(tmp, 'projects');
+    let juncOk = false;
+    try {
+      fsNative.symlinkSync(victim, projectsJunc, 'junction');
+      juncOk = true;
+    } catch {
+      try { fsNative.symlinkSync(victim, projectsJunc); juncOk = true; } catch { juncOk = false; }
+    }
+    if (!juncOk) {
+      fs.removeSync(victim);
+      throw new Error('No se pudo crear junction en projects/.');
+    }
+    let error = null;
+    try {
+      await initWorkspace(tmp, { name: 'x', force: false, dryRun: true });
+    } catch (err) {
+      error = err;
+    }
+    expect(error).not.toBeNull();
+    expect(fs.existsSync(path.join(victim, 'COLA.md'))).toBe(false);
+    fs.removeSync(victim);
+  });
+
   it('templates/ como junction => init rechaza con error sin escribir (Critical 3, Warning 4)', async () => {
     const victim = path.join(os.tmpdir(), 'g360-workspace-victim-' + Date.now());
     fs.ensureDirSync(victim);

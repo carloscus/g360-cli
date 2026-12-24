@@ -713,6 +713,16 @@ export async function initWorkspace(targetDir, opts = {}) {
       writeErrors.push(err.message || err);
     }
   }
+  // COLA.md se escribe RAW fuera de writePaths: validar también cuando
+  // wouldWrite (incluido dry-run) para reportar junction/symlink en projects/
+  // sin escribir nada.
+  if (planCola.wouldWrite) {
+    try {
+      assertWritePath(colaDest);
+    } catch (err) {
+      writeErrors.push(err.message || err);
+    }
+  }
   const errores = entries.filter((e) => e.error).concat(writeErrors);
   if (errores.length > 0) {
     throw new Error(
@@ -731,9 +741,8 @@ export async function initWorkspace(targetDir, opts = {}) {
     };
   }
   if (planCola.willWrite) {
-    // COLA.md se escribe RAW (su propio bloque de markers), validando su ruta
-    // para rechazar symlinks/junction y colisiones padre-archivo.
-    assertWritePath(colaDest);
+    // COLA.md se escribe RAW (su propio bloque de markers); su ruta ya quedó
+    // validada arriba (planCola.wouldWrite).
     writers['projects/COLA.md'] = () => {
       fs.ensureDirSync(projectsDir);
       writeText(colaDest, readAsset('COLA.md'));
