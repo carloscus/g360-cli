@@ -31,6 +31,7 @@ import {
   normalizeUrl,
   isAllowedGitArgs,
   auditWorkspaceInformative,
+  PROJECT_NAME_PATTERN,
 } from '../lib/workspace-bootstrap.js';
 import { autonomyAuditor } from '../lib/autonomy-auditor.js';
 import { bootstrapAction } from './workspace.js';
@@ -434,7 +435,9 @@ describe('lib: validación de catálogo (ADV-110, ADV-120, ADV-121)', () => {
     expect(result.warnings.some((w) => w.includes('repos[0]') && w.includes('inválida'))).toBe(true);
   });
 
-  it('propiedad "branch" rechazada (schema sin branch)', async () => {
+  it('propiedad "branch" aceptada (metadata, schema con branch)', async () => {
+    // Q-028d-1: `branch` es propiedad opcional del item del catálogo (metadata;
+    // bootstrap no la usa para clonar, solo la valida y la pasa al plan).
     writeValidCatalog(tmp, [
       { name: 'x', url: 'https://github.com/carloscus/x.git', branch: 'main' },
     ]);
@@ -444,8 +447,57 @@ describe('lib: validación de catálogo (ADV-110, ADV-120, ADV-121)', () => {
       probeTool: toolsOk,
       runGit: gitNoRepo,
     });
+    expect(result.exitCode).toBe(0);
+    expect(result.warnings.some((w) => w.includes('branch'))).toBe(false);
+    expect(result.entries.some((e) => e.name === 'x' && e.url === 'https://github.com/carloscus/x.git')).toBe(true);
+  });
+
+  it('propiedad desconocida rechazada (propiedades no permitidas)', async () => {
+    // `branch` es la única propiedad opcional además de name/url; cualquier
+    // otra clave es rechazada con aviso "propiedades no permitidas".
+    writeValidCatalog(tmp, [
+      { name: 'x', url: 'https://github.com/carloscus/x.git', foo: 'bar' },
+    ]);
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
     expect(result.exitCode).toBe(2);
-    expect(result.warnings.some((w) => w.includes('branch'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('propiedades no permitidas'))).toBe(true);
+  });
+
+  it('nombre con mayúsculas aceptado en código (PROJECT_NAME_PATTERN)', async () => {
+    // Q-028d-1: el patrón de nombre del proyecto acepta mayúsculas (ej.
+    // g360-MtcCheck) aunque el repo de destino use minúsculas.
+    writeValidCatalog(tmp, [
+      { name: 'g360-MtcCheck', url: 'https://github.com/carloscus/g360-MtcCheck.git' },
+    ]);
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.warnings.some((w) => w.includes('nombre'))).toBe(false);
+  });
+
+  it('duplicado case-insensitive rechazado en código (ADV-113)', async () => {
+    // Unicidad de nombre case-insensitive: 'X' y 'x' son el mismo repositorio.
+    writeValidCatalog(tmp, [
+      { name: 'X', url: 'https://github.com/carloscus/x.git' },
+      { name: 'x', url: 'https://github.com/carloscus/x-dos.git' },
+    ]);
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: false,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.warnings.some((w) => w.includes('case-insensitive'))).toBe(true);
   });
 
   it('nombre no kebab rechazado en código (ADV-111, ADV-113)', async () => {
@@ -1402,22 +1454,53 @@ describe('registro lazy', () => {
 // ---------------------------------------------------------------------------
 
 describe('assets: workspace.catalog.json ejemplo', () => {
-  it('existe src/assets/workspace/examples/workspace.catalog.json con repos vacío', () => {
+  // Q-028d-1: el asset golden del catálogo tiene 27 repos (una por cada checkout
+  // del ecosistema con origin fetch; g360-ventas-reportes excluido por no tener
+  // origin fetch). Este valor es la verdad de oro del seed y cambia solo si
+  // cambia el ecosistema de repos.
+  const CATALOGO_ESPERADO_REPOS = 27;
+
+  it('existe src/assets/workspace/examples/workspace.catalog.json con 27 repos y branch main', () => {
     expect(fs.existsSync(path.join(EXAMPLES_DIR, 'workspace.catalog.json'))).toBe(true);
     const catalog = fs.readJsonSync(path.join(EXAMPLES_DIR, 'workspace.catalog.json'));
     expect(catalog.version).toBe(1);
     expect(Array.isArray(catalog.repos)).toBe(true);
-    expect(catalog.repos.length).toBe(0);
+    expect(catalog.repos.length).toBe(CATALOGO_ESPERADO_REPOS);
+    for (const repo of catalog.repos) {
+      expect(repo.branch).toBe('main');
+      expect(repo.name).toMatch(PROJECT_NAME_PATTERN);
+    }
+    const nombres = catalog.repos.map((r) => r.name.toLowerCase());
+    expect(new Set(nombres).size).toBe(nombres.length); // únicos case-insensitive
   });
 
-  it('existe src/schemas/workspace-catalog-schema.json sin branch', () => {
+  it('nombres del catálogo están ordenados alfabéticamente (case-insensitive)', () => {
+    const catalog = fs.readJsonSync(path.join(EXAMPLES_DIR, 'workspace.catalog.json'));
+    const nombres = catalog.repos.map((r) => r.name);
+    const ordenados = [...nombres].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    expect(nombres).toEqual(ordenados);
+  });
+
+  it('existe src/schemas/workspace-catalog-schema.json CON branch', () => {
     const schemaPath = path.join(process.cwd(), 'src', 'schemas', 'workspace-catalog-schema.json');
     expect(fs.existsSync(schemaPath)).toBe(true);
     const schema = fs.readJsonSync(schemaPath);
     expect(schema.required).toContain('version');
+    expect(schema.required).toContain('repos');
     expect(schema.required).not.toContain('schemaVersion');
     expect(schema.properties.version.const).toBe(1);
     const itemProps = schema.properties.repos.items.properties;
-    expect(Object.keys(itemProps).sort()).toEqual(['name', 'url']);
+    // branch es propiedad opcional del item; no hay schemaVersion ni otras claves.
+    expect(Object.keys(itemProps).sort()).toEqual(['branch', 'name', 'url']);
+    expect(schema.properties.repos.items.required).toEqual(['name', 'url']);
+    expect(schema.properties.repos.items.properties.name.pattern).toBe(
+      '^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$',
+    );
+    expect(schema.properties.repos.items.properties.name.maxLength).toBe(64);
+    expect(schema.properties.repos.items.properties.branch.maxLength).toBe(64);
+    // name pattern acepta nombre con mayúsculas (g360-MtcCheck).
+    expect(
+      new RegExp(schema.properties.repos.items.properties.name.pattern).test('g360-MtcCheck'),
+    ).toBe(true);
   });
 });

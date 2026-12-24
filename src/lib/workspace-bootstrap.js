@@ -48,7 +48,7 @@ export const WINDOWS_RESERVED_NAMES = [
 ];
 
 /** Patrón kebab-case para el nombre del proyecto. */
-export const PROJECT_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const PROJECT_NAME_PATTERN = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
 
 /** Timeout de clone (ms) — ADV-101. */
 export const CLONE_TIMEOUT_MS = 120 * 1000;
@@ -667,7 +667,7 @@ function validateCatalogEntry(repo, idx, seenNames, seenUrls, errors) {
     errors.push(`${idx}: entrada inválida (debe ser objeto con name y url).`);
     return;
   }
-  const extraKeys = Object.keys(repo).filter((k) => k !== 'name' && k !== 'url');
+  const extraKeys = Object.keys(repo).filter((k) => k !== 'name' && k !== 'url' && k !== 'branch');
   if (extraKeys.length > 0) {
     errors.push(`${idx}: propiedades no permitidas: ${extraKeys.join(', ')}.`);
   }

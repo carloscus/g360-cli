@@ -380,6 +380,18 @@ omite repos sin `node_modules` para no dar falso rojo; fallo interno => aviso).
 | `0` | OK: catálogo ausente (0 clones + aviso), 0 clones, dry-run sin errores de plan, o todos clonados / sin cambios. |
 | `2` | Error de uso (`--bogus`), catálogo o `workspace.json` inválidos, error de plan (origin distinto, parcial sin `.git`, symlink/junction), dry-run con errores de plan, `git`/`node` ausentes, sin TTY y sin `--yes`, confirmación cancelada o clone fallido. |
 
+#### Regenerar el catálogo (`seed-workspace-catalog`)
+
+El asset `src/assets/workspace/examples/workspace.catalog.json` se regenera desde los checkouts locales bajo `projects/` sin red:
+
+```bash
+node scripts/seed-workspace-catalog.mjs --projects <dir> --output <file> [--check]
+# o bien
+npm run seed:workspace-catalog   # repo-only: scripts/ no viaja en el paquete npm
+```
+
+Lee `git remote -v` y las refs locales de cada repo, valida nombre/URL/branch y escribe JSON determinista (LF, `\n` final). Un repo con `.git` pero sin origin fetch se excluye con aviso `SKIP` (ej. `g360-ventas-reportes` del ecosistema). El campo `branch` es metadata; `bootstrap` no lo usa para clonar. Códigos de salida: `0` escrito/idéntico, `1` difiere o no existe (`--check`), `2` error. El gate `node scripts/validate-assets.js` valida el resultado contra `src/schemas/workspace-catalog-schema.json`. Detalle en [`docs/commands.md`](docs/commands.md) sección `g360 seed-workspace-catalog`.
+
 ### `g360 task start|status`
 
 Gestiona tareas del workspace **solo local** (sin fetch/push/merge).

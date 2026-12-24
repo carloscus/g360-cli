@@ -1,4 +1,140 @@
 {
   "version": 1,
-  "repos": []
+  "repos": [
+    {
+      "name": "g360-cli",
+      "url": "https://github.com/carloscus/g360-cli.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-day-calculator",
+      "url": "https://github.com/carloscus/g360-day-calculator.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-discount-calculator",
+      "url": "https://github.com/carloscus/g360-discount-calculator.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-erp-nc-sustentor",
+      "url": "https://github.com/carloscus/g360-erp-nc-sustentor.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-erp-pedido-vigencias",
+      "url": "https://github.com/carloscus/g360-erp-pedido-vigencias.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-erp-preorder-allocator",
+      "url": "https://github.com/carloscus/g360-erp-preorder-allocator.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-erp-price-manager",
+      "url": "https://github.com/carloscus/g360-erp-price-manager.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-erp-stock-consolidator",
+      "url": "https://github.com/carloscus/g360-erp-stock-consolidator.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-erp-stock-monitor",
+      "url": "https://github.com/carloscus/g360-stock-monitor.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-master-data",
+      "url": "https://github.com/carloscus/g360-master-data.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-MtcCheck",
+      "url": "https://github.com/carloscus/g360-MtcCheck.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-order-form",
+      "url": "https://github.com/carloscus/g360-order-form.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-order-xlsx",
+      "url": "https://github.com/carloscus/g360-order-xlsx.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-outlook-extractor",
+      "url": "https://github.com/carloscus/g360-outlook-extractor.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-overtime-hours",
+      "url": "https://github.com/carloscus/g360-overtime-hours.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-portfolio",
+      "url": "https://github.com/carloscus/g360-portfolio.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-price-audit",
+      "url": "https://github.com/carloscus/g360-price-audit.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-return-form",
+      "url": "https://github.com/carloscus/g360-return-form.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-signature",
+      "url": "https://github.com/carloscus/g360-signature.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-signature-creator",
+      "url": "https://github.com/carloscus/g360-signature-creator.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-stock-api",
+      "url": "https://github.com/carloscus/g360-stock-api.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-stock-reporter",
+      "url": "https://github.com/carloscus/g360-stock-reporter-lit.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-stock-watch",
+      "url": "https://github.com/carloscus/g360-stock-watch.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-Vdesktop",
+      "url": "https://github.com/carloscus/g360-vdesktop.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-ventas-api",
+      "url": "https://github.com/carloscus/g360-ventas-api.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-ventas-db",
+      "url": "https://github.com/carloscus/g360-ventas-db.git",
+      "branch": "main"
+    },
+    {
+      "name": "g360-ventas-pulse",
+      "url": "https://github.com/carloscus/g360-ventas-pulse.git",
+      "branch": "main"
+    }
+  ]
 }

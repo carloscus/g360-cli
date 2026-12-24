@@ -26,12 +26,18 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "description": "Nombre del proyecto en kebab-case. Destino fijo: <dir>/projects/<name>. Nunca se deriva de la URL."
+            "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$",
+            "description": "Nombre del proyecto en kebab-case. Destino fijo: <dir>/projects/<name>. Nunca se deriva de la URL.",
+            "maxLength": 64
           },
           "url": {
             "type": "string",
             "description": "URL remota del repositorio: https://host/ruta, ssh://git@host[:puerto]/ruta o git@host:ruta. Sin credenciales, query ni fragment."
+          },
+          "branch": {
+            "type": "string",
+            "description": "Rama opcional (metadata, no usada para clonar en Q-028d-1).",
+            "maxLength": 64
           }
         },
         "additionalProperties": false

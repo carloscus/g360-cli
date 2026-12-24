@@ -1502,8 +1502,67 @@ g360 workspace bootstrap --dry-run
   ⚠️  Bootstrap con errores (exit 2). Revisar avisos y entradas arriba.
 ```
 
----
+### `g360 seed-workspace-catalog` (script de repositorio)
 
+Regenera el catálogo de repositorios
+`src/assets/workspace/examples/workspace.catalog.json` a partir de los
+**checkouts locales** bajo un directorio `projects/`. No toca la red: lee
+`git remote -v` y las refs locales de cada repo, valida todo y escribe JSON
+determinista (LF, orden alfabético case-insensitive, `\n` final).
+
+```bash
+node scripts/seed-workspace-catalog.mjs --projects <dir> --output <file> [--check]
+```
+
+También disponible como script npm: `npm run seed:workspace-catalog`.
+**Repo-only:** el directorio `scripts/` no está en `files[]` de `package.json`,
+por lo tanto este script **no viaja en el paquete npm** publicado; solo existe
+en el checkout del repositorio.
+
+**Propósito:** regenerar el asset golden del catálogo desde los checkouts
+locales del ecosistema, para que `g360 workspace bootstrap` tenga una fuente
+de verdad de repositorios actualizada sin consultar GitHub.
+
+**Opciones:**
+
+| Opción | Descripción |
+|--------|-------------|
+| `--projects <dir>` | Directorio que contiene los checkouts de los repos (cada subdirectorio con `.git`). Requerido. |
+| `--output <file>` | Ruta del archivo JSON de salida (el asset del catálogo). Requerido. |
+| `--check` | Compara el resultado determinista con el archivo existente sin escribir: `0` idéntico, `1` difiere o no existe, `2` error. |
+
+**Códigos de salida:**
+
+| Código | Significado |
+|--------|-------------|
+| `0` | OK: output escrito (sin `--check`) o output idéntico al esperado (`--check`). |
+| `1` | `--check`: el output difiere o no existe. |
+| `2` | Error de uso (opción desconocida, falta `--projects` o `--output`), error de validación (nombre reservado de Windows, URL inválida, nombre duplicado case-insensitive), directorio de proyectos inexistente, o fallo de escritura atómica. |
+
+**Comportamiento SKIP:**
+
+- Un subdirectorio con `.git` pero **sin origin fetch** (o donde `git remote -v` falla) se **excluye** del catálogo con un aviso `SKIP ...` en stderr. Motivo: su URL remota no es verificable, así que no puede incluirse de forma confiable.
+  - Ejemplo real del ecosistema: `g360-ventas-reportes` queda excluido porque no tiene origin fetch configurado.
+- Directorio sin `.git`, archivo (no directorio) y `.git` symlink se ignoran.
+
+**Branch = metadata:**
+
+- El campo `branch` de cada entrada es **metadata** (rama detectada localmente: HEAD → origin/HEAD → refs/heads/main). `g360 workspace bootstrap` **no la usa para clonar** en Q-028d-1; solo se registra en el catálogo.
+
+**Determinismo:**
+
+- JSON estable: `JSON.stringify` con 2 espacios, salto de línea LF y `\n` final, repos ordenados alfabéticamente (case-insensitive). Volver a ejecutar sobre los mismos checkouts produce un archivo idéntico.
+
+**Escritura atómica:**
+
+- Escribe en un archivo temporal (`.nombre.tmp-<pid>-<hex>`) junto al destino, hace `fsync`, y renombra (`rename`) sobre el destino. Rechaza si el destino es un directorio o symlink/junction. Si falla, se limpia el temporal para no dejar basura.
+
+**Gate:**
+
+- `node scripts/validate-assets.js` valida el asset generado contra
+  `src/schemas/workspace-catalog-schema.json` (publica el gate antes de publicar).
+
+---
 ### `g360 task start|status`
 
 Gestiona tareas del workspace de forma **local** (sin fetch/push/merge ni
