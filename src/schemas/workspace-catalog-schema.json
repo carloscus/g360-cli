@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://g360.cusi.dev/schemas/workspace-catalog-schema.json",
+  "title": "workspace.catalog.json - catálogo de repositorios para `g360 workspace bootstrap`",
+  "description": "Catálogo explícito de repositorios que `g360 workspace bootstrap` clona bajo <dir>/projects/<name>. No es workspace.json v1; no se modifica ni se infiere de él.",
+  "type": "object",
+  "required": [
+    "version",
+    "repos"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Versión del catálogo ({version:1, repos:[...]}). Solo se acepta 1."
+    },
+    "repos": {
+      "type": "array",
+      "description": "Lista de repositorios a clonar. Máximo 200 entradas.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "description": "Nombre del proyecto en kebab-case. Destino fijo: <dir>/projects/<name>. Nunca se deriva de la URL."
+          },
+          "url": {
+            "type": "string",
+            "description": "URL remota del repositorio: https://host/ruta, ssh://git@host[:puerto]/ruta o git@host:ruta. Sin credenciales, query ni fragment."
+          }
+        },
+        "additionalProperties": false
+      },
+      "maxItems": 200
+    }
+  },
+  "additionalProperties": false
+}

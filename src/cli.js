@@ -619,6 +619,18 @@ workspaceCmd
     if (typeof code === 'number') process.exitCode = code;
   });
 
+workspaceCmd
+  .command('bootstrap [dir]')
+  .description('Clona los repositorios de workspace.catalog.json bajo <dir>/projects/<name> (Q-028b)')
+  .option('--dir <ruta>', 'Directorio destino (alternativa a [dir])', '.')
+  .option('--dry-run', 'Previsualizar sin clonar ni escribir')
+  .option('--yes', 'Saltar confirmación y proceder a clonar')
+  .action(async (dirArg, options) => {
+    const { bootstrapAction } = await import('./commands/workspace.js');
+    const code = await bootstrapAction({ ...options, dir: dirArg ?? options.dir });
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
 program
   .command('push-api')
   .description('Publica commits de una rama local (excepto main, salvo --allow-main) vía GitHub REST API cuando git push está bloqueado. Publicar main requiere --allow-main.')

@@ -815,9 +815,84 @@ g360 workspace sync [dir] [opciones]
 **Códigos de salida:** `0` ok / `2` error de uso o validación (p.ej. `--bogus`, ruta con symlink/junction, destino con `.git` que no es raíz de workspace, `workspace.json` ausente/inválido en `sync`).
 
 **Registro lazy:** el módulo de workspace se importa solo al invocar
-`init`/`sync`; `g360 --help` no lo importa.
+`init`/`sync`/`bootstrap`; `g360 --help` no lo importa.
 
 **Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 workspace`.
+
+#### `g360 workspace bootstrap [dir]`
+
+Clona los repositorios declarados en el catálogo explícito
+`<dir>/workspace.catalog.json` bajo `<dir>/projects/<name>`. `workspace.json`
+v1 nunca se modifica por la lib de clone: `bootstrapAction` valida el v1
+existente como precondición (inválido => exit 2) y, tras clonar con éxito,
+reutiliza `initWorkspace`/`syncWorkspace` de Q-028a para mantener la
+estructura. Al final corre `auditWorkspaceInformative` (librería, no proceso;
+no cambia el exit; omite repos sin `node_modules` para no dar falso rojo; un
+fallo interno se reporta como aviso).
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `[dir]` | Directorio destino (prioridad sobre `--dir`) | `.` |
+| `--dir <ruta>` | Alternativa a `[dir]` | `.` |
+| `--dry-run` | Previsualizar sin clonar ni escribir | `false` |
+| `--yes` | Saltar confirmación | `false` |
+
+**Catálogo y límites:**
+- `{ "version": 1, "repos": [{ "name", "url" }] }` (sin `branch` ni
+  `schemaVersion`). Ejemplo en
+  `src/assets/workspace/examples/workspace.catalog.json` (`version: 1`,
+  `repos: []`).
+- Si el catálogo falta: **0 clones + aviso**, exit 0.
+- Límites: <=256 KB, <=200 repos. Validación estructurada (JSON `null` o
+  `repos:[null]` => `{valid:false, errors:[...]}`, sin `TypeError`).
+- Destino fijo: `<dir>/projects/<name>` (kebab-case). Rechaza nombres
+  reservados de Windows y duplicados case-insensitive de `name`/`url`.
+
+**Seguridad:**
+- `lstat` de la raíz destino y de cada destino (incl. `projects/` y el propio
+  dest) + re-lstat padre/destino inmediatamente antes de cada clone; cualquier
+  symlink/junction aborta. Nunca crea el destino antes de clonar; `projects/`
+  se crea con `mkdirSync` solo tras plan y confirmación (no en dry-run).
+- URLs solo `https://host/ruta`, `ssh://git@host[:puerto]/ruta` (user `git`
+  sin password) o `git@host:ruta`. Rechaza `file://`, `git://`, `ftp://`,
+  `http://`, rutas locales/Windows, credenciales, query, fragment, whitespace,
+  opciones git (`-...`) y `::`/`ext::`. Los mensajes de validación temprana
+  sanitizan la URL impresa (sin userinfo) en todas las ramas (espacios, nulos,
+  `::`, opción `-`, ruta local, backslash, query/fragment y scp-style sin
+  `://`, p. ej. `user:secret@host:repo` => `host:repo`); plan/clone solo usan
+  URL sanitizada.
+- Git con `spawn` (`shell:false`, `cwd`, `windowsHide:true`) y allowlist
+  exacta: `--version`, `rev-parse --show-toplevel`,
+  `config --get remote.origin.url`, `clone <url> <dest>`. Entorno reducido
+  (mínimo) sin `GIT_*`, no interactivo, `protocol.file.allow=never`,
+  `core.hooksPath=`, timeout 120s. La detección de herramientas usa el mismo
+  entorno mínimo (no hereda `process.env`), timeout 5s.
+
+**Idempotencia y confirmación:**
+- Repo existente con origin equivalente => `unchanged` (si el transporte
+  difiere se reporta `origin equivalente (transporte distinto)`). Origin
+  distinto => exit 2 sin destruir. Directorio vacío existente => se clona
+  normalmente; directorio parcial no vacío sin `.git` => exit 2 sin borrar.
+  `--dry-run` con errores de plan reporta y sale 2; sin errores reporta además
+  el plan de init/sync del workspace (archivos que se crearían / actualizarían
+  / preservarían) sin escribir. En ejecución real con éxito se presenta el
+  resultado de init/sync (`Workspace init|sync`, entradas por archivo y
+  contadores), no solo los fallos.
+- Confirma una sola vez si hay clones (TTY con `node:readline` ESM); `--yes` la
+  salta; 0 clones => sin prompt; sin TTY y sin `--yes` => exit 2.
+- Resumen con contadores `cloned`, `unchanged`, `failed`, `skipped`,
+  `originMismatch`, `errors`; `failed` se suma a `errors` y no cae en
+  `skipped`; la auditoría informativa final corre solo en real y con exit 0 e
+  imprime su resumen sin cambiar el exit.
+
+**Tabla de exit codes (solo 0 y 2):**
+
+| Código | Significado |
+|--------|-------------|
+| `0` | OK: catálogo ausente (0 clones + aviso), 0 clones, dry-run sin errores de plan, o todos clonados / sin cambios. |
+| `2` | Error de uso (`--bogus`), catálogo o `workspace.json` inválidos, error de plan (origen distinto, parcial sin `.git`, symlink/junction), dry-run con errores de plan, herramientas duras (`git`/`node`) ausentes, sin TTY y sin `--yes`, confirmación cancelada o clone fallido. |
+
+**Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 workspace bootstrap`.
 
 ### `g360 slides` — HTML autocontenido desde `.deck.md`
 

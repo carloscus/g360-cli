@@ -78,6 +78,15 @@ describe('scripts/validate-assets', () => {
       path.join(ROOT, 'src/schemas/workspace-schema.json'),
       path.join(tmpRoot, 'src/schemas/workspace-schema.json')
     );
+    fs.ensureDirSync(path.join(tmpRoot, 'src/assets/workspace/examples'));
+    fs.copySync(
+      path.join(ROOT, 'src/assets/workspace/examples/workspace.catalog.json'),
+      path.join(tmpRoot, 'src/assets/workspace/examples/workspace.catalog.json')
+    );
+    fs.copySync(
+      path.join(ROOT, 'src/schemas/workspace-catalog-schema.json'),
+      path.join(tmpRoot, 'src/schemas/workspace-catalog-schema.json')
+    );
 
     fallbacksTmpPath = path.join(tmpRoot, 'src/assets/config/model-fallbacks.json');
     // Copia del model-fallbacks (el que se muta por test).

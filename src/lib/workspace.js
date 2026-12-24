@@ -466,6 +466,27 @@ function validateTarget(targetDir, { dryRun = false } = {}) {
 }
 
 /**
+ * Valida TODAS las rutas gestionadas (archivos y templates/, incluidos los que
+ * no se escribirán) para rechazar symlink/junction y colisiones padre-archivo
+ * antes de planificar o escribir (ADV-010).
+ * @param {string[]} paths - rutas absolutas a validar
+ * @throws {Error} con el primer error accionable
+ */
+function assertManagedPathsSafe(paths) {
+  const errors = [];
+  for (const dest of paths) {
+    try {
+      assertWritePath(dest);
+    } catch (err) {
+      errors.push(err.message || String(err));
+    }
+  }
+  if (errors.length > 0) {
+    throw new Error(errors[0]);
+  }
+}
+
+/**
  * Valida el manifiesto workspace.json como precondición de sync (Critical 2).
  * Devuelve { valid, errors }. Ausente o inválido => sync aborta con exit 2.
  * @param {string} targetDir
@@ -564,6 +585,14 @@ export async function initWorkspace(targetDir, opts = {}) {
 
   requireValidWorkspaceName(name);
   validateTarget(targetDir, { dryRun });
+  // lstat de la raíz ya hecho en validateTarget; validar cada dest gestionado
+  // (archivos raíz, templates/ y projects/COLA.md, .trees/.gitignore).
+  assertManagedPathsSafe([
+    ...WORKSPACE_ROOT_ASSETS.map((rel) => path.join(targetDir, rel)),
+    path.join(targetDir, WORKSPACE_TEMPLATE_ASSET),
+    path.join(targetDir, 'projects', 'COLA.md'),
+    path.join(targetDir, WORKSPACE_TREES_REL, '.gitignore'),
+  ]);
 
   const entries = [];
   const writers = {};
@@ -710,12 +739,8 @@ export async function initWorkspace(targetDir, opts = {}) {
       writeText(colaDest, readAsset('COLA.md'));
     };
   }
-  if (planTrees.willWrite) {
-    writers[WORKSPACE_TREES_REL] = () => {
-      fs.ensureDirSync(treesDir);
-      writeText(treesGitignore, '*\n');
-    };
-  }
+  // projects/.trees/ ya quedó registrado en el loop de writePaths (escribe
+  // projects/.trees/.gitignore con `*`); writeText crea los dirs padre.
 
   await executeWrites(entries, dryRun, writers);
 
@@ -759,6 +784,11 @@ export async function syncWorkspace(targetDir, opts = {}) {
   }
 
   validateTarget(targetDir, { dryRun });
+  // Validar cada archivo de la allowlist (incluye templates/ y archivos) antes
+  // de planificar: rechaza symlink/junction aunque el archivo quede unchanged.
+  assertManagedPathsSafe(
+    WORKSPACE_SYNC_ALLOWLIST.map((rel) => path.join(targetDir, rel))
+  );
 
   const entries = [];
   const writers = {};

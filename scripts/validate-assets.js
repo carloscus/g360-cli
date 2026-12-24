@@ -278,6 +278,25 @@ if (workspaceOk) {
   }
 }
 
+// 8. Workspace catalog example + schema (Q-028b).
+const CATALOG_EXAMPLE_PATH = path.join(ROOT, 'src', 'assets', 'workspace', 'examples', 'workspace.catalog.json');
+const CATALOG_SCHEMA_PATH = path.join(ROOT, 'src', 'schemas', 'workspace-catalog-schema.json');
+try {
+  const catalog = fs.readJsonSync(CATALOG_EXAMPLE_PATH);
+  const schema = fs.readJsonSync(CATALOG_SCHEMA_PATH);
+  const ajv2020 = new Ajv2020({ allErrors: true, strict: false });
+  const compiled = ajv2020.compile(schema);
+  const validCatalog = compiled(catalog);
+  if (!validCatalog) {
+    const detalle = (compiled.errors || []).map((err) => `${err.instancePath || '(raíz)' } ${err.message}`).join('; ');
+    fail(`workspace-catalog: "${CATALOG_EXAMPLE_PATH}" no cumple el schema "${CATALOG_SCHEMA_PATH}". ${detalle}.`);
+  } else {
+    ok(`workspace-catalog: "${path.relative(ROOT, CATALOG_EXAMPLE_PATH)}" válido contra su schema, ${catalog.repos.length} repos.`);
+  }
+} catch (err) {
+  fail(`workspace-catalog: no se pudo leer "${CATALOG_EXAMPLE_PATH}" o su schema "${CATALOG_SCHEMA_PATH}": ${err.message}.`);
+}
+
 // 6. Archivos declarados en `files` existen en disco
 const positives = (pkg.files || []).filter((f) => !f.startsWith('!'));
 for (const f of positives) {
