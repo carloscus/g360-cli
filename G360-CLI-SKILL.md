@@ -894,6 +894,83 @@ fallo interno se reporta como aviso).
 
 **Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 workspace bootstrap`.
 
+### `g360 task start|status` — inicia y consulta tareas del workspace
+
+Gestiona tareas **solo local** (sin fetch/push/merge/operaciones remotas).
+`start` crea worktree+rama, escribe metadatos y marca la fila de COLA como
+`en curso`; `status` es read-only.
+
+```bash
+g360 task start <repo> <task-id> [--branch <rama>] [--dir <ruta>] [--dry-run]
+g360 task status [--dir <ruta>]
+```
+
+**Layout y contrato de verdad:**
+
+```text
+projects/COLA.md                              estado de la tarea (fila Estado)
+projects/.trees/<repo>/<rama>/                worktree (registro Git)
+projects/.trees/<repo>/.tasks/<task-id>.json  metadatos (fuera de todo worktree)
+```
+
+- Worktree/rama: registro Git; una rama no puede estar en dos worktrees.
+- Estado: fila de `COLA.md` (se edita **solo la celda Estado in-place**; fila
+  nueva al final de la primera tabla con header o tabla mínima si no hay).
+  Repo se divide por coma para detectar otra tarea `en curso` en el mismo repo.
+- Metadatos: `projects/.trees/<repo>/.tasks/<id>.json` (ex `.g360-task.json`,
+  fuera del worktree para no ensuciar `git status`). Es una **excepción
+  operativa fuera de Git** (bajo `.trees/`, ignorado con `*`). Identifican la
+  tarea pero **no prevalecen sobre COLA**.
+- **Workspace:** `--dir`/cwd se resuelve ascendiendo hasta `workspace.json` v1
+  válido (sin symlink/junction en componentes); sin workspace válido => exit 2.
+- **Repo:** kebab-case en minúsculas (rechaza mayúsculas, traversal, rutas
+  absolutas y nombres reservados de Windows). En `status`, los repos de filas
+  COLA `en curso` se validan antes de `path.join`/`git -C`.
+- Si COLA y metadatos discrepan: `status` muestra la discrepancia; `start`
+  aborta si la identidad (repo/task-id/rama/worktree) no es reconciliable.
+- Normalización task-id: lowercase, no-alfanuméricos -> `-`, colapsar `-+`,
+  trim `-`. Rama default `feat/<normalizado>-task`. Rechaza nombres
+  reservados de Windows en cada segmento de rama (`CON`, `PRN`, `AUX`, `NUL`,
+  `COM1-9`, `LPT1-9`).
+- COLA: se respetan escapes `\|`; IDs duplicados => exit 2; se edita solo la
+  celda Estado in-place; escritura atómica (temporal + `rename` en el mismo
+  directorio) con CAS por hash; error `EPERM`/`EACCES`/`EBUSY` explica cerrar el
+  editor y reejecutar `g360 task start` completo.
+- Base default: `HEAD` del repo principal al momento del start, guardada en
+  metadatos; la idempotencia no re-deriva la base: si `HEAD` difiere de la
+  registrada, la reinvocación **no falla**, conserva la base de los metadatos,
+  reporta el warning `BASE_CHANGED` y continúa con exit 0 (así la
+  auto-reparación sigue operativa aunque `main` haya avanzado). En una creación
+  nueva (`created`) no aplica: la base se registra en ese momento.
+- Idempotencia y auto-reparación: mismo `(repo, task-id)` + misma rama no
+  duplica rama ni worktree ni reescribe metadatos; reconcilia COLA a `en curso`
+  si hace falta; rama sin worktree => crea worktree; metadatos faltantes =>
+  completa; identidad distinta => exit 2. Si `HEAD` avanzó respecto de la base
+  registrada, continúa con exit 0 y warning `BASE_CHANGED`. Solo bloquea otra tarea en estado
+  `en curso` (metadatos históricos no; limpieza en Q-028c-2).
+- `--dry-run`: valida rutas, workspace, repo git (`rev-parse --show-toplevel`),
+  rama, ocupación, metadatos y COLA; reporta el plan sin crear directorios/
+  archivos/ramas/worktrees, sin tocar COLA y sin invocar Herdr.
+- Herdr (auxiliar): solo con `HERDR_ENV=1` (o adaptador inyectado en tests)
+  comprueba disponibilidad/capacidad antes de abrir workspace/tab con cwd
+  explícito, timeout total <=3s; no cierra ni mueve tabs; estados `opened` o
+  `degraded` con motivo. Un fallo de Herdr deja warning y **exit 0**.
+- Guardian / Nivel C: `start`/`status` no hacen verify/commit/merge/push.
+  El `finish` (Q-028c-2) es Nivel C con aprobación humana explícita y queda
+  fuera de este comando.
+
+**Exit codes:** `0` ok / `2` error de uso o validación (workspace sin
+`workspace.json` v1 válido; repo inexistente, sin `.git` => corré `g360
+workspace bootstrap`, o nombre inválido; rama inválida/ocupada; destino
+ocupado; otra tarea en curso; ID duplicado en COLA; identidad no
+reconciliable; COLA ausente o concurrente; symlink/junction) / `1` solo
+excepción inesperada.
+
+**Registro lazy:** el módulo de task se importa solo al invocar `task`;
+`g360 --help` no lo importa.
+
+**Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 task start|status`.
+
 ### `g360 slides` — HTML autocontenido desde `.deck.md`
 
 Convierte un archivo `.deck.md` (DSL G360 v1) en **UN archivo HTML autocontenido, responsive y offline** (CSS y JS inline, sin CDN, sin `eval`, sin red), en paralelo a `g360 present` y `g360 pptx`.

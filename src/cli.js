@@ -89,18 +89,19 @@ const pkg = readJsonSafe(path.join(__dirname, '../package.json'));
 
 const program = new Command();
 
-// ADV-008: errores de uso del grupo `workspace` (opción desconocida,
-// argumento requerido, etc.) salen con código 2, no 1. exitOverride se aplica
-// solo cuando se invoca `workspace`; el resto de comandos conserva el exit 1
-// por defecto de Commander (p.ej. `uninstall` sin <app>).
-// Detecta SOLO una invocación real del grupo `workspace` (primer argumento
-// no-opción === 'workspace'), no cualquier literal que contenga la palabra.
-function isWorkspaceCommand(argv) {
+// ADV-008 / ADV-10 (Q-028c-1): errores de uso de los grupos `workspace` y
+// `task` (opción desconocida, argumento requerido, etc.) salen con código 2,
+// no 1. exitOverride se aplica solo cuando se invoca `workspace` o `task`; el
+// resto de comandos conserva el exit 1 por defecto de Commander (p.ej.
+// `uninstall` sin <app>). Detecta SOLO una invocación real del grupo (primer
+// argumento no-opción === 'workspace' | 'task'), no cualquier literal que
+// contenga la palabra.
+function isStrictUsageCommand(argv) {
   // argv[0]=node, argv[1]=script; el comando real empieza en argv[2].
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('-') || a === '--') continue;
-    return a === 'workspace';
+    return a === 'workspace' || a === 'task';
   }
   return false;
 }
@@ -113,7 +114,7 @@ program.exitOverride((err) => {
     process.exit(0);
     return;
   }
-  if (isWorkspaceCommand(process.argv)) {
+  if (isStrictUsageCommand(process.argv)) {
     console.error(chalk.red(`❌ ${err.message}`));
     process.exitCode = 2;
     process.exit(2);
@@ -628,6 +629,34 @@ workspaceCmd
   .action(async (dirArg, options) => {
     const { bootstrapAction } = await import('./commands/workspace.js');
     const code = await bootstrapAction({ ...options, dir: dirArg ?? options.dir });
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+// Grupo `g360 task` (Q-028c-1, lazy): start/status solo local; el módulo se
+// importa recién al invocar una acción (`g360 --help` no lo carga).
+const taskCmd = program
+  .command('task')
+  .description('Inicia y consulta tareas G360 sobre un workspace (start | status; solo local)');
+
+taskCmd
+  .command('start <repo> <task-id>')
+  .description('Crea worktree+rama en projects/.trees/<repo>/<rama>, registra metadatos y marca COLA en curso')
+  .option('--branch <rama>', 'Rama a crear (default: feat/<task-id-normalizado>-task)')
+  .option('--dir <ruta>', 'Raíz del workspace', '.')
+  .option('--dry-run', 'Previsualizar sin crear worktree, rama, metadatos ni tocar COLA')
+  .action(async (repo, taskId, options) => {
+    const { startAction } = await import('./commands/task.js');
+    const code = await startAction(repo, taskId, options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+taskCmd
+  .command('status')
+  .description('Muestra worktrees registrados, metadatos y estado COLA (read-only)')
+  .option('--dir <ruta>', 'Raíz del workspace', '.')
+  .action(async (options) => {
+    const { statusAction } = await import('./commands/task.js');
+    const code = await statusAction(options);
     if (typeof code === 'number') process.exitCode = code;
   });
 

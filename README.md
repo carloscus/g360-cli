@@ -380,6 +380,51 @@ omite repos sin `node_modules` para no dar falso rojo; fallo interno => aviso).
 | `0` | OK: catálogo ausente (0 clones + aviso), 0 clones, dry-run sin errores de plan, o todos clonados / sin cambios. |
 | `2` | Error de uso (`--bogus`), catálogo o `workspace.json` inválidos, error de plan (origin distinto, parcial sin `.git`, symlink/junction), dry-run con errores de plan, `git`/`node` ausentes, sin TTY y sin `--yes`, confirmación cancelada o clone fallido. |
 
+### `g360 task start|status`
+
+Gestiona tareas del workspace **solo local** (sin fetch/push/merge).
+`start` crea worktree+rama en `projects/.trees/<repo>/<rama>`, escribe
+metadatos fuera del worktree en `projects/.trees/<repo>/.tasks/<id>.json`
+(excepción operativa bajo `.trees/`, no versionada), actualiza la fila de
+`projects/COLA.md` a `en curso` (edición in-place de la celda Estado) y,
+solo con `HERDR_ENV=1`, intenta abrir Herdr (fallo => warning, exit 0).
+`status` muestra worktrees registrados en Git, metadatos, COLA y discrepancias
+sin modificar nada.
+
+```bash
+g360 task start <repo> <task-id> [--branch <rama>] [--dir <ruta>] [--dry-run]
+g360 task status [--dir <ruta>]
+```
+
+| Opción (`start`) | Descripción | Default |
+|------------------|-------------|---------|
+| `<repo>` | Repo bajo `projects/` en kebab-case minúsculas (debe existir y ser repo git; si no, `g360 workspace bootstrap`) | - |
+| `<task-id>` | ID de tarea (normalizado: lowercase, no-alfanuméricos -> `-`, trim `-`) | - |
+| `--branch <rama>` | Rama a crear | `feat/<task-id-normalizado>-task` |
+| `--dir <ruta>` | Punto de partida; se asciende hasta `workspace.json` v1 válido | `.` |
+| `--dry-run` | Valida y planifica sin escribir ni invocar Herdr | `false` |
+
+- **Workspace:** `--dir`/cwd se resuelve ascendiendo hasta `workspace.json` v1
+  (sin symlink/junction en la ruta); si no hay workspace válido => exit 2.
+- **Idempotente y auto-reparable:** la segunda invocación con mismo repo/task-id
+  no duplica rama ni worktree; repara rama sin worktree o metadatos faltantes;
+  si la rama/identidad difiere, aborta (exit 2). Si la base (`HEAD` registrada)
+  cambió, no aborta: conserva la base de los metadatos, reporta el warning
+  `BASE_CHANGED` y continúa con exit 0 (la auto-reparación sigue operativa
+  aunque `main` haya avanzado). Una
+  sola tarea `en curso` por repo (COLA —Repo separado por coma— y metadatos
+  `en curso`; los históricos no bloquean). COLA se escribe de forma atómica
+  (temp+rename, CAS por hash) y respeta escapes `\|`; IDs duplicados => exit 2.
+- **Herdr:** solo con `HERDR_ENV=1`; sondea disponibilidad/capacidad antes de
+  abrir (timeout total <=3s) y reporta `opened` o `degraded` con motivo.
+- **Códigos de salida:** `0` ok / `2` error de uso o validación / `1` solo
+  excepción inesperada. `task status` es read-only (reporta discrepancias con
+  exit 0).
+- **Guardian / finish:** `start`/`status` no verifican, commitean, mergean ni
+  publican; `finish` (Q-028c-2) es Nivel C con aprobación humana explícita.
+
+Detalle completo en [`docs/commands.md`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md).
+
 ## Plantillas
 
 ### python-flet-polished â­ (Estandar actual)

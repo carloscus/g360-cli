@@ -1504,6 +1504,195 @@ g360 workspace bootstrap --dry-run
 
 ---
 
+### `g360 task start|status`
+
+Gestiona tareas del workspace de forma **local** (sin fetch/push/merge ni
+operaciones remotas). Crea el worktree y la rama, registra metadatos de la
+tarea y actualiza `projects/COLA.md` a `en curso`.
+
+```bash
+g360 task start <repo> <task-id> [opciones]
+g360 task status [--dir <ruta>]
+```
+
+**Resolución de workspace:** `--dir` (o el cwd) se resuelve **ascendiendo**
+hasta encontrar un `workspace.json` v1 válido. Los symlinks/junctions se
+rechazan en `--dir` y en los componentes que cuelgan de la raíz del workspace;
+**no** se recorre desde la raíz del filesystem, para no fallar por symlinks del
+sistema (p. ej. `/tmp` -> `/private/tmp` en macOS, o OneDrive) ajenos al
+workspace. Si no existe un workspace válido => exit 2. Podés pasar un
+subdirectorio (p. ej. `--dir workspace/projects`) y se usa la raíz del
+workspace.
+
+**Layout:**
+
+```text
+projects/COLA.md                                    estado de tareas (fila Estado)
+projects/<repo>/                                    repo git (checkout base)
+projects/.trees/<repo>/<rama>/                      worktree de la tarea
+projects/.trees/<repo>/.tasks/<task-id>.json        metadatos (fuera de todo worktree)
+```
+
+- **Rama por defecto:** `feat/<task-id-normalizado>-task` (`--branch` la
+  reemplaza). Si la rama contiene `/`, el destino usa esos segmentos bajo
+  `.trees/<repo>/`.
+- **Nombre de repo:** debe ser **kebab-case en minúsculas**
+  (`^[a-z0-9]+(?:-[a-z0-9]+)*$`); se rechazan mayúsculas/diferencias de case,
+  traversal (`..`, `/`, `\`), rutas absolutas y nombres reservados de Windows.
+  En `task status` los repos de filas COLA `en curso` se validan antes de
+  cualquier `path.join`/`git -C`; el directorio real debe coincidir en case
+  (comparación case-insensitive en Windows, `lstat` + `path.resolve` exacto en
+  Linux).
+- **Normalización de `<task-id>`:** lowercase, no-alfanuméricos por `-`,
+  colapsar `-+`, trim `-` (p. ej. `Q-028c-1` => `q-028c-1`). Se rechaza si
+  queda vacío, si contiene pipes/saltos de línea, o si algún segmento de rama
+  es un nombre reservado de Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`,
+  `LPT1-9`; case-insensitive).
+- **Metadatos:** `projects/.trees/<repo>/.tasks/<id>.json` (ex
+  `.g360-task.json`, movido fuera del worktree para no ensuciar `git status`).
+  Es una **excepción operativa fuera de Git**: vive bajo `.trees/` (ignorado
+  con `*` por `projects/.trees/.gitignore`). Identifica la tarea pero **no
+  prevalece sobre COLA**.
+- **Reglas de verdad:** worktree y rama son registro Git (una rama no puede
+  estar en dos worktrees); el estado de la tarea es la fila de COLA; los
+  metadatos solo identifican. Si COLA y metadatos discrepan, `task status`
+  muestra la discrepancia y `start` aborta cuando la identidad (repo, task-id,
+  rama, worktree) no es reconciliable.
+- **COLA real no es tabla limpia:** se escanean líneas tipo-fila en todo el
+  archivo respetando escapes `\|` en celdas (parseo y reemplazo no hacen
+  `split('|')` plano) y se edita **solo la celda Estado in-place** (sin
+  re-serializar el archivo). Si la fila no existe, se agrega al final de la
+  primera tabla con header; si no hay header, se agrega una tabla mínima. El
+  campo Repo se divide por coma para detectar otra tarea `en curso` en el mismo
+  repo. Si la fila existente está `hecha` o `descartada`, no se reinicia. IDs
+  de tarea duplicados en COLA (comparados normalizados) => exit 2 sin editar ni
+  reportar.
+- **Escritura atómica de COLA:** se escribe un temporal en el mismo directorio
+  de `COLA.md`, se le copia el `mode` del archivo original y se reemplaza con
+  `rename` (atómico en el mismo volumen; el rename reemplaza el inodo, por eso
+  se preserva el modo). Compare-and-swap por hash del contenido leído antes y
+  justo antes del rename. Ventana TOCTOU mínima: entre la re-verificación del
+  hash y el `rename` (microsegundos) otro proceso sin lock cooperativo podría
+  reescribir el archivo; no hay lock portable entre procesos en el filesystem.
+  Si el archivo cambió => error `modificación concurrente` (exit 2).
+  `EPERM`/`EACCES`/`EBUSY` (archivo abierto en editor) => error claro: cerrar
+  el editor y **reejecutar `g360 task start` completo** (el comando es
+  idempotente y auto-reparable: la reejecución completa estados parciales de
+  forma coherente). La COLA se escribe siempre después de worktree y
+  metadatos.
+- **Base:** por defecto es el `HEAD` del repo principal al momento del
+  `start`, capturado y guardado en metadatos. La idempotencia no re-deriva la
+  base: si `HEAD` difiere de la registrada, la reinvocación (`unchanged` o
+  `repaired`) **no falla**, conserva la base de los metadatos y reporta el
+  warning `BASE_CHANGED`, continuando con exit 0 (así la auto-reparación sigue
+  operativa aunque `main` haya avanzado). En una creación nueva (`created`) no
+  aplica: la base se registra en ese momento.
+- **Idempotencia y auto-reparación (criterio 3):** una segunda invocación con
+  el mismo `(repo, task-id)` y la misma rama no crea otra rama ni otro
+  worktree ni reescribe metadatos; solo reconcilia la fila COLA a `en curso` si
+  hace falta. Si falta el worktree de una rama existente (o el directorio
+  registrado) se crea/recupera el worktree; si faltan metadatos de un worktree
+  existente se completan; si la identidad (repo/task-id/rama/worktree) difiere
+  se aborta con exit 2. Si `HEAD` avanzó respecto de la base registrada, la
+  reinvocación continúa con exit 0 y warning `BASE_CHANGED`. `start` reporta
+  `action: repaired` cuando completa piezas faltantes.
+- **Otra tarea en curso:** se detecta en COLA (repo separado por coma) y en
+  metadatos `.tasks/*.json` con estado `en curso`; una sola tarea `en curso` por
+  repo. Metadatos históricos (`hecha`/`descartada`) no bloquean (su limpieza
+  corresponde a Q-028c-2).
+- **`--dry-run`:** ejecuta las validaciones (rutas, workspace, repo git +
+  `rev-parse --show-toplevel`, rama, ocupación de rama/destino, metadatos,
+  COLA) y reporta el plan de worktree+metadatos+COLA; no crea
+  directorios/archivos/ramas ni worktrees, no toca COLA y no invoca Herdr.
+- **Herdr (auxiliar):** solo si `HERDR_ENV=1` (o adaptador inyectado en
+  tests) se intenta abrir un workspace/tab con cwd explícito (`herdr workspace
+  create --cwd ... --label g360/<repo>`), timeout total <=3s. Antes de abrir
+  comprueba disponibilidad (`herdr --version`) y capacidad (`herdr workspace
+  create --cwd`); reporta estado `opened` o `degraded` con `reason`. No cierra
+  ni mueve tabs existentes; preservar el foco depende de la capacidad de Herdr.
+  Cualquier fallo de Herdr agrega un warning y **nunca** convierte el éxito
+  local en fallo (exit 0).
+- **Resultado de `task status`:** `{status, entries, summary, exitCode}` (más
+  `workspaceDir`, `colaPath`, `repos`, `worktrees`, `tasks`, `colaEnCurso`,
+  `discrepancies`). `entries` es el array de worktrees con
+  `{repo, branch, path, taskId, colaEstado}`; `taskId` y `colaEstado` son
+  `null` si el worktree no tiene metadatos o fila COLA asociada. `summary`
+  incluye los contadores (`repos`, `worktrees`, `entries`, `tasks`,
+  `colaEnCurso`, `discrepancies`).
+- **Guardian / Nivel C:** `start`/`status` no verifican, commitean, mergean ni
+  publican. El finish (verificación + guardian + commit + merge + push +
+  limpieza, Q-028c-2) es Nivel C, requiere aprobación humana explícita y queda
+  fuera de este comando.
+
+**Opciones de `task start`:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `<repo>` | Nombre del repo bajo `projects/` (debe existir y ser repo git; si no, `g360 workspace bootstrap`) | - |
+| `<task-id>` | ID de tarea (fila COLA / nombre de metadatos) | - |
+| `--branch <rama>` | Rama a crear | `feat/<task-id-normalizado>-task` |
+| `--dir <ruta>` | Raíz del workspace | `.` |
+| `--dry-run` | Previsualizar sin crear worktree/rama/metadatos ni tocar COLA | `false` |
+
+**Opciones de `task status`:** `--dir <ruta>` (default `.`). Es **read-only**:
+muestra worktrees registrados en Git, metadatos, COLA en curso y discrepancias
+sin modificar archivos ni refs.
+
+**Códigos de salida (`start` y `status`):**
+
+| Código | Significado |
+|--------|-------------|
+| `0` | OK (`start` creado, reparado o idempotente; `dry-run`; `status` aunque reporte discrepancias; fallo de Herdr degradado a warning). |
+| `2` | Error de uso (`--bogus`, falta argumento) o validación (workspace sin `workspace.json` v1 válido, repo inexistente/no git o nombre inválido, rama inválida/ocupada, destino ocupado, otra tarea en curso, ID duplicado en COLA, identidad no reconciliable, COLA ausente o concurrente, symlink/junction, JSON de metadatos inválido). |
+| `1` | Solo excepción inesperada no manejada. |
+
+**Ejemplos:**
+
+```bash
+# Iniciar Q-028c-1 en g360-cli (rama default feat/q-028c-1-task)
+g360 task start g360-cli Q-028c-1 --dir ../G360-ecosystem
+
+# Previsualizar sin escribir
+g360 task start g360-cli Q-028c-1 --dir ../G360-ecosystem --dry-run
+
+# Rama explícita
+g360 task start g360-cli Q-028c-1 --branch fix/q-028c-1 --dir ../G360-ecosystem
+
+# Ver worktrees, metadatos y estado COLA (read-only)
+g360 task status --dir ../G360-ecosystem
+```
+
+**Salida de ejemplo (`start`):**
+
+```text
+📋 g360 task start
+
+  Repo:      g360-cli
+  Tarea:     q-028c-1
+  Rama:      feat/q-028c-1-task
+  Worktree:  C:\...\projects\.trees\g360-cli\feat\q-028c-1-task
+  Base:      19f0852...
+  Metadatos: C:\...\projects\.trees\g360-cli\.tasks\q-028c-1.json
+  COLA:      C:\...\projects\COLA.md (update)
+
+  ✅ Tarea en curso creada (worktree + rama + metadatos + COLA).
+```
+
+**Salida de ejemplo (`status`, con discrepancia):**
+
+```text
+📋 g360 task status
+
+  Worktrees registrados:
+    - g360-cli/feat/q-028c-1-task  C:\...\projects\.trees\g360-cli\feat\q-028c-1-task  (metadata: q-028c-1)
+  Tareas (metadatos):
+    - q-028c-1  repo=g360-cli  rama=feat/q-028c-1-task  COLA=pendiente
+      ⚠️  discrepancia: COLA estado "pendiente" (esperado "en curso")
+  ...
+  ⚠️  Discrepancias (1): ...
+```
+
+---
 
 ### `g360 agents`
 
