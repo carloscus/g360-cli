@@ -469,7 +469,7 @@ g360 task finish <task-id> [--dir <ruta>] [--dry-run] [--yes] [--verify <cmd>] [
 | `--verify <cmd>` | Comando de verificación (pisa la sección `Verificación` de `AGENTS.md`) | `AGENTS.md` del worktree |
 | `--verify-timeout <ms>` | Timeout de la verificación en milisegundos (entero > 0) | `600000` |
 | `--local` | Modo local (default, no cambia el comportamiento) | `true` |
-| `--remote` | Finish remoto: **pendiente (Q-028c-2b)**; imprime aviso y sale 2 sin ejecutar nada | `false` |
+| `--remote` | Finish remoto (Q-028c-2b): sin `--yes` (o `--dry-run`) imprime el PLAN remoto (0 gh, 0 escrituras). Con `--yes`: finish local (verify → commit → COLA `en revision`) y publica la rama de la tarea (NUNCA main/master) + PR hacia main + verify-remote + COLA `hecha` (sin borrado: worktree, rama y metadatos se conservan con PR abierto), solo si todo remoto sale OK. Rechaza `--merge`/`--ff-main`/`--allow-main` (exit 2 "requiere fila propia") y `--remote --local` (exit 2). | `false` |
 
 - **Aprobación:** sin `--yes` ni `--dry-run` sale 2 sin ejecutar nada.
 - **Verificación:** `--verify` o primer bloque de la sección `Verificación` de

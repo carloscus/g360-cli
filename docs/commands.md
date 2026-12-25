@@ -1810,7 +1810,9 @@ g360 task finish <task-id> [opciones]
 | `--verify <cmd>` | Comando de verificación; pisa la sección `Verificación` de `AGENTS.md` | sección `Verificación` de `AGENTS.md` |
 | `--verify-timeout <ms>` | Timeout de la verificación en milisegundos (entero > 0; Commander lo entrega como `options.verifyTimeout`) | `600000` |
 | `--local` | Modo local (default; no cambia el comportamiento) | `true` |
-| `--remote` | Finish remoto: **pendiente (Q-028c-2b)**; imprime el aviso y sale 2 sin ejecutar nada | `false` |
+| `--remote` | Finish remoto (Q-028c-2b): publica la rama de la tarea (NUNCA main/master) + PR hacia main + verify-remote + COLA `hecha` (sin borrar worktree, rama ni metadatos con PR abierto), solo tras `--yes`. Sin `--yes` (o con `--dry-run`) imprime el PLAN remoto (0 gh, 0 escrituras). | `false` |
+| `--reason <texto>` | Motivo opcional; solo se graba en el audit JSONL (no habilita omitir verificación, a diferencia de push-api) | - |
+| `--json` | stdout solo JSON; errores y avisos van a stderr | `false` |
 
 - **Aprobación:** sin `--yes` ni `--dry-run` el comando sale 2 sin ejecutar la
   verificación ni escribir nada (Nivel C, aprobación humana explícita).
@@ -1887,15 +1889,14 @@ g360 task finish <task-id> [opciones]
   en runtime cuando la limpieza se implemente/ejecute. Requieren aprobación y
   quedan para chunks posteriores; `--dry-run` los muestra sin ejecutar nada y
   no escribe.
-- **`--remote`:** fuera de este chunk (Q-028c-2b); imprime
-  `Q-028c-2b: finish remoto pendiente` y sale 2 sin ejecutar nada.
+- **`--remote`:** finish remoto (Q-028c-2b). Sin `--yes` (o con `--dry-run`) imprime el PLAN remoto (0 gh, 0 escrituras). Con `--yes`: finish local (verify → commit → COLA `en revision`) y, si sale OK, publica la rama (NUNCA main/master) + PR hacia main + verify-remote + COLA `hecha` (sin borrar worktree, rama ni metadatos con PR abierto). Rechaza `--merge`/`--ff-main`/`--allow-main` y `--remote --local` (exit 2 "requiere fila propia", antes de gh/escrituras).
 
 **Códigos de salida:**
 
 | Código | Significado |
 |--------|-------------|
 | `0` | OK: finish local aplicado (`--yes`) o `--dry-run` con plan válido (incluye `sin cambios`). |
-| `2` | Error de uso (`--bogus`, falta `<task-id>`), `--remote` pendiente, o error de validación/verificación (sin `--yes` ni `--dry-run`, workspace inválido, metadatos ausentes/ambiguos, worktree o rama inválidos, `AGENTS.md` sin comando de verificación, verificación fallida, COLA ausente/en estado inválido/concurrente). |
+| `2` | Error de uso (`--bogus`, falta `<task-id>`), `--remote --local`, `--merge`/`--ff-main`/`--allow-main`, o error de validación/verificación/publicación (sin `--yes` ni `--dry-run`, workspace inválido, metadatos ausentes/ambiguos, worktree o rama inválidos, `AGENTS.md` sin comando de verificación, verificación fallida, COLA ausente/en estado inválido/concurrente, base no main, rama remota divergente, publicación/PR fallida). |
 | `1` | Solo excepción inesperada no manejada. |
 
 **Ejemplos:**
@@ -1910,8 +1911,11 @@ g360 task finish Q-028c-1 --yes --dir ../G360-ecosystem
 # Verificación explícita
 g360 task finish Q-028c-1 --yes --verify "npm ci && npm test" --dir ../G360-ecosystem
 
-# Finish remoto: pendiente (Q-028c-2b), sale 2 sin ejecutar
+# Finish remoto (Q-028c-2b): plan sin escribir nada (--remote sin --yes)
 g360 task finish Q-028c-1 --remote --dir ../G360-ecosystem
+
+# Finish remoto aplicado (--remote --yes): publica rama + PR hacia main + verify-remote + COLA hecha
+g360 task finish Q-028c-1 --remote --yes --dir ../G360-ecosystem
 ```
 
 **Salida de ejemplo (`--dry-run`):**

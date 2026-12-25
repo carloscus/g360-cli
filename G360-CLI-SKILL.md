@@ -1018,7 +1018,7 @@ g360 task finish <task-id> [--dir <ruta>] [--dry-run] [--yes] [--verify <cmd>] [
 | `--verify <cmd>` | Comando de verificación (pisa la sección `Verificación` de `AGENTS.md`) | `AGENTS.md` del worktree |
 | `--verify-timeout <ms>` | Timeout de la verificación en milisegundos (entero > 0) | `600000` |
 | `--local` | Modo local (default; no cambia el comportamiento) | `true` |
-| `--remote` | Finish remoto: **pendiente (Q-028c-2b)**; imprime aviso y sale 2 sin ejecutar nada | `false` |
+| `--remote` | Finish remoto (Q-028c-2b): sin `--yes` (o `--dry-run`) imprime el PLAN remoto (0 gh, 0 escrituras). Con `--yes`: finish local (verify → commit → COLA `en revision`) y publica la rama de la tarea (NUNCA main/master) + PR hacia main + verify-remote + COLA `hecha` (sin borrar worktree, rama ni metadatos con PR abierto), solo si todo remoto sale OK. Rechaza `--merge`/`--ff-main`/`--allow-main` (exit 2 "requiere fila propia") y `--remote --local` (exit 2). | `false` |
 
 - **Nivel C / aprobación:** sin `--yes` ni `--dry-run` sale 2 sin ejecutar la
   verificación ni escribir nada.
@@ -1050,16 +1050,16 @@ g360 task finish <task-id> [--dir <ruta>] [--dry-run] [--yes] [--verify <cmd>] [
   El merge target es `main` (desde `origin/HEAD` o default) y se asume el
   checkout principal `projects/<repo>` en `main` (`plan.merge.note`).
   `--dry-run` no escribe nada.
-- **`--remote`:** sale 2 e imprime `Q-028c-2b: finish remoto pendiente` sin
-  ejecutar nada (Q-028c-2b).
+- **`--remote --yes`:** finish local + publicación remota (rama + PR hacia main + verify-remote + COLA `hecha`, sin borrar worktree, rama ni metadatos con PR abierto). `--remote` sin `--yes` (o con `--dry-run`) solo imprime el PLAN remoto (0 gh, 0 escrituras). Rechaza `--merge`/`--ff-main`/`--allow-main` (exit 2 "requiere fila propia") y `--remote --local` (exit 2). Nunca publica `main`/`master`.
 - **Rendimiento / lazy:** el módulo `commands/task.js` se importa solo al
   invocar `task finish`; `g360 --help` no lo carga.
 
-**Exit codes:** `0` ok (finish aplicado o `--dry-run` con plan válido, incluido
-`sin cambios`) / `2` error de uso (`--bogus`, falta `<task-id>`), `--remote`
-pendiente, o validación/verificación (sin `--yes` ni `--dry-run`, workspace,
-metadatos, worktree/rama, `AGENTS.md` sin verificación, verificación fallida,
-COLA ausente/inválida/concurrente) / `1` solo excepción inesperada.
+**Exit codes:** `0` ok (finish aplicado, `--dry-run` con plan válido, o `--remote`
+sin `--yes` que imprime el plan) / `2` error de uso (`--bogus`, falta
+`<task-id>`), `--remote --local`, `--merge`/`--ff-main`/`--allow-main`, o
+validación/verificación (sin `--yes` ni `--dry-run`, workspace, metadatos,
+worktree/rama, `AGENTS.md` sin verificación, verificación fallida, COLA
+ausente/inválida/concurrente) / `1` solo excepción inesperada.
 
 **Detalle:** [`docs/commands.md`](docs/commands.md) sección `### g360 task finish`.
 

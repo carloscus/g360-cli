@@ -632,12 +632,13 @@ workspaceCmd
     if (typeof code === 'number') process.exitCode = code;
   });
 
-// Grupo `g360 task` (Q-028c-1 / Q-028c-2a, lazy): start/status/finish solo
-// local; el módulo se importa recién al invocar una acción (`g360 --help` no
-// lo carga).
+// Grupo `g360 task` (Q-028c-1 / Q-028c-2a / Q-028c-2b, lazy): start/status/
+// finish. finish --remote ejecuta publicación remota (rama + PR hacia main +
+// verify-remote + COLA hecha). El módulo se importa recién al invocar una
+// acción (`g360 --help` no lo carga).
 const taskCmd = program
   .command('task')
-  .description('Inicia, consulta y cierra tareas G360 sobre un workspace (start | status | finish; solo local)');
+  .description('Inicia, consulta y cierra tareas G360 sobre un workspace (start | status | finish; finish --remote publica en GitHub)');
 
 taskCmd
   .command('start <repo> <task-id>')
@@ -663,14 +664,19 @@ taskCmd
 
 taskCmd
   .command('finish <task-id>')
-  .description('Cierra una tarea localmente: verifica, commitea en la rama del worktree y pasa COLA a "en revision" (merge/push/limpieza solo se planifican)')
+  .description('Cierra una tarea: verifica, commitea en la rama del worktree y pasa COLA a "en revision". --remote publica la rama (NUNCA main/master) + PR hacia main + verify-remote + COLA "hecha" (sin borrar worktree, rama ni metadatos con PR abierto)')
   .option('--local', 'Ejecuta finish solo local (default)')
-  .option('--remote', 'Finish remoto (Q-028c-2b, pendiente: imprime aviso y sale 2 sin ejecutar)')
+  .option('--remote', 'Finish remoto (Q-028c-2b): publica la rama de la tarea (NUNCA main/master) + PR hacia main + verify-remote + COLA "hecha" (sin borrar worktree, rama ni metadatos con PR abierto). Sin --yes (o con --dry-run) imprime el PLAN remoto (0 gh, 0 escrituras). Con --yes: finish local y, si sale OK, publicación remota. Rechaza --merge/--ff-main/--allow-main y --remote --local (exit 2).')
+  .option('--reason <texto>', 'Motivo opcional (solo se graba en el audit JSONL; no habilita omitir verificación)')
   .option('--dry-run', 'Ejecuta la verificación y muestra el plan sin commitear ni escribir COLA')
-  .option('--yes', 'Aprobación humana explícita para aplicar el finish local')
+  .option('--yes', 'Aprobación humana explícita para aplicar el finish (local + remoto)')
   .option('--verify <cmd>', 'Comando de verificación (default: sección Verificación de AGENTS.md)')
   .option('--verify-timeout <ms>', 'Timeout de la verificación en milisegundos (default: 600000)')
+  .option('--merge [metodo]', 'Rechazado (exit 2 "requiere fila propia"): merge server-side (merge|squash|rebase) solo en push-api')
+  .option('--ff-main', 'Rechazado (exit 2 "requiere fila propia"): avanza main remoto solo en push-api')
+  .option('--allow-main', 'Rechazado (exit 2 "requiere fila propia"): publicar main directamente solo en push-api')
   .option('--dir <ruta>', 'Raíz del workspace', '.')
+  .option('--json', 'stdout solo JSON (errores/avisos a stderr)')
   .action(async (taskId, options) => {
     const { finishAction } = await import('./commands/task.js');
     const code = await finishAction(taskId, options);

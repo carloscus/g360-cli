@@ -11,6 +11,7 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -133,8 +134,21 @@ export function createGhApi({ exec = execFileSync, sleep = defaultSleep, random 
       // El archivo temporal del body se crea UNA vez por llamada y se reusa
       // en todos los intentos; se borra en finally (siempre, aunque haya
       // return temprano por éxito).
-      tmpFile = path.join(os.tmpdir(), `g360-push-api-body-${process.pid}-${Date.now()}.json`);
-      fs.writeFileSync(tmpFile, JSON.stringify(body), 'utf8');
+      tmpFile = path.join(
+        os.tmpdir(),
+        `g360-push-api-body-${process.pid}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.json`
+      );
+      // wx: falla si el archivo ya existe (nombre único, sin sobrescritura accidental).
+      try {
+        fs.writeFileSync(tmpFile, JSON.stringify(body), { encoding: 'utf8', flag: 'wx' });
+      } catch (err) {
+        // Reintentar con un sufijo adicional ante colisión remota.
+        tmpFile = path.join(
+          os.tmpdir(),
+          `g360-push-api-body-${process.pid}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}.json`
+        );
+        fs.writeFileSync(tmpFile, JSON.stringify(body), { encoding: 'utf8', flag: 'wx' });
+      }
     }
 
     let lastErr = null;
@@ -217,8 +231,11 @@ export const ghApi = createGhApi();
 
 /**
  * Preflight de identidad: `gh api user`. Lanza si no hay sesión válida.
+ * `gh` es inyectable (default `ghApi`) para que los tests no usen red ni
+ * `gh` real. Único caller: push-api.js:257 y task-remote.js (preflight remoto).
+ * @param {Function} [gh] - (endpoint, method, body) => Promise (default ghApi)
  * @returns {Promise<{login: string}>}
  */
-export async function ghUser() {
-  return await ghApi('user');
+export async function ghUser(gh = ghApi) {
+  return await gh('user');
 }

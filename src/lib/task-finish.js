@@ -2,6 +2,8 @@
  * @file src/lib/task-finish.js
  * @description Core local-only de `g360 task finish` (Q-028c-2a, chunk 1):
  * dry-run, verificación, commit en la rama del worktree y COLA `en revision`.
+ * También exporta resolvedores y utilidades de COLA reutilizadas por el
+ * finish remoto (Q-028c-2b, `src/lib/task-remote.js`) sin duplicar lógica.
  *
  * Restricciones de este chunk:
  * - Sin escrituras remotas, sin merge real y sin push real: merge/push y
@@ -39,6 +41,7 @@ import {
   TASK_METADATA_DIR,
   TASK_STATE_IN_PROGRESS,
 } from './task.js';
+import { redactToken } from './apipush/gh-shell.js';
 
 export const TASK_STATE_IN_REVIEW = 'en revision';
 export const TASK_STATE_HECHA = 'hecha';
@@ -424,11 +427,12 @@ function assertColaUnchanged(colaPath, sourceHash) {
 /**
  * Actualiza el estado de metadatos de forma atómica (temp + chmod + rename),
  * preservando el modo del archivo original. Devuelve true si escribió.
+ * Exportada para reuso por `task-remote.js` (metadata -> `hecha` en finish remoto).
  * @param {string} metadataPath
  * @param {string} nextState
  * @returns {boolean}
  */
-function writeMetadataStateAtomic(metadataPath, nextState) {
+export function writeMetadataStateAtomic(metadataPath, nextState) {
   const st = lstatOrNull(metadataPath);
   if (!st || st.isSymbolicLink() || !st.isFile()) {
     throw new TaskError(
@@ -520,7 +524,7 @@ export function planColaRevision(content, { taskId, repo }) {
 // fs.renameSync. Permite al test simular otro proceso escribiendo COLA.md para
 // que el segundo CAS detecte la modificación y lance TaskError. En producción
 // nunca se pasa: el default es no-op y no altera el comportamiento.
-function writeColaAtomic(colaPath, plan, { beforeRename } = {}) {
+export function writeColaAtomic(colaPath, plan, { beforeRename } = {}) {
   const dir = path.dirname(colaPath);
   const tmpPath = path.join(
     dir,
@@ -602,9 +606,11 @@ function createEmptyPlan() {
  * worktree con contención/symlinks, rama actual del worktree y precondición
  * COLA). Read-only: no escribe nada. Va completando `plan` a medida que
  * valida para que un error temprano conserve lo ya resuelto.
+ * Exportado para reuso por `task-remote.js` (preflight read-only del finish
+ * remoto).
  * @returns {Promise<{root:string, projectsDir:string, colaPath:string, metadataPath:string, meta:Object, worktreePath:string, colaPlan:Object}>}
  */
-async function resolveFinishContext({ workspaceDir, normalizedId, runGit, plan }) {
+export async function resolveFinishContext({ workspaceDir, normalizedId, runGit, plan }) {
   const root = resolveWorkspace(workspaceDir ?? '.');
   plan.workspaceDir = root;
   const projectsDir = path.join(root, 'projects');
@@ -679,8 +685,10 @@ async function resolveFinishContext({ workspaceDir, normalizedId, runGit, plan }
 /**
  * Resuelve el comando de verificación: `--verify` explícito o la sección
  * "Verificación" del `AGENTS.md` del worktree.
+ * Exportado para reuso por `task-remote.js` (misma fuente que el verify local;
+ * --verify la pisa).
  */
-function resolveVerifyCommand({ verifyCmd, worktreePath }) {
+export function resolveVerifyCommand({ verifyCmd, worktreePath }) {
   if (typeof verifyCmd === 'string' && verifyCmd.trim()) return verifyCmd.trim();
   const agentsPath = path.join(worktreePath, 'AGENTS.md');
   const agentsSt = lstatOrNull(agentsPath);
@@ -715,8 +723,8 @@ async function runVerify({ verifyCmd, worktreePath, normalizedId, runShell, veri
     ok: verifyOk,
     code: verifyCode,
     timedOut: Boolean(shellRes && shellRes.timedOut),
-    stdout: truncateVerifyOutput((shellRes && shellRes.stdout) || ''),
-    stderr: truncateVerifyOutput((shellRes && shellRes.stderr) || ''),
+    stdout: redactToken(truncateVerifyOutput((shellRes && shellRes.stdout) || '')),
+    stderr: redactToken(truncateVerifyOutput((shellRes && shellRes.stderr) || '')),
   };
   if (!verifyOk) {
     const detail = plan.verify.timedOut ? `timeout (${verifyTimeoutMs}ms)` : `exit ${verifyCode}`;
@@ -835,11 +843,91 @@ function applyMetadata({ dryRun, metadataPath, meta, plan }) {
 }
 
 /**
+ * Planifica el cambio de Estado de la fila de la tarea a `hecha` (sin escribir).
+ * Estados aceptados: `en revision` -> `hecha`; si ya está `hecha` -> unchanged
+ * (idempotente). Cualquier otro estado ('en curso', etc.) -> TaskError
+ * accionable. Reutiliza `findEstadoColumnIndex`/`replaceColaCell` y
+ * `writeColaAtomic` (interna) con el sourceHash RELEÍDO del archivo fresco.
+ * @param {string} content
+ * @param {{taskId:string, repo:string}} opts
+ * @returns {{content:string, changed:boolean, action:'unchanged'|'update', sourceHash:string, rowId:string}}
+ */
+export function planColaHecha(content, { taskId, repo }) {
+  const normalizedId = normalizeTaskId(taskId);
+  const sourceHash = sha256(content);
+  const rows = parseColaRows(content);
+  const matches = rows.filter((r) => r.idNorm === normalizedId);
+  if (matches.length === 0) {
+    throw new TaskError(`COLA.md no tiene fila para la tarea "${normalizedId}".`);
+  }
+  if (matches.length > 1) {
+    throw new TaskError(`COLA.md tiene filas duplicadas para la tarea "${normalizedId}".`);
+  }
+  const row = matches[0];
+  if (!row.repos.some((r) => r.toLowerCase() === String(repo).toLowerCase())) {
+    throw new TaskError(
+      `COLA.md tiene la tarea "${row.idRaw}" pero su Repo (${row.repos.join(', ') || 'vacío'}) ` +
+        `no incluye "${repo}".`
+    );
+  }
+  const estado = String(row.estado).trim();
+  const estadoLower = estado.toLowerCase();
+  if (estadoLower === TASK_STATE_HECHA) {
+    return { content, changed: false, action: 'unchanged', sourceHash, rowId: row.idRaw };
+  }
+  if (estadoLower !== TASK_STATE_IN_REVIEW) {
+    throw new TaskError(
+      `COLA.md: la tarea "${row.idRaw}" está en estado "${estado}", se esperaba ` +
+        `"${TASK_STATE_IN_REVIEW}" para pasarla a "${TASK_STATE_HECHA}".`
+    );
+  }
+  const lines = splitLinesKeepEol(content);
+  const estadoIdx = findEstadoColumnIndex(lines, row);
+  const original = lines[row.lineIndex].text;
+  const updated = replaceColaCell(original, estadoIdx, TASK_STATE_HECHA);
+  if (updated === original) {
+    throw new TaskError(
+      `COLA.md: no se pudo editar in-place la celda Estado de "${row.idRaw}".`
+    );
+  }
+  lines[row.lineIndex].text = updated;
+  return {
+    content: joinLinesKeepEol(lines),
+    changed: true,
+    action: 'update',
+    sourceHash,
+    rowId: row.idRaw,
+  };
+}
+
+/**
+ * Aplica COLA -> `hecha` (solo sin dry-run). Lee el archivo fresco para obtener
+ * el sourceHash actual (CAS contra lo que hay en disco ahora, no contra un hash
+ * viejo) y escribe atómicamente. Idempotente: si ya está `hecha` no escribe.
+ * @param {Object} params
+ * @param {string} params.colaPath
+ * @param {string} params.taskId
+ * @param {string} params.repo
+ * @param {boolean} [params.dryRun=false]
+ * @returns {{action:'unchanged'|'update', executed:boolean, changed:boolean}}
+ */
+export function applyColaHecha({ colaPath, taskId, repo, dryRun = false }) {
+  const current = fs.readFileSync(colaPath, 'utf8');
+  const plan = planColaHecha(current, { taskId, repo });
+  if (dryRun || !plan.changed) {
+    return { action: plan.action, executed: false, changed: plan.changed };
+  }
+  writeColaAtomic(colaPath, plan);
+  return { action: plan.action, executed: true, changed: true };
+}
+
+/**
  * Resuelve la rama destino del merge desde `origin/HEAD` (read-only) con
  * fallback a `main`. No asume que el checkout principal esté en esa rama.
+ * Exportado para reuso por `task-remote.js` (misma lógica que el finish local).
  * @returns {Promise<{branch:string, source:string}>}
  */
-async function resolveTargetBranch({ repoDir, runGit }) {
+export async function resolveTargetBranch({ repoDir, runGit }) {
   const res = await runGit(
     ['-C', repoDir, 'symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD'],
     { cwd: repoDir }

@@ -8,6 +8,7 @@
  */
 
 import { objectExists, isAncestor, revParse, treeOf, parseCommit, diffNameStatus, treeEntry } from './git-objects.js';
+import { branchNamesEqual } from '../task.js';
 
 import { execFileSync } from 'node:child_process';
 
@@ -122,7 +123,7 @@ export function buildPlan(opts = {}) {
   const branch = branchName;
 
   // 2. Rama destino main/master: reglas de bloqueo (FF-02, FF-04).
-  if (branchName === 'main') {
+  if (branchNamesEqual(branchName, 'main')) {
     // main solo se publica si --allow-main es explícito; --ff-main no aplica a main.
     if (allowMain !== true) {
       throw new PreconditionError(`No se puede publicar la rama "main": publicar main/master está prohibido. Usa --allow-main solo si la publicación directa de main es explícita e intencional.`);
@@ -131,7 +132,7 @@ export function buildPlan(opts = {}) {
       throw new PreconditionError(`--ff-main no se puede usar al publicar la rama main. Usa --allow-main --ff para publicar main directamente.`);
     }
   }
-  if (branchName === 'master') {
+  if (branchNamesEqual(branchName, 'master')) {
     // master está siempre prohibido: --allow-main solo habilita main, nunca master.
     throw new PreconditionError(`No se puede publicar la rama "master": publicar master está prohibido (--allow-main solo habilita main).`);
   }

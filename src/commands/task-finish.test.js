@@ -450,15 +450,17 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
     expect(temporales).toEqual([]);
   });
 
-  it('finishAction --remote sale 2 sin ejecutar nada (capa comando)', async () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('finishAction --remote sin --yes intenta el plan remoto (ya no es "pendiente")', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const code = await finishAction('Q-028c-1', { remote: true });
+      // --remote sin --yes intenta el plan remoto; como este test no monta
+      // workspace, falla en el preflight del contexto (exit 2) pero el mensaje
+      // ya no es "Q-028c-2b: finish remoto pendiente".
       expect(code).toBe(2);
-      expect(spy).toHaveBeenCalled();
-      expect(String(spy.mock.calls[0][0])).toMatch(/Q-028c-2b|remoto pendiente/i);
+      expect(String(errSpy.mock.calls[0][0])).not.toMatch(/pendiente|Q-028c-2b/i);
     } finally {
-      spy.mockRestore();
+      errSpy.mockRestore();
     }
   });
 

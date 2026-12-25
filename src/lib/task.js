@@ -273,10 +273,7 @@ function pathsEqual(a, b) {
  */
 export function branchNamesEqual(a, b) {
   if (a === null || a === undefined || b === null || b === undefined) return false;
-  if (process.platform === 'win32') {
-    return String(a).toLowerCase() === String(b).toLowerCase();
-  }
-  return String(a) === String(b);
+  return String(a).toLowerCase() === String(b).toLowerCase();
 }
 
 /**
