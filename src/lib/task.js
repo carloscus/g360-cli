@@ -1701,6 +1701,16 @@ export async function startTask(params = {}) {
 
   const colaRaw = readTextFile(layout.colaPath, 'COLA.md');
   const colaPlan = planColaInProgress(colaRaw, { taskId: displayId, repo });
+  // La COLA manda el ID canónico: si ya hay fila, se usa row.idRaw (lo que está
+  // escrito en COLA.md) como displayId en metadatos y resultado. Si el input del
+  // usuario es un alias del idRaw de la fila (p.ej. Q-1 para Q_1) se emite un
+  // warning explícito sin rechazar el ID.
+  const colaRowId = colaPlan.rowId;
+  const esAliasDeCola = Boolean(colaRowId) && colaRowId !== displayId;
+  const displayIdFinal = colaRowId || displayId;
+  const warningsAlias = esAliasDeCola
+    ? [`ID "${displayId}" es alias de "${colaRowId}" (fila COLA); se usa el ID de la COLA.`]
+    : [];
   const existingMeta = readExistingMetadataIfAny(layout.metadataPath);
   assertNoOtherMetadata(layout.tasksDir, layout.metadataPath, repo);
 
@@ -1728,11 +1738,11 @@ export async function startTask(params = {}) {
       layout,
       repo,
       normalizedId,
-      displayId,
+      displayId: displayIdFinal,
       branch,
       base: existingMeta.base,
       colaAction: colaPlan.action,
-      warnings: metaWarnings,
+      warnings: [...metaWarnings, ...warningsAlias],
       herdr: {
         attempted: false,
         ok: false,
@@ -1784,11 +1794,11 @@ export async function startTask(params = {}) {
       layout,
       repo,
       normalizedId,
-      displayId,
+      displayId: displayIdFinal,
       branch,
       base: head,
       colaAction: colaPlan.action,
-      warnings: [],
+      warnings: [...warningsAlias],
       herdr: {
         attempted: false,
         ok: false,
@@ -1812,7 +1822,7 @@ export async function startTask(params = {}) {
     }
     const metadata = buildTaskMetadata({
       normalizedId,
-      displayId,
+      displayId: displayIdFinal,
       repo,
       branch,
       head,
@@ -1835,11 +1845,11 @@ export async function startTask(params = {}) {
       layout,
       repo,
       normalizedId,
-      displayId,
+      displayId: displayIdFinal,
       branch,
       base: head,
       colaAction: colaPlan.action,
-      warnings: herdrResult.warnings,
+      warnings: [...herdrResult.warnings, ...warningsAlias],
       herdr: herdrResult.herdr,
     });
   }
@@ -1859,7 +1869,7 @@ export async function startTask(params = {}) {
 
   const metadata = buildTaskMetadata({
     normalizedId,
-    displayId,
+    displayId: displayIdFinal,
     repo,
     branch,
     head,
@@ -1884,11 +1894,11 @@ export async function startTask(params = {}) {
     layout,
     repo,
     normalizedId,
-    displayId,
+    displayId: displayIdFinal,
     branch,
     base: head,
     colaAction: colaPlan.action,
-    warnings: herdrResult.warnings,
+    warnings: [...herdrResult.warnings, ...warningsAlias],
     herdr: herdrResult.herdr,
   });
 }

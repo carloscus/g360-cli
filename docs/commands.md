@@ -1630,6 +1630,15 @@ projects/.trees/<repo>/.tasks/<task-id>.json        metadatos (fuera de todo wor
   queda vacío, si contiene pipes/saltos de línea, o si algún segmento de rama
   es un nombre reservado de Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`,
   `LPT1-9`; case-insensitive).
+- **ID canónico: la COLA manda.** Si la fila de la tarea ya existe en COLA.md,
+  el `displayId` que se guarda en metadatos y devuelve `task start` es el ID
+  tal cual está escrito en la fila (`row.idRaw`), no el que pasó el usuario.
+  Si el input es un alias del mismo ID normalizado (p. ej. `Q-1` para una fila
+  `Q_1`), se emite un **warning explícito** (`ID "Q-1" es alias de "Q_1" ...;
+  se usa el ID de la COLA.`) y se usa el ID de la COLA; el input no se rechaza.
+  Si la COLA tiene dos filas con el mismo ID normalizado (p. ej. `Q_1` y
+  `Q-1`), la operación aborta con error de duplicado (exit 2) sin editar ni
+  reportar.
 - **Metadatos:** `projects/.trees/<repo>/.tasks/<id>.json` (ex
   `.g360-task.json`, movido fuera del worktree para no ensuciar `git status`).
   Es una **excepción operativa fuera de Git**: vive bajo `.trees/` (ignorado

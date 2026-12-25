@@ -789,6 +789,113 @@ describe('task start con git real', () => {
       })
     ).rejects.toThrow(/modificación concurrente/i);
   });
+
+  // ---------------------------------------------------------------------------
+  // Q-031a: ID canónico de la COLA y warning de alias
+  // ---------------------------------------------------------------------------
+
+  describe('Q-031a: ID canónico de la COLA y warning de alias', () => {
+    it('COLA con fila Q_1 (pendiente) + start Q-1 -> usa Q_1 como displayId, no renombra la fila, warn de alias', async () => {
+      const metaQ1 = path.join(projectsDir, '.trees', 'g360-cli', '.tasks', 'q-1.json');
+      const colaConQ1 = FIXTURE_COLA.replace(
+        '| Q-005 |',
+        '| Q_1 | g360-cli | tests | tarea alias Q | src | - | - | - | pendiente |\n| Q-005 |'
+      );
+      fs.writeFileSync(colaPath, colaConQ1, 'utf8');
+
+      const res = await startTask({
+        workspaceDir: workspace,
+        repo: 'g360-cli',
+        taskId: 'Q-1',
+        env: {},
+      });
+
+      expect(res.exitCode).toBe(0);
+      expect(res.status).toBe('ok');
+      expect(res.action).toBe('created');
+      expect(res.taskId).toBe('q-1');
+      // El displayId es el de la COLA (Q_1), no el alias del input (Q-1)
+      expect(res.displayId).toBe('Q_1');
+
+      // La fila en COLA sigue con el ID Q_1 (no se renombra a Q-1) y pasó a en curso
+      const colaAfter = fs.readFileSync(colaPath, 'utf8');
+      const filaQ1 = colaAfter.split('\n').find((l) => l.startsWith('| Q_1 '));
+      expect(filaQ1).toBeTruthy();
+      expect(filaQ1).toMatch(/\| en curso \|$/);
+      expect(colaAfter.split('\n').find((l) => l.startsWith('| Q-1 '))).toBeUndefined();
+
+      // Los metadatos usan el displayId de la COLA
+      const meta = fs.readJsonSync(metaQ1);
+      expect(meta.displayId).toBe('Q_1');
+      expect(meta.taskId).toBe('q-1');
+
+      // Warning explícito de alias
+      expect(res.warnings.some((w) => /alias/.test(w))).toBe(true);
+      expect(
+        res.warnings.some(
+          (w) => /Q-1/.test(w) && /Q_1/.test(w) && /COLA/.test(w)
+        )
+      ).toBe(true);
+    });
+
+    it('COLA con filas Q_1 y Q-1 -> TaskError de duplicado (assertNoDuplicateColaIds)', async () => {
+      const metaQ1 = path.join(projectsDir, '.trees', 'g360-cli', '.tasks', 'q-1.json');
+      const colaDup = FIXTURE_COLA.replace(
+        '| Q-005 |',
+        '| Q_1 | g360-cli | tests | primera | src | - | - | - | pendiente |\n| Q-005 |'
+      );
+      const colaDup2 = colaDup.replace(
+        '| Q-005 |',
+        '| Q-1 | g360-cli | tests | segunda | src | - | - | - | pendiente |\n| Q-005 |'
+      );
+      fs.writeFileSync(colaPath, colaDup2, 'utf8');
+
+      await expect(
+        startTask({ workspaceDir: workspace, repo: 'g360-cli', taskId: 'Q-1', env: {} })
+      ).rejects.toThrow(/duplicado/i);
+      // No se creó worktree ni metadatos
+      expect(fs.existsSync(metaQ1)).toBe(false);
+      expect(
+        fs.existsSync(path.join(projectsDir, '.trees', 'g360-cli', 'feat', 'q-1-task'))
+      ).toBe(false);
+    });
+
+    it('sin alias: fila Q-1 + input Q-1 (mismo raw) -> sin warning, displayId Q-1', async () => {
+      const metaQ1 = path.join(projectsDir, '.trees', 'g360-cli', '.tasks', 'q-1.json');
+      const colaConQ1 = FIXTURE_COLA.replace(
+        '| Q-005 |',
+        '| Q-1 | g360-cli | tests | tarea sin alias | src | - | - | - | pendiente |\n| Q-005 |'
+      );
+      fs.writeFileSync(colaPath, colaConQ1, 'utf8');
+
+      const res = await startTask({
+        workspaceDir: workspace,
+        repo: 'g360-cli',
+        taskId: 'Q-1',
+        env: {},
+      });
+
+      expect(res.exitCode).toBe(0);
+      expect(res.displayId).toBe('Q-1');
+      expect(res.warnings.some((w) => /alias/.test(w))).toBe(false);
+      const meta = fs.readJsonSync(metaQ1);
+      expect(meta.displayId).toBe('Q-1');
+    });
+
+    it('tarea nueva (sin fila previa) -> sin warning de alias, displayId del input', async () => {
+      // COLA limpio (solo FIXTURE_COLA, sin Q-1), input Q-901 nuevo
+      fs.writeFileSync(colaPath, FIXTURE_COLA, 'utf8');
+      const res = await startTask({
+        workspaceDir: workspace,
+        repo: 'g360-cli',
+        taskId: 'Q-901',
+        env: {},
+      });
+      expect(res.exitCode).toBe(0);
+      expect(res.displayId).toBe('Q-901');
+      expect(res.warnings.some((w) => /alias/.test(w))).toBe(false);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
