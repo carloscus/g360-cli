@@ -22,6 +22,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   WINDOWS_RESERVED_NAMES,
   WORKSPACE_CATALOG_VERSION,
+  PROJECT_NAME_PATTERN,
+  normalizeUrl,
   validateRepoUrl,
 } from '../src/lib/workspace-bootstrap.js';
 
@@ -156,6 +158,12 @@ export function validateRepoName(name) {
   if (WINDOWS_RESERVED_NAMES.includes(base)) {
     return `Nombre "${name}" es un nombre reservado de Windows (${base}).`;
   }
+  if (!PROJECT_NAME_PATTERN.test(name)) {
+    return `Nombre "${name}" no es kebab-case válido (ej. mi-proyecto).`;
+  }
+  if (name.length > 64) {
+    return `Nombre "${name}" excede el largo máximo de 64 caracteres.`;
+  }
   return null;
 }
 
@@ -223,18 +231,19 @@ function compareByName(a, b) {
 
 export function buildCatalog(projectsDir) {
   const repoDirs = listRepoDirs(projectsDir);
-  const seen = new Map();
+  const seenNames = new Map();
+  const seenUrls = new Set();
   const repos = [];
 
   for (const { name, dir } of repoDirs) {
     const nameError = validateRepoName(name);
     if (nameError) throw new Error(nameError);
 
-    const key = name.toLowerCase();
-    if (seen.has(key)) {
-      throw new Error(`Nombre duplicado (case-insensitive): "${seen.get(key)}" y "${name}".`);
+    const nameKey = name.toLowerCase();
+    if (seenNames.has(nameKey)) {
+      throw new Error(`Nombre duplicado (case-insensitive): "${seenNames.get(nameKey)}" y "${name}".`);
     }
-    seen.set(key, name);
+    seenNames.set(nameKey, name);
 
     const remoteRes = runGit(dir, ['remote', '-v']);
     if (remoteRes.status !== 0) {
@@ -250,6 +259,15 @@ export function buildCatalog(projectsDir) {
     }
     const urlError = validateRepoUrl(url);
     if (urlError) throw new Error('Repo "' + name + '": ' + urlError);
+
+    // Unicidad de URL normalizada (host minúscula + ruta sin .git/slashes;
+    // transporte y usuario no cuentan). Normaliza tras validateRepoUrl para no
+    // filtrar credenciales ni usar URLs inválidas.
+    const urlKey = normalizeUrl(url);
+    if (seenUrls.has(urlKey)) {
+      throw new Error(`URL duplicada (normalizada): "${url}".`);
+    }
+    seenUrls.add(urlKey);
 
     const branch = resolveLocalBranch(dir);
     repos.push({ name, url, branch });

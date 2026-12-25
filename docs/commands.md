@@ -1560,7 +1560,7 @@ de verdad de repositorios actualizada sin consultar GitHub.
 |--------|-------------|
 | `0` | OK: output escrito (sin `--check`) o output idéntico al esperado (`--check`). |
 | `1` | `--check`: el output difiere o no existe. |
-| `2` | Error de uso (opción desconocida, falta `--projects` o `--output`), error de validación (nombre reservado de Windows, URL inválida, nombre duplicado case-insensitive), directorio de proyectos inexistente, o fallo de escritura atómica. |
+| `2` | Error de uso (opción desconocida, falta `--projects` o `--output`), error de validación (nombre reservado de Windows, nombre fuera de kebab-case, nombre > 64 caracteres, URL inválida, nombre duplicado case-insensitive, URL duplicada normalizada), directorio de proyectos inexistente, o fallo de escritura atómica. |
 
 **Comportamiento SKIP:**
 

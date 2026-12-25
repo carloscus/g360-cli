@@ -6,18 +6,18 @@
  * (init -b main, remote add origin) bajo directorios temporales. Invocan el
  * script vía `node scripts/seed-workspace-catalog.mjs` y verifican códigos de
  * salida, stdout/stderr y archivos generados (contrato real de argv/exit codes
- * del entrypoint vía subprocess con `spawnSync`, complementario a las pruebas
- * de función sobre `buildCatalog` y utilidades).
+ * del entrypoint vía subprocess con `spawnSync`), complementario a las pruebas
+ * de función de `validateRepoName`/`parseArgs` y utilidades.
  *
  * Nunca leen el directorio `projects/` del ecosistema ni usan rutas absolutas
  * de la máquina del agente (sin `C:\Users` en código).
  *
- * Nota de plataforma (Windows): en Windows el sistema de archivos es
- * case-insensitive y no permite crear directorios con nombres reservados
- * (CON, PRN, ...). Por eso los escenarios "dos dirs con nombres que difieren
- * solo en mayúsculas" y "directorio reservado CON" se verifican comprobando
- * la limitación del FS de Windows, que es la causa real por la que el seed
- * los rechaza en sistemas donde sí son creables.
+ * Nota de plataforma (Windows): Node/libuv moderno (prefijo \\?\ long-path)
+ * SÍ puede crear un directorio llamado CON incluso en Windows, pero `git init`
+ * dentro de ese dir falla porque CON es un dispositivo reservado del SO (no se
+ * crea .git). Eso es la causa raíz por la que el seed nunca lo trata como repo:
+ * se excluye por no tener .git. En sistemas donde sí se puede crear, el seed lo
+ * rechaza porque `validateRepoName` devuelve 'reservado'.
  *
  * Reglas del repo (AGENTS.md):
  * - fs.mkdtemp en beforeEach + fs.remove en afterEach.
@@ -120,6 +120,55 @@ function directorioConGitSymlink(dirName) {
 }
 
 // ---------------------------------------------------------------------------
+// validateRepoName (función pura, vía subprocess)
+// ---------------------------------------------------------------------------
+// Nota: no se puede `import { validateRepoName } from './seed-workspace-catalog.mjs'`
+// porque vitest no resuelve importaciones desde `.mjs` en este stack (SyntaxError
+// al transformar). Se usa `node --input-type=module -e` para invocar la función
+// exportada del script y verificar su comportamiento puro, sin red ni writes.
+
+const SEED_URL = 'file:///' + path.join(process.cwd(), 'scripts', 'seed-workspace-catalog.mjs').replace(/\\/g, '/');
+
+function invokeValidateRepoName(nombre) {
+  const script = `import { validateRepoName } from '${SEED_URL}';\nconsole.log(JSON.stringify(validateRepoName(${JSON.stringify(nombre)})));`;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    shell: false,
+  });
+  if (res.status !== 0) throw new Error(`validateRepoName subprocess falló: ${res.stderr || res.stdout}`);
+  return JSON.parse(res.stdout.trim());
+}
+
+describe('seed: validateRepoName (función pura)', () => {
+  it('reservados Windows (CON/con/aux.txt) => mensaje con "reservado"', () => {
+    for (const nombre of ['CON', 'con', 'aux.txt']) {
+      const err = invokeValidateRepoName(nombre);
+      expect(err).toContain('reservado');
+    }
+  });
+
+  it('nombres kebab-case válidos => null', () => {
+    expect(invokeValidateRepoName('g360-cli')).toBeNull();
+    expect(invokeValidateRepoName('g360-MtcCheck')).toBeNull();
+  });
+
+  it('nombre con guion bajo => mensaje de kebab-case', () => {
+    const err = invokeValidateRepoName('mi_repo');
+    expect(err).toContain('no es kebab-case válido');
+  });
+
+  it('nombre de 65 caracteres => mensaje de largo máximo 64', () => {
+    const err = invokeValidateRepoName('a'.repeat(65));
+    expect(err).toContain('64');
+  });
+
+  it('nombre con espacios laterales => rechazado', () => {
+    const err = invokeValidateRepoName(' con ');
+    expect(err).not.toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // parseArgs y errores de uso (vía main)
 // ---------------------------------------------------------------------------
 
@@ -145,6 +194,41 @@ describe('seed: parseArgs y errores de uso (vía main)', () => {
     ]);
     expect(res.status).toBe(2);
     expect(res.stderr).toContain('no existe');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// parseArgs (función pura, vía subprocess)
+// ---------------------------------------------------------------------------
+// Se invoca parseArgs exportada del .mjs vía subprocess para evitar la
+// importación estática de `.mjs` que vitest no resuelve en este stack.
+
+function invokeParseArgs(argv) {
+  const argsJson = JSON.stringify(argv);
+  const script = `import { parseArgs } from '${SEED_URL}';\nconsole.log(JSON.stringify(parseArgs(${argsJson})));`;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    shell: false,
+  });
+  if (res.status !== 0) throw new Error(`parseArgs subprocess falló: ${res.stderr || res.stdout}`);
+  return JSON.parse(res.stdout.trim());
+}
+
+describe('seed: parseArgs (función pura)', () => {
+  it('--flag=valor forma larga => proyectos/output/check', () => {
+    expect(invokeParseArgs(['--projects=p', '--output=o', '--check'])).toEqual({
+      projects: 'p',
+      output: 'o',
+      check: true,
+    });
+  });
+
+  it('--flag valor forma separada => check false por defecto', () => {
+    expect(invokeParseArgs(['--projects', 'p', '--output', 'o'])).toEqual({
+      projects: 'p',
+      output: 'o',
+      check: false,
+    });
   });
 });
 
@@ -210,12 +294,11 @@ describe('seed: buildCatalog sobre fixtures reales', () => {
 // ---------------------------------------------------------------------------
 
 describe('seed: escenarios de nombre reservado y duplicado (Windows FS)', () => {
-  it('nombre reservado Windows (CON): el SO/git lo trata como reservado', () => {
-    // Node/libuv moderno (prefijo \\?\ long-path) puede crear un dir llamado
+  it('nombre reservado Windows (CON): comportamiento según plataforma', () => {
+    // Node/libuv moderno (prefijo \\?\ long-path) SÍ puede crear un dir llamado
     // CON incluso en Windows, pero `git init` dentro de ese dir falla porque
-    // CON es un dispositivo reservado del SO (no se crea .git). Eso es la
-    // causa raíz por la que el seed nunca lo trata como repo; en sistemas
-    // donde sí se puede crear, validateRepoName lo rechaza con 'reservado'.
+    // CON es un dispositivo reservado del SO (no se crea .git). En POSIX, git
+    // init funciona y validateRepoName lo rechaza con 'reservado'.
     let sePudoCrear = false;
     try {
       fs.ensureDirSync(path.join(tmp, 'CON'));
@@ -225,11 +308,25 @@ describe('seed: escenarios de nombre reservado y duplicado (Windows FS)', () => 
     }
     const conDir = path.join(tmp, 'CON');
     const gitInit = spawnSync('git', ['init', '-q'], { cwd: conDir, encoding: 'utf8' });
-    // En Windows, git no puede inicializar un repo en CON (reservado del SO).
-    expect(gitInit.status).not.toBe(0);
-    // Si se creó el dir, confirma que no queda .git (no es repo tratable).
-    if (sePudoCrear) {
-      expect(fs.existsSync(path.join(conDir, '.git'))).toBe(false);
+
+    if (gitInit.status === 0) {
+      // POSIX: git init funcionó -> el seed lo trata como repo y validateRepoName
+      // lo rechaza con 'reservado' (exit 2).
+      initRealRepo(conDir, 'https://github.com/carloscus/con.git');
+      const res = runSeed(['--projects', tmp, '--output', outputPath()]);
+      expect(res.status).toBe(2);
+      expect(res.stderr).toContain('reservado');
+    } else {
+      // Windows: git no puede inicializar en CON (reservado del SO); no queda
+      // .git, así que el seed no lo trata como repo (no hay entrada en el
+      // catálogo, exit 0).
+      expect(gitInit.status).not.toBe(0);
+      if (sePudoCrear) {
+        expect(fs.existsSync(path.join(conDir, '.git'))).toBe(false);
+      }
+      const res = runSeed(['--projects', tmp, '--output', outputPath()]);
+      expect(res.status).toBe(0);
+      expect(JSON.parse(fs.readFileSync(outputPath(), 'utf8')).repos.length).toBe(0);
     }
   });
 
@@ -250,9 +347,47 @@ describe('seed: escenarios de nombre reservado y duplicado (Windows FS)', () => 
       // Windows (case-insensitive): una sola entrada. La dedup case-insensitive
       // de buildCatalog es código defensivo cross-platform; no es alcanzable
       // por fixtures en Windows porque el FS colapsa 'Repo'/'repo'. El gate
-      // validate-assets y bootstrap la cubren a nivel de catálogo.
+      // validate-assets (JSON Schema) NO puede expresar unicidad
+      // case-insensitive; quien la cubre es bootstrap (validateRepoList) y ahora
+      // también buildCatalog del seed (ver tests de nombre duplicado vía
+      // subprocess más abajo).
       expect(entradas.length).toBe(1);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// H-04: validación reforzada de buildCatalog (vía subprocess, fixtures reales)
+// ---------------------------------------------------------------------------
+
+describe('seed: H-04 validación reforzada de nombres y URLs (vía subprocess)', () => {
+  it('directorio "mi_repo" con origen válido => exit 2 y stderr con "kebab"', () => {
+    initRealRepo(path.join(tmp, 'mi_repo'), 'https://github.com/carloscus/mi-repo.git');
+    const res = runSeed(['--projects', tmp, '--output', outputPath()]);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('kebab');
+  });
+
+  it('directorio de 65 caracteres con origen válido => exit 2 y stderr con "64"', () => {
+    const nombreLargo = 'a'.repeat(65);
+    initRealRepo(path.join(tmp, nombreLargo), 'https://github.com/carloscus/a-repo.git');
+    const res = runSeed(['--projects', tmp, '--output', outputPath()]);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('64');
+  });
+
+  it('mismo repo, transporte distinto (https vs scp) => exit 2 y stderr con "URL duplicada"', () => {
+    initRealRepo(
+      path.join(tmp, 'repo-a'),
+      'https://github.com/carloscus/dup.git',
+    );
+    initRealRepo(
+      path.join(tmp, 'repo-b'),
+      'git@github.com:carloscus/dup.git',
+    );
+    const res = runSeed(['--projects', tmp, '--output', outputPath()]);
+    expect(res.status).toBe(2);
+    expect(res.stderr).toContain('URL duplicada');
   });
 });
 
