@@ -91,32 +91,7 @@
         "required": ["version"]
       },
       "then": {
-        "required": ["repos"],
-        "properties": {
-          "repos": {
-            "type": "array",
-            "maxItems": 200,
-            "items": {
-              "type": "object",
-              "required": ["name", "url"],
-              "additionalProperties": false,
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$",
-                  "maxLength": 64
-                },
-                "url": {
-                  "type": "string"
-                },
-                "branch": {
-                  "type": "string",
-                  "maxLength": 64
-                }
-              }
-            }
-          }
-        }
+        "required": ["repos"]
       }
     }
   ]

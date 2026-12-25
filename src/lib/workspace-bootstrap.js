@@ -1609,14 +1609,24 @@ export async function bootstrap(opts = {}) {
   const catalogPath = path.join(targetDir, WORKSPACE_CATALOG_NAME);
   const warnings = [];
 
-  // Paso 0: resolver la fuente de repos (Q-028d-2). workspace.json v2, si existe,
+  // Paso 0: raíz destino sin symlinks/junction (ADV-105). Se valida ANTES de
+  // leer workspace.json para no leer el manifiesto a través de una ruta con
+  // symlink/junction (foco Windows: junctions). Luego sigue el orden actual:
+  // source -> herramientas -> catálogo.
+  try {
+    assertNoSymlinkComponents(targetDir);
+  } catch (err) {
+    return errorResult(warnings, err.message);
+  }
+
+  // Paso 1: resolver la fuente de repos (Q-028d-2). workspace.json v2, si existe,
   // es fuente exclusiva y tiene precedencia sobre el catálogo. Este paso va
   // ANTES del chequeo de herramientas para que el manifest inválido se reporte
   // antes que "herramientas ausentes" (F-20, preserva precedencia de mensajes).
   const source = await resolveWorkspaceSource(targetDir, warnings);
   if (source.result) return source.result;
 
-  // Paso 1: herramientas duras (ADV-115, ADV-116) — git y node son duros.
+  // Paso 2: herramientas duras (ADV-115, ADV-116) — git y node son duros.
   const tools = await checkHardTools(probeTool);
   warnings.push(...tools.warnings);
   if (!tools.ok) {
@@ -1624,13 +1634,6 @@ export async function bootstrap(opts = {}) {
       warnings,
       `Herramientas requeridas ausentes: ${tools.missing.join(', ')}. Instálelas y reintente.`
     );
-  }
-
-  // Paso 2: raíz destino sin symlinks/junction (ADV-105).
-  try {
-    assertNoSymlinkComponents(targetDir);
-  } catch (err) {
-    return errorResult(warnings, err.message);
   }
 
   // Paso 3: obtener la lista de repos (ADV-110).

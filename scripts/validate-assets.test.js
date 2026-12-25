@@ -196,7 +196,7 @@ describe('scripts/validate-assets', () => {
   it('sale con exit 1 cuando workspace.json no cumple el schema (ADV-011)', async () => {
     const wsPath = path.join(tmpRoot, 'src/assets/workspace', 'workspace.json');
     const ws = fs.readJsonSync(wsPath);
-    ws.version = 99; // invalido: debe ser 1
+    ws.version = 99; // invalido: version 99 fuera de enum [1,2]
     fs.writeJsonSync(wsPath, ws, { spaces: 2 });
     const { code, err } = await runValidate(tmpRoot);
     expect(code).toBe(1);

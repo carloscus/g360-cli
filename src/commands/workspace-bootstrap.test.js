@@ -1789,4 +1789,23 @@ describe('assets: workspace.catalog.json ejemplo', () => {
       new RegExp(schema.properties.repos.items.properties.name.pattern).test('g360-MtcCheck'),
     ).toBe(true);
   });
+
+  it('patrón de name de repo sin drift: schemas == PROJECT_NAME_PATTERN', () => {
+    // Contrato replicado en 3 sitios (workspace-schema.json,
+    // workspace-catalog-schema.json y PROJECT_NAME_PATTERN). Un $ref cross-file
+    // se descartó (requiere registrar 2 schemas en cada compilador AJV), así que
+    // este test es el guarda contra drift: falla si alguien cambia uno solo.
+    const wsSchema = fs.readJsonSync(
+      path.join(process.cwd(), 'src', 'schemas', 'workspace-schema.json'),
+    );
+    const catSchema = fs.readJsonSync(
+      path.join(process.cwd(), 'src', 'schemas', 'workspace-catalog-schema.json'),
+    );
+    const wsPattern = wsSchema.properties.repos.items.properties.name.pattern;
+    const catPattern = catSchema.properties.repos.items.properties.name.pattern;
+    expect(wsPattern).toBe(catPattern);
+    expect(catPattern).toBe(PROJECT_NAME_PATTERN.source);
+    expect(wsSchema.properties.repos.items.properties.name.maxLength).toBe(64);
+    expect(catSchema.properties.repos.items.properties.name.maxLength).toBe(64);
+  });
 });
