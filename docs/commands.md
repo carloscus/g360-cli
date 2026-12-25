@@ -1702,7 +1702,8 @@ projects/.trees/<repo>/.tasks/<task-id>.json        metadatos (fuera de todo wor
   create --cwd`); reporta estado `opened` o `degraded` con `reason`. No cierra
   ni mueve tabs existentes; preservar el foco depende de la capacidad de Herdr.
   Cualquier fallo de Herdr agrega un warning y **nunca** convierte el éxito
-  local en fallo (exit 0).
+  local en fallo (exit 0). El timeout de `options.timeoutMs` se clampe a <=3s
+  y el adaptador nunca lanza.
 - **Resultado de `task status`:** `{status, entries, summary, exitCode}` (más
   `workspaceDir`, `colaPath`, `repos`, `worktrees`, `tasks`, `colaEnCurso`,
   `discrepancies`). `entries` es el array de worktrees con

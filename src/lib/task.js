@@ -1380,15 +1380,34 @@ function herdrProbeFailureReason(res, label) {
 export async function defaultHerdrAdapter(ctx, options = {}) {
   const runChild =
     typeof options.runChild === 'function' ? options.runChild : runChildProcess;
+  // El contrato es presupuesto total <=3s. Un override mayor no puede romperlo:
+  // si options.timeoutMs es finito y >0, se clampea a TASK_HERDR_TIMEOUT_MS;
+  // en caso contrario se usa el default.
   const timeoutMs =
     Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
-      ? options.timeoutMs
+      ? Math.min(options.timeoutMs, TASK_HERDR_TIMEOUT_MS)
       : TASK_HERDR_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
+
+  // Envuelve runChild para que nunca lance: un rechazo (throw) se convierte en
+  // un resultado degradado ({code: null, error}) que el flujo ya maneja, sin
+  // romper el contrato "defaultHerdrAdapter nunca lanza".
+  async function safeRunChild(cmd, args, tm) {
+    try {
+      return await runChild(cmd, args, tm);
+    } catch (err) {
+      return {
+        code: null,
+        stdout: '',
+        stderr: err && err.message ? String(err.message) : String(err),
+        error: err || new Error(String(err)),
+      };
+    }
+  }
   const probeBudget = Math.min(1000, timeoutMs);
   const degraded = (reason) => ({ ok: false, state: 'degraded', degraded: true, reason });
 
-  const availability = await runChild('herdr', ['--version'], probeBudget);
+  const availability = await safeRunChild('herdr', ['--version'], probeBudget);
   if (availability.error || availability.code !== 0) {
     return degraded(`Herdr no disponible: ${herdrProbeFailureReason(availability, '--version')}`);
   }
@@ -1396,7 +1415,7 @@ export async function defaultHerdrAdapter(ctx, options = {}) {
   if (remainingForCapability <= 0) {
     return degraded('timeout de sondeo Herdr (<=3s)');
   }
-  const capability = await runChild(
+  const capability = await safeRunChild(
     'herdr',
     ['workspace', 'create', '--help'],
     Math.min(1000, remainingForCapability)
@@ -1415,7 +1434,7 @@ export async function defaultHerdrAdapter(ctx, options = {}) {
   if (remainingForOpen <= 0) {
     return degraded('timeout de sondeo Herdr (<=3s)');
   }
-  const open = await runChild(
+  const open = await safeRunChild(
     'herdr',
     ['workspace', 'create', '--cwd', ctx.worktreeDir, '--label', `g360/${ctx.repo}`],
     remainingForOpen
