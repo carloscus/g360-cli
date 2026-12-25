@@ -52,6 +52,7 @@ import fsNative from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { validateWorkspaceManifest } from './workspace-manifest.js';
 
 // ---------------------------------------------------------------------------
 // Constantes
@@ -400,40 +401,6 @@ export function verifyRepoDirectoryOnDisk(projectsDir, repo) {
   return path.resolve(repoDir);
 }
 
-const WORKSPACE_MANIFEST_ALLOWED_KEYS = [
-  'version',
-  'name',
-  'remote',
-  'createdAt',
-  'updatedAt',
-  'allowlist',
-  'assets',
-];
-
-/**
- * Validación liviana de workspace.json v1 (espejo de workspace-schema.json:
- * version=1, name kebab-case, remote string, sin propiedades extra).
- * @param {*} data
- * @returns {{valid:boolean, errors:string[]}}
- */
-function validateWorkspaceManifestV1(data) {
-  const errors = [];
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return { valid: false, errors: ['debe ser un objeto JSON'] };
-  }
-  if (data.version !== 1) errors.push('version debe ser 1');
-  if (typeof data.name !== 'string' || !REPO_NAME_PATTERN.test(data.name)) {
-    errors.push('name debe ser kebab-case en minúsculas');
-  }
-  if (typeof data.remote !== 'string') errors.push('remote debe ser string (puede ser vacío)');
-  for (const key of Object.keys(data)) {
-    if (!WORKSPACE_MANIFEST_ALLOWED_KEYS.includes(key)) {
-      errors.push(`propiedad no permitida: ${key}`);
-    }
-  }
-  return { valid: errors.length === 0, errors };
-}
-
 /**
  * Resuelve la raíz del workspace ascendiendo desde `startDir` hasta encontrar
  * un `workspace.json` v1 válido y no symlink. Rechaza symlink/junction en
@@ -485,10 +452,10 @@ export function resolveWorkspace(startDir) {
       } catch (err) {
         throw new TaskError(`workspace.json no es JSON válido en "${manifestPath}": ${err.message}`);
       }
-      const validation = validateWorkspaceManifestV1(data);
+      const validation = validateWorkspaceManifest(data);
       if (!validation.valid) {
         throw new TaskError(
-          `workspace.json inválido (v1) en "${manifestPath}": ${validation.errors.join('; ')}. ` +
+          `workspace.json inválido (v1 o v2) en "${manifestPath}": ${validation.errors.join('; ')}. ` +
             'Corregilo o corré "g360 workspace init".'
         );
       }
@@ -499,7 +466,7 @@ export function resolveWorkspace(startDir) {
     current = parent;
   }
   throw new TaskError(
-    `No se encontró workspace.json v1 válido ascendiendo desde "${start}". ` +
+    `No se encontró workspace.json v1 o v2 válido ascendiendo desde "${start}". ` +
       'Corré "g360 workspace init" o pasá --dir apuntando a un workspace G360.'
   );
 }

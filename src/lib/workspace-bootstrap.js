@@ -20,6 +20,11 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { autonomyAuditor } from './autonomy-auditor.js';
+import {
+  validateWorkspaceManifest,
+  WORKSPACE_MANIFEST_NAME,
+  WORKSPACE_MANIFEST_VERSION,
+} from './workspace-manifest.js';
 
 // ---------------------------------------------------------------------------
 // Constantes
@@ -698,6 +703,27 @@ function validateCatalogEntry(repo, idx, seenNames, seenUrls, errors) {
 }
 
 /**
+ * Valida una lista de repos[] con el mismo contrato del catálogo (name kebab
+ * con mayúsculas via PROJECT_NAME_PATTERN, reservados Windows rechazados, url
+ * validada, unicidad case-insensitive + URL normalizada, branch metadata).
+ * Reutiliza validateCatalogEntry (firma/mensajes/reutilización; no se duplica).
+ * Exportado para tests (Q-028d-2).
+ * @param {Array} repos
+ * @param {string[]} errors
+ */
+export function validateRepoList(repos, errors) {
+  if (!Array.isArray(repos)) {
+    errors.push('repos debe ser un array.');
+    return;
+  }
+  const seenNames = new Set();
+  const seenUrls = new Set();
+  for (const [i, repo] of repos.entries()) {
+    validateCatalogEntry(repo, `repos[${i}]`, seenNames, seenUrls, errors);
+  }
+}
+
+/**
  * Lee y valida el catálogo completo antes de cualquier escritura.
  * Devuelve { valid, repos, errors, sizeBytes } sin lanzar TypeError ante
  * formas inesperadas (JSON null, repos:[null], etc.).
@@ -726,11 +752,8 @@ async function loadAndValidateCatalog(catalogPath) {
 
   // Validación estructurada en código (no solo schema): unicidad de name y url
   // normalizada, URLs válidas, nombres válidos (ADV-113, ADV-104, ADV-111, ADV-112).
-  const seenNames = new Set();
-  const seenUrls = new Set();
-  for (const [i, repo] of read.data.repos.entries()) {
-    validateCatalogEntry(repo, `repos[${i}]`, seenNames, seenUrls, errors);
-  }
+  // Reutiliza validateRepoList (mismo loop, mismos prefijos repos[i], Sets internos).
+  validateRepoList(read.data.repos, errors);
 
   if (errors.length > 0) {
     return invalidCatalog(errors, sizeBytes);
@@ -1290,10 +1313,13 @@ function summarizeEntries(entries) {
  * @property {Object} summary - contadores separados
  * @property {number} exitCode - 0 o 2
  * @property {Array} warnings - avisos informativos
+ * @property {boolean} [manifestError] - true si el error proviene de la resolución
+ *   de fuente/manifiesto (JSON roto, schema inválido, v2 con repos mal formado,
+ *   symlink); bootstrapAction lo imprime por el camino ❌ Error:.
  */
 
 /** Resultado de error de bootstrap con el shape estable. */
-function errorResult(warnings, messages, entries = [], summary = emptySummary()) {
+function errorResult(warnings, messages, entries = [], summary = emptySummary(), opts = {}) {
   const extra = Array.isArray(messages) ? messages : [messages];
   return {
     status: 'error',
@@ -1301,6 +1327,7 @@ function errorResult(warnings, messages, entries = [], summary = emptySummary())
     summary,
     exitCode: 2,
     warnings: [...warnings, ...extra],
+    ...(opts.manifestError ? { manifestError: true } : {}),
   };
 }
 
@@ -1391,6 +1418,124 @@ function prepareProjectsDir(projectsDir, planEntries, warnings) {
 }
 
 /**
+ * Resuelve la fuente de repos para bootstrap (Q-028d-2):
+ * - workspace.json ausente → se usa el catálogo como hoy.
+ * - workspace.json presente: lstat (sin seguir symlinks). symlink/junction o
+ *   no-archivo → error estructurado (fail-loud).
+ * - Presente: leer + JSON.parse (BOM-tolerante). JSON roto → error exit 2.
+ *   validar contra validateWorkspaceManifest; inválido → error exit 2.
+ * - version 1 → catálogo como hoy.
+ * - version 2 → fuente exclusiva; validar repos[] con validateRepoList.
+ *   El catálogo NO se lee ni valida: solo se comprueba su existencia con
+ *   lstat/existsSync. Avisos de precedencia en `warnings`.
+ * Los errores se devuelven como errorResult ESTRICTO (manifestError: true) para
+ * que bootstrapAction los imprima por el camino ❌ Error: (F-16).
+ * @param {string} targetDir
+ * @param {string[]} warnings
+ * @returns {Promise<{repos?:Array|null, source:'catalog'|'manifest-v2'|'none', result?:BootstrapResult}>}
+ */
+async function resolveWorkspaceSource(targetDir, warnings) {
+  const wsPath = path.join(targetDir, WORKSPACE_MANIFEST_NAME);
+  let wsStat;
+  try {
+    wsStat = fsNative.lstatSync(wsPath);
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      // Sin manifest: continuar con el catálogo como hoy.
+      return { repos: null, source: 'catalog' };
+    }
+    return {
+      result: errorResult(
+        warnings,
+        `No se pudo inspeccionar "${WORKSPACE_MANIFEST_NAME}": ${err.message}`,
+        [],
+        emptySummary(),
+        { manifestError: true }
+      ),
+    };
+  }
+  if (wsStat.isSymbolicLink() || !wsStat.isFile()) {
+    return {
+      result: errorResult(
+        warnings,
+        `"${WORKSPACE_MANIFEST_NAME}" es un symlink/junction o no es un archivo regular; se rechaza (fail-loud).`,
+        [],
+        emptySummary(),
+        { manifestError: true }
+      ),
+    };
+  }
+
+  // Leer + parsear (BOM-tolerante como el catálogo).
+  let raw;
+  try {
+    raw = fs.readFileSync(wsPath, 'utf8');
+  } catch (err) {
+    return {
+      result: errorResult(
+        warnings,
+        `No se pudo leer "${WORKSPACE_MANIFEST_NAME}": ${err.message}`,
+        [],
+        emptySummary(),
+        { manifestError: true }
+      ),
+    };
+  }
+  let data;
+  try {
+    data = JSON.parse(raw.replace(/^\uFEFF/, ''));
+  } catch (err) {
+    return {
+      result: errorResult(
+        warnings,
+        `${WORKSPACE_MANIFEST_NAME} no es JSON válido: ${err.message}`,
+        [],
+        emptySummary(),
+        { manifestError: true }
+      ),
+    };
+  }
+
+  const validation = validateWorkspaceManifest(data);
+  if (!validation.valid) {
+    return {
+      result: errorResult(
+        warnings,
+        `${WORKSPACE_MANIFEST_NAME} inválido (v1 o v2): ${validation.errors.join('; ')}`,
+        [],
+        emptySummary(),
+        { manifestError: true }
+      ),
+    };
+  }
+
+  if (data.version === 1) {
+    // v1 → el catálogo sigue siendo la fuente (sin cambios de comportamiento).
+    return { repos: null, source: 'catalog' };
+  }
+
+  // version 2 → fuente exclusiva sobre el catálogo (sin fusión).
+  const repos = Array.isArray(data.repos) ? data.repos : [];
+  const repoErrors = [];
+  validateRepoList(repos, repoErrors);
+  if (repoErrors.length > 0) {
+    return {
+      result: errorResult(warnings, repoErrors, [], emptySummary(), { manifestError: true }),
+    };
+  }
+
+  // El catálogo NO se lee ni valida: solo comprueba su existencia.
+  const catalogPath = path.join(targetDir, WORKSPACE_CATALOG_NAME);
+  const catalogExists = fs.existsSync(catalogPath);
+  if (catalogExists) {
+    warnings.push(`Precedencia: ${WORKSPACE_MANIFEST_NAME} v2 gana; ${WORKSPACE_CATALOG_NAME} ignorado.`);
+  } else {
+    warnings.push(`${WORKSPACE_MANIFEST_NAME} v2 gana: ${repos.length} repos (${WORKSPACE_CATALOG_NAME} no presente).`);
+  }
+  return { repos, source: 'manifest-v2' };
+}
+
+/**
  * Carga y valida el catálogo; devuelve `{ repos }` o `{ result }` (error/ok).
  * Ausente => ok con 0 clones + aviso (guardian), exit 0.
  * @returns {Promise<{repos?:Array, result?:BootstrapResult}>}
@@ -1464,6 +1609,13 @@ export async function bootstrap(opts = {}) {
   const catalogPath = path.join(targetDir, WORKSPACE_CATALOG_NAME);
   const warnings = [];
 
+  // Paso 0: resolver la fuente de repos (Q-028d-2). workspace.json v2, si existe,
+  // es fuente exclusiva y tiene precedencia sobre el catálogo. Este paso va
+  // ANTES del chequeo de herramientas para que el manifest inválido se reporte
+  // antes que "herramientas ausentes" (F-20, preserva precedencia de mensajes).
+  const source = await resolveWorkspaceSource(targetDir, warnings);
+  if (source.result) return source.result;
+
   // Paso 1: herramientas duras (ADV-115, ADV-116) — git y node son duros.
   const tools = await checkHardTools(probeTool);
   warnings.push(...tools.warnings);
@@ -1481,12 +1633,20 @@ export async function bootstrap(opts = {}) {
     return errorResult(warnings, err.message);
   }
 
-  // Paso 3: catálogo (ADV-110).
-  const catalog = await resolveCatalog(targetDir, catalogPath, warnings);
-  if (catalog.result) return catalog.result;
+  // Paso 3: obtener la lista de repos (ADV-110).
+  let repos;
+  if (source.source === 'manifest-v2') {
+    // Fuente exclusiva: workspace.json v2. El catálogo NO se lee ni valida.
+    repos = source.repos;
+  } else {
+    // source === 'catalog': resolver el catálogo como hoy.
+    const catalog = await resolveCatalog(targetDir, catalogPath, warnings);
+    if (catalog.result) return catalog.result;
+    repos = catalog.repos;
+  }
 
   // Paso 4: plan (ADV-107) — planificar antes de escribir/clonar.
-  const planEntries = await planClones(catalog.repos, projectsDir, runGit);
+  const planEntries = await planClones(repos, projectsDir, runGit);
   if (planEntries.some((e) => e.error)) {
     return planErrorResult(planEntries, warnings, dryRun);
   }

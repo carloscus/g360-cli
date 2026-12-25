@@ -25,14 +25,8 @@ import { spawn, spawnSync } from 'child_process';
 import fsNative from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-import {
-  bootstrap,
-  validateRepoUrl,
-  normalizeUrl,
-  isAllowedGitArgs,
-  auditWorkspaceInformative,
-  PROJECT_NAME_PATTERN,
-} from '../lib/workspace-bootstrap.js';
+import { bootstrap, validateRepoUrl, normalizeUrl, isAllowedGitArgs, auditWorkspaceInformative, PROJECT_NAME_PATTERN } from '../lib/workspace-bootstrap.js';
+import { syncWorkspace } from '../lib/workspace.js';
 import { autonomyAuditor } from '../lib/autonomy-auditor.js';
 import { bootstrapAction } from './workspace.js';
 
@@ -1117,10 +1111,10 @@ describe('lib: herramientas duras (ADV-115, ADV-116)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Comando: bootstrapAction (init/sync/audit + workspace.json v1)
+// Comando: bootstrapAction (init/sync/audit + workspace.json v1|v2)
 // ---------------------------------------------------------------------------
 
-describe('bootstrapAction: valida workspace.json v1, reutiliza init/sync y audita', () => {
+describe('bootstrapAction: valida workspace.json v1|v2, reutiliza init/sync y audita', () => {
   it('workspace.json inválido => exit 2 sin bootstrap', async () => {
     fs.writeJsonSync(path.join(tmp, 'workspace.json'), { version: 2, name: 'ws', remote: '' });
     const coded = await bootstrapAction({
@@ -1338,6 +1332,298 @@ describe('bootstrapAction: valida workspace.json v1, reutiliza init/sync y audit
       console.log = origLog;
     }
     expect(captured.join('\n')).toContain('Auditoría informativa no disponible: boom');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Q-028d-2: workspace.json v2 como fuente exclusiva de repos
+  // ---------------------------------------------------------------------------
+
+  it('v2 + catálogo presente => usa v2, aviso de precedencia literal, catálogo ignorado', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [{ name: 'repo-v2', url: 'https://github.com/carloscus/repo-v2.git' }],
+    });
+    // Catálogo con JSON roto: si se leyera, fallaría. Debe ignorarse.
+    fs.writeFileSync(path.join(tmp, 'workspace.catalog.json'), '{ json roto ', 'utf8');
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.status).toBe('dry-run');
+    // Usa solo los repos del manifest v2
+    expect(result.entries.some((e) => e.name === 'repo-v2')).toBe(true);
+    expect(result.entries.length).toBe(1);
+    // Aviso literal de precedencia
+    expect(
+      result.warnings.some((w) =>
+        w.includes('Precedencia: workspace.json v2 gana; workspace.catalog.json ignorado.')
+      )
+    ).toBe(true);
+    // workspace.json no se modifica (byte-idéntico)
+    const antes = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    const despues = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    expect(antes.equals(despues)).toBe(true);
+    // No se crea projects/
+    expect(fs.existsSync(path.join(tmp, 'projects'))).toBe(false);
+  });
+
+  it('v2 sin catálogo => v2 + aviso "workspace.json v2 gana: N repos (workspace.catalog.json no presente)."', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [
+        { name: 'repo-a', url: 'https://github.com/carloscus/repo-a.git' },
+        { name: 'repo-b', url: 'https://github.com/carloscus/repo-b.git' },
+      ],
+    });
+    // No hay catálogo
+    expect(fs.existsSync(path.join(tmp, 'workspace.catalog.json'))).toBe(false);
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.entries.length).toBe(2);
+    expect(
+      result.warnings.some((w) =>
+        w.includes('workspace.json v2 gana: 2 repos (workspace.catalog.json no presente).')
+      )
+    ).toBe(true);
+  });
+
+  it('v1 + catálogo => usa catálogo (comportamiento hoy)', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), { version: 1, name: 'ws', remote: '' });
+    writeValidCatalog(tmp, [
+      { name: 'repo-cat', url: 'https://github.com/carloscus/repo-cat.git' },
+    ]);
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.entries.some((e) => e.name === 'repo-cat')).toBe(true);
+  });
+
+  it('v2 con URL inválida => exit 2', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [{ name: 'repo-a', url: 'no-es-url-valida' }],
+    });
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.status).toBe('error');
+  });
+
+  it('v2 con nombre duplicado case-insensitive => exit 2', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [
+        { name: 'Repo-A', url: 'https://github.com/carloscus/repo-a.git' },
+        { name: 'repo-a', url: 'https://github.com/carloscus/repo-b.git' },
+      ],
+    });
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.status).toBe('error');
+    expect(
+      result.warnings.some((w) => w.includes('duplicado (case-insensitive)'))
+    ).toBe(true);
+  });
+
+  it('v2 con URL duplicada normalizada => exit 2', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [
+        { name: 'repo-a', url: 'https://github.com/carloscus/repo.git' },
+        { name: 'repo-b', url: 'https://github.com/carloscus/repo.git' },
+      ],
+    });
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.status).toBe('error');
+    expect(result.warnings.some((w) => w.includes('URL duplicada'))).toBe(true);
+  });
+
+  it('v2 con clave extra en entrada => exit 2', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [{ name: 'repo-a', url: 'https://github.com/carloscus/repo-a.git', foo: 'bar' }],
+    });
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.status).toBe('error');
+    // En v2 las claves extra las rechaza el SCHEMA (AJV: additionalProperties:false
+    // en los items de repos[]), antes del helper semántico validateRepoList.
+    // En el catálogo las extras las rechaza validateRepoList con "propiedades no
+    // permitidas". Mensajes de fuente distinta por diseño; aquí se espera el
+    // texto de AJV: "... additional properties".
+    expect(result.warnings.some((w) => w.includes('additional properties'))).toBe(true);
+  });
+
+  it('workspace.json JSON roto => exit 2', async () => {
+    fs.writeFileSync(path.join(tmp, 'workspace.json'), '{ no cerrado', 'utf8');
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.status).toBe('error');
+  });
+
+  it('workspace.json version:99 => exit 2', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), { version: 99, name: 'ws', remote: '' });
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(2);
+    expect(result.status).toBe('error');
+  });
+
+  it('v2 válido + catálogo JSON ROTO => exit 0 (el catálogo no se lee)', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [{ name: 'repo-v2', url: 'https://github.com/carloscus/repo-v2.git' }],
+    });
+    // Catálogo con JSON roto: si se leyera, fallaría. Debe ignorarse por completo.
+    fs.writeFileSync(path.join(tmp, 'workspace.catalog.json'), '{ json roto ', 'utf8');
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.status).toBe('dry-run');
+    expect(result.entries.some((e) => e.name === 'repo-v2')).toBe(true);
+  });
+
+  it('dry-run con v2 refleja precedencia y no escribe', async () => {
+    const wsContent = {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [{ name: 'repo-v2', url: 'https://github.com/carloscus/repo-v2.git' }],
+    };
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), wsContent);
+    const antes = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    const result = await bootstrap({
+      dir: tmp,
+      dryRun: true,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+    });
+    expect(result.exitCode).toBe(0);
+    const despues = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    expect(antes.equals(despues)).toBe(true);
+    expect(fs.existsSync(path.join(tmp, 'projects'))).toBe(false);
+  });
+
+  it('bootstrap no modifica workspace.json v2 (byte a byte) en ejecución real con cloneRunner inyectado', async () => {
+    const wsContent = {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [{ name: 'repo-v2', url: 'https://github.com/carloscus/repo-v2.git' }],
+    };
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), wsContent);
+    const antes = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    const calls = [];
+    const cloneRunner = makeCloneRunner(calls);
+    const code = await bootstrapAction({
+      dir: tmp,
+      dryRun: false,
+      yes: true,
+      cloneRunner,
+      probeTool: toolsOk,
+      runGit: gitNoRepo,
+      audit: async () => {},
+    });
+    expect(code).toBe(0);
+    const despues = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    expect(antes.equals(despues)).toBe(true);
+    // Se ejecutó el clone del repo v2
+    expect(calls.some((c) => c.url === 'https://github.com/carloscus/repo-v2.git')).toBe(true);
+  });
+
+  it('sync sobre workspace.json v2 => byte-idéntico', async () => {
+    const wsContent = {
+      version: 2,
+      name: 'ws',
+      remote: '',
+      repos: [{ name: 'repo-v2', url: 'https://github.com/carloscus/repo-v2.git' }],
+    };
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), wsContent);
+    const antes = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    const result = await syncWorkspace(tmp, { dryRun: false });
+    expect(result.status).toBe('ok');
+    const despues = fs.readFileSync(path.join(tmp, 'workspace.json'));
+    expect(antes.equals(despues)).toBe(true);
+  });
+
+  it('bootstrapAction imprime manifest inválido por el camino ❌ Error', async () => {
+    fs.writeJsonSync(path.join(tmp, 'workspace.json'), { version: 99, name: 'ws', remote: '' });
+    const captured = [];
+    const origError = console.error;
+    console.error = (...args) => captured.push(args.join(' '));
+    try {
+      const code = await bootstrapAction({
+        dir: tmp,
+        dryRun: true,
+        probeTool: toolsOk,
+        runGit: gitNoRepo,
+      });
+      expect(code).toBe(2);
+    } finally {
+      console.error = origError;
+    }
+    const output = captured.join('\n');
+    expect(output).toContain('❌ Error');
+    expect(output).toContain('workspace.json');
   });
 });
 

@@ -146,39 +146,6 @@ function printCloneEntry(entry) {
 }
 
 /**
- * Valida el workspace.json existente (v1) si está presente. Nunca lo modifica:
- * si falta o es inválido, bootstrap no debe avanzar.
- * @param {string} targetDir
- * @returns {{ok:boolean, error:string|null}}
- */
-function validateExistingWorkspaceManifest(targetDir) {
-  const wsPath = path.join(targetDir, 'workspace.json');
-  let stat;
-  try {
-    // lstat (no stat): si workspace.json es symlink/junction no se sigue el
-    // enlace antes de leer el manifiesto.
-    stat = fs.lstatSync(wsPath);
-  } catch (err) {
-    if (err && err.code === 'ENOENT') return { ok: true, error: null };
-    return { ok: false, error: `No se pudo inspeccionar workspace.json: ${err.message}` };
-  }
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    return { ok: false, error: 'workspace.json es symlink/junction, no se sigue' };
-  }
-  let data;
-  try {
-    data = fs.readJsonSync(wsPath);
-  } catch (err) {
-    return { ok: false, error: `workspace.json no es JSON válido: ${err.message}` };
-  }
-  const result = validateWorkspaceManifest(data);
-  if (!result.valid) {
-    return { ok: false, error: `workspace.json inválido (v1): ${result.errors.join('; ')}` };
-  }
-  return { ok: true, error: null };
-}
-
-/**
  * Elige un nombre kebab-case válido para initWorkspace a partir del basename
  * del directorio destino; si no cumple el patrón, usa "workspace".
  * @param {string} targetDir
@@ -374,13 +341,6 @@ export async function bootstrapAction(options = {}) {
   const targetDir = resolveDir(dir);
 
   try {
-    // Precondición: si ya existe workspace.json, debe ser v1 válido.
-    const manifestCheck = validateExistingWorkspaceManifest(targetDir);
-    if (!manifestCheck.ok) {
-      console.error(chalk.red(`\n❌ Error: ${manifestCheck.error}\n`));
-      return 2;
-    }
-
     const isTTY = options.isTTY !== undefined
       ? Boolean(options.isTTY)
       : Boolean(process.stdin.isTTY);
@@ -398,6 +358,17 @@ export async function bootstrapAction(options = {}) {
       isTTY,
       confirm,
     });
+
+    // [DECISIÓN F-16] Los errores de manifest/versión/resolución de fuente se
+    // devuelven desde bootstrap() como errorResult ESTRICTO con
+    // manifestError: true. Se imprimen por el camino de hoy (❌ Error: en
+    // stderr, return 2) ANTES de presentBootstrapResult, preservando la
+    // precedencia de mensajes (manifest inválido antes que "herramientas
+    // ausentes" y que ⚠️ de presentBootstrapResult).
+    if (result.exitCode === 2 && result.manifestError) {
+      console.error(chalk.red(`\n❌ Error: ${result.warnings.join('; ')}\n`));
+      return 2;
+    }
 
     let wsPlan = null;
     let wsResult = null;

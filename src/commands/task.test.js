@@ -227,6 +227,48 @@ describe('resolución de workspace', () => {
     }
   });
 
+  it('resolveWorkspace acepta workspace.json v2 con repos[] válido', async () => {
+    const v2 = fs.mkdtempSync(path.join(os.tmpdir(), 'g360-task-v2-'));
+    try {
+      fs.ensureDirSync(path.join(v2, 'projects', '.trees'));
+      fs.writeFileSync(path.join(v2, 'projects', 'COLA.md'), FIXTURE_COLA, 'utf8');
+      fs.writeJsonSync(path.join(v2, 'workspace.json'), {
+        version: 2,
+        name: 'mi-workspace',
+        remote: '',
+        repos: [
+          { name: 'repo-a', url: 'https://github.com/carloscus/repo-a.git' },
+          { name: 'Repo-B', url: 'git@github.com:carloscus/repo-b.git', branch: 'main' },
+        ],
+      });
+      const res = await statusTask({ workspaceDir: v2 });
+      expect(res.exitCode).toBe(0);
+      expect(normPath(res.workspaceDir)).toBe(normPath(v2));
+    } finally {
+      await fs.remove(v2);
+    }
+  });
+
+  it('task rechaza v2 sin repos[] => TaskError (workspace.json inválido)', async () => {
+    const badV2 = fs.mkdtempSync(path.join(os.tmpdir(), 'g360-task-badv2-'));
+    try {
+      fs.ensureDirSync(path.join(badV2, 'projects', '.trees'));
+      fs.writeFileSync(path.join(badV2, 'projects', 'COLA.md'), FIXTURE_COLA, 'utf8');
+      fs.writeJsonSync(path.join(badV2, 'workspace.json'), {
+        version: 2,
+        name: 'mi-workspace',
+        remote: '',
+        // v2 requiere repos[]: su ausencia invalida el manifiesto
+      });
+      await expect(statusTask({ workspaceDir: badV2 })).rejects.toThrow(/workspace\.json inválido/i);
+      await expect(
+        startTask({ workspaceDir: badV2, repo: 'repo-a', taskId: 'Q-1', env: {} })
+      ).rejects.toThrow(/workspace\.json inválido/i);
+    } finally {
+      await fs.remove(badV2);
+    }
+  });
+
   it('rechaza symlink/junction en componentes padre de --dir', async () => {
     const link = path.join(tmp, 'link-workspace');
     fs.symlinkSync(workspace, link, process.platform === 'win32' ? 'junction' : 'dir');

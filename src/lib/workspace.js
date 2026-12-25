@@ -41,7 +41,9 @@ import fs from 'fs-extra';
 import fsNative from 'node:fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import Ajv2020 from 'ajv/dist/2020.js';
+import { validateWorkspaceManifest } from './workspace-manifest.js';
+
+export { validateWorkspaceManifest };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -77,10 +79,10 @@ export const WORKSPACE_TEMPLATE_ASSET = 'templates/README_TEMPLATE.md';
 /** Directorio de worktrees canónico (ADV-003, Warning 8). */
 export const WORKSPACE_TREES_REL = 'projects/.trees/';
 
-/** Versión del manifiesto workspace.json (ADV-007). */
+/** Versión del manifiesto workspace.json que emite `init` (ADV-007, re-exportada de workspace-manifest.js). */
 export const WORKSPACE_MANIFEST_VERSION = 1;
 
-/** Patrón kebab-case para el nombre del workspace (ADV-007 schema). */
+/** Patrón kebab-case para el nombre RAÍZ del workspace (SOLO minúsculas, v1 y v2, re-exportado de workspace-manifest.js). */
 export const WORKSPACE_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 // ---------------------------------------------------------------------------
@@ -772,7 +774,10 @@ export async function initWorkspace(targetDir, opts = {}) {
 /**
  * Planifica y ejecuta `sync`. Actualiza solo la allowlist exacta dentro de
  * markers; preserva COLA.md, workspace.json, projects/.trees y extras en
- * templates/. Exige workspace.json válido como precondición (Critical 2).
+ * templates/. Exige workspace.json válido (v1 o v2) como precondición
+ * (Critical 2, Q-028d-2). sync preserva workspace.json byte a byte
+ * (ADV-001): no la reescribe ni le agrega updatedAt. Acepta v1 y v2; repos[]
+ * no es consumido por sync.
  * @param {string} targetDir
  * @param {Object} opts
  * @param {boolean} [opts.dryRun=false]
@@ -891,38 +896,13 @@ export async function syncWorkspace(targetDir, opts = {}) {
 }
 
 /**
- * Valida un objeto workspace.json contra el schema workspace-schema.json
- * (ADV-007, ADV-011). Devuelve { valid, errors }.
+ * Validación del manifiesto workspace.json (v1 | v2).
+ *
+ * La implementación vive en src/lib/workspace-manifest.js (Q-028d-2) y se
+ * re-exporta arriba para compatibilidad con imports existentes.
+ * loadWorkspaceManifest la usa como precondición de sync: acepta v1 y v2,
+ * y deja workspace.json byte-idéntico (sync nunca la reescribe, ADV-001).
  * @param {Object} data
- * @returns {Object}
+ * @returns {{valid:boolean, errors:string[]}}
+ * @see ./workspace-manifest.js
  */
-export function validateWorkspaceManifest(data) {
-  const schemaPath = path.join(__dirname, '..', 'schemas', 'workspace-schema.json');
-  let schema;
-  try {
-    schema = fs.readJsonSync(schemaPath);
-  } catch (err) {
-    return { valid: false, errors: [`No se pudo leer el schema workspace-schema.json: ${err.message}`] };
-  }
-
-  // El schema declara draft-2020-12; usar Ajv 2020 y registrar el meta-schema
-  // bajo la clave exacta que referencia el schema (como hace validate-assets.js).
-  const ajv = new Ajv2020({ allErrors: true, strict: false });
-  const meta2020 = ajv.getSchema('https://json-schema.org/draft/2020-12/schema');
-  ajv.addMetaSchema(meta2020.schema, 'http://json-schema.org/draft-2020-12/schema#');
-
-  let compiled;
-  try {
-    compiled = ajv.compile(schema);
-  } catch (err) {
-    return { valid: false, errors: [`Schema workspace-schema.json inválido: ${err.message}`] };
-  }
-
-  const valid = compiled(data);
-  if (valid) return { valid: true, errors: [] };
-
-  const errors = (compiled.errors || []).map(
-    (err) => `${err.instancePath || '(raíz)'} ${err.message}`
-  );
-  return { valid: false, errors };
-}

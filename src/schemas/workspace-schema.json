@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-2020-12/schema#",
   "$id": "https://g360.cusi.dev/schemas/workspace-schema.json",
-  "title": "workspace.json v1 - manifiesto de workspace G360",
-  "description": "Manifiesto de un workspace G360 generado por `g360 workspace init|sync`. V1 exige `version: 1`. `remote` permite string vacía (placeholder) o URL; no se infiere de catalog.json.",
+  "title": "workspace.json v1|v2 - manifiesto de workspace G360",
+  "description": "Manifiesto de un workspace G360 generado por `g360 workspace init|sync`. V1 exige `version: 1` y prohíbe `repos`. V2 exige `version: 2` y `repos[]` (array de {name, url, branch?}); `repos` es la fuente exclusiva de repos para `g360 workspace bootstrap` cuando existe (precedencia sobre workspace.catalog.json). `remote` permite string vacía (placeholder) o URL válida; no se infiere de catalog.json.",
   "type": "object",
   "required": [
     "version",
@@ -11,14 +11,14 @@
   ],
   "properties": {
     "version": {
-      "const": 1,
-      "description": "Versión del manifiesto de workspace. V1 acepta solo 1."
+      "enum": [1, 2],
+      "description": "Versión del manifiesto de workspace. 1 = solo estructura (sin repos). 2 = estructura + repos[] fuente de bootstrap."
     },
     "name": {
       "type": "string",
       "minLength": 1,
       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-      "description": "Nombre kebab-case del workspace."
+      "description": "Nombre kebab-case del workspace (RAÍZ: SOLO minúsculas, tanto v1 como v2)."
     },
     "remote": {
       "type": "string",
@@ -45,7 +45,79 @@
     "assets": {
       "type": "object",
       "description": "Assets canónicos copiados al inicializar."
+    },
+    "repos": {
+      "type": "array",
+      "maxItems": 200,
+      "description": "Lista de repos para `g360 workspace bootstrap`. Solo válida en v2 (v1 la prohíbe). Cada entrada: {name, url, branch?}; same shape estructural que workspace.catalog.json.",
+      "items": {
+        "type": "object",
+        "required": ["name", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$",
+            "maxLength": 64,
+            "description": "Nombre del repo en kebab-case (mayúsculas permitidas; reservados Windows rechazados por código)."
+          },
+          "url": {
+            "type": "string",
+            "description": "URL del repositorio (https://, ssh:// o scp git@host:ruta); validada por código en bootstrap."
+          },
+          "branch": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Rama por defecto (metadata; bootstrap no la usa para clonar)."
+          }
+        }
+      }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": { "version": { "const": 1 } },
+        "required": ["version"]
+      },
+      "then": {
+        "not": { "required": ["repos"] }
+      }
+    },
+    {
+      "if": {
+        "properties": { "version": { "const": 2 } },
+        "required": ["version"]
+      },
+      "then": {
+        "required": ["repos"],
+        "properties": {
+          "repos": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": ["name", "url"],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$",
+                  "maxLength": 64
+                },
+                "url": {
+                  "type": "string"
+                },
+                "branch": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

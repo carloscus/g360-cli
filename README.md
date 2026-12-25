@@ -322,11 +322,21 @@ La referencia completa de comandos (`g360 <cmd>`, opciones y ejemplos) se movió
 ### `g360 workspace bootstrap [dir]`
 
 Clona los repositorios declarados en `<dir>/workspace.catalog.json` bajo
-`<dir>/projects/<name>`. Todo el plano se valida antes de escribir o clonar.
-`workspace.json` v1 nunca se modifica: si existe se valida (inválido => exit 2)
-y tras clonar se reutilizan `initWorkspace`/`syncWorkspace`. Al final corre
-`auditWorkspaceInformative` informativa como librería (no cambia el exit;
-omite repos sin `node_modules` para no dar falso rojo; fallo interno => aviso).
+`<dir>/projects/<name>`, **a menos que exista un `workspace.json` v2 válido**,
+en cuyo caso `workspace.json` v2 es la fuente exclusiva y tiene precedencia
+total sobre el catálogo (el catálogo no se lee ni se valida). Todo el plano se
+valida antes de escribir o clonar. `workspace.json` v1 nunca se modifica: si
+existe se valida (inválido => exit 2) y tras clonar se reutilizan
+`initWorkspace`/`syncWorkspace`. Al final corre `auditWorkspaceInformative`
+informativa como librería (no cambia el exit; omite repos sin `node_modules`
+para no dar falso rojo; fallo interno => aviso).
+
+**Precedencia de fuentes (Q-028d-2):** `workspace.json` v2 válido gana sobre
+`workspace.catalog.json`; el catálogo no se fusiona con el manifest v2 y
+`bootstrap` **no modifica** `workspace.json`. `sync` preserva `workspace.json`
+byte a byte y acepta v1 y v2 (`repos[]` no es consumido por `sync`); `init`
+sigue emitiendo `workspace.json` v1. No hay migración automática v1→v2 ni
+`init --v2`. El campo `branch` es metadata; `bootstrap` no lo usa para clonar.
 
 | Opción | Descripción | Default |
 |--------|-------------|---------|
@@ -378,7 +388,7 @@ omite repos sin `node_modules` para no dar falso rojo; fallo interno => aviso).
 | Código | Significado |
 |--------|-------------|
 | `0` | OK: catálogo ausente (0 clones + aviso), 0 clones, dry-run sin errores de plan, o todos clonados / sin cambios. |
-| `2` | Error de uso (`--bogus`), catálogo o `workspace.json` inválidos, error de plan (origin distinto, parcial sin `.git`, symlink/junction), dry-run con errores de plan, `git`/`node` ausentes, sin TTY y sin `--yes`, confirmación cancelada o clone fallido. |
+| `2` | Error de uso (`--bogus`), catálogo o `workspace.json` inválidos (v1 o v2), error de plan (origin distinto, parcial sin `.git`, symlink/junction), dry-run con errores de plan, `git`/`node` ausentes, sin TTY y sin `--yes`, confirmación cancelada o clone fallido. |
 
 #### Regenerar el catálogo (`seed-workspace-catalog`)
 

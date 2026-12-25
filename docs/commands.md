@@ -1338,11 +1338,34 @@ g360 workspace sync --dry-run
 ### `g360 workspace bootstrap [dir]`
 
 Clona los repositorios declarados en el catálogo explícito
-`<dir>/workspace.catalog.json` bajo `<dir>/projects/<name>`. Todo el plano se
-valida antes de escribir o clonar nada. `workspace.json` v1 nunca se modifica:
-si ya existe se valida como precondición (inválido => exit 2) y, tras clonar,
-se reutilizan `initWorkspace` (si falta) o `syncWorkspace` (si existe) para
-mantener la estructura del workspace.
+`<dir>/workspace.catalog.json` bajo `<dir>/projects/<name>`, **a menos que exista
+un `workspace.json` v2 válido**, en cuyo caso `workspace.json v2` es la fuente
+exclusiva y tiene precedencia total sobre el catálogo (el catálogo no se lee ni
+se valida). Todo el plano se valida antes de escribir o clonar nada.
+`workspace.json` v1 nunca se modifica: si ya existe se valida como precondición
+(inválido => exit 2) y, tras clonar, se reutilizan `initWorkspace` (si falta) o
+`syncWorkspace` (si existe) para mantener la estructura del workspace.
+
+**Tabla de fuentes de repos (Q-028d-2):**
+
+| `workspace.json` | Origen usado para clonar | ¿Se lee/valida `workspace.catalog.json`? |
+|------------------|--------------------------|------------------------------------------|
+| v2 válido con `repos[]` | **`workspace.json` v2** (fuente exclusiva) | No (ignorada, solo se comprueba su existencia para el aviso de precedencia) |
+| v1 válido (o ausente `repos`) | `workspace.catalog.json` | Sí |
+| Ausente `workspace.json` | `workspace.catalog.json` | Sí (si falta => 0 clones + aviso, exit 0) |
+| Inválido (v1 o v2) | — | No; aborta con exit 2 antes de leer el catálogo |
+
+**Notas de diseño:**
+
+- `sync` preserva `workspace.json` byte a byte y acepta v1 y v2; `repos[]` no es
+  consumido por `sync`. `init` sigue emitiendo `workspace.json` v1.
+- No hay migración automática v1→v2 ni `init --v2`.
+- El campo `branch` de cada entrada es **metadata** (rama detectada localmente:
+  HEAD → origin/HEAD → refs/heads/main). `g360 workspace bootstrap` **no la usa
+  para clonar**; solo se registra.
+- Aviso de precedencia literal cuando v2 gana: `Precedencia: workspace.json v2
+  gana; workspace.catalog.json ignorado.` (o `... (workspace.catalog.json no
+  presente).`). `bootstrap` **no modifica** `workspace.json`.
 
 ```bash
 g360 workspace bootstrap [dir] [opciones]
@@ -1466,7 +1489,7 @@ sin credenciales, query ni fragment. No tiene campo `branch` ni
 | Código | Significado |
 |--------|-------------|
 | `0` | OK: catálogo ausente (0 clones + aviso), 0 clones, dry-run sin errores de plan, o todos los repos clonados / sin cambios (`unchanged`). |
-| `2` | Error de uso (`--bogus`), catálogo inválido o malformado, `workspace.json` inválido, error de plan (origen distinto, directorio parcial sin `.git`, destino no-dir, symlink/junction), `--dry-run` con errores de plan, herramientas duras faltantes, sin TTY y sin `--yes`, confirmación cancelada, o clone fallido. |
+| `2` | Error de uso (`--bogus`), catálogo inválido o malformado, `workspace.json` inválido (v1 o v2), error de plan (origen distinto, directorio parcial sin `.git`, destino no-dir, symlink/junction), `--dry-run` con errores de plan, herramientas duras faltantes, sin TTY y sin `--yes`, confirmación cancelada, o clone fallido. |
 
 **Ejemplos:**
 

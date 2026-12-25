@@ -121,8 +121,30 @@ describe('workspace-schema.json', () => {
     expect(res.errors).toEqual([]);
   });
 
-  it('rechaza version distinta de 1', () => {
+  it('rechaza v2 sin repos', () => {
     const res = validateWorkspaceManifest({ version: 2, name: 'mi-workspace', remote: '' });
+    expect(res.valid).toBe(false);
+    expect(res.errors.length).toBeGreaterThan(0);
+  });
+
+  it('acepta v2 con repos', () => {
+    const res = validateWorkspaceManifest({
+      version: 2,
+      name: 'mi-workspace',
+      remote: '',
+      repos: [{ name: 'repo-a', url: 'https://github.com/carloscus/repo-a.git' }],
+    });
+    expect(res.valid).toBe(true);
+    expect(res.errors).toEqual([]);
+  });
+
+  it('rechaza v1 con repos', () => {
+    const res = validateWorkspaceManifest({
+      version: 1,
+      name: 'mi-workspace',
+      remote: '',
+      repos: [{ name: 'repo-a', url: 'https://github.com/carloscus/repo-a.git' }],
+    });
     expect(res.valid).toBe(false);
     expect(res.errors.length).toBeGreaterThan(0);
   });

@@ -258,7 +258,10 @@ if (workspaceOk) {
     const schema = fs.readJsonSync(schemaPath);
     // workspace-schema.json declara draft-2020-12; usar Ajv 2020 y registrar el
     // meta-schema bajo la clave exacta que referencia el schema.
-    const ajv2020 = new Ajv2020({ allErrors: true, strict: false });
+    // validateFormats: false porque el schema declara `format: "date-time"`
+    // como decorativo (nunca se validó: "unknown format ignored"); silencia el
+    // ruido de AJV sin cambiar la semántica de validación.
+    const ajv2020 = new Ajv2020({ allErrors: true, strict: false, validateFormats: false });
     const meta2020 = ajv2020.getSchema('https://json-schema.org/draft/2020-12/schema');
     ajv2020.addMetaSchema(meta2020.schema, 'http://json-schema.org/draft-2020-12/schema#');
     const compiled = ajv2020.compile(schema);
