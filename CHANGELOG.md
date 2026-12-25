@@ -7,6 +7,30 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [2.9.0] - 2026-12-25
+
+### Added
+- **`g360 workspace init|sync + assets` (Q-028a)**: capa ecosistema, init/sync de workspace y assets.
+- **`g360 workspace bootstrap + catálogo` (Q-028b)**: bootstrap de workspace y catálogo real.
+- **`g360 task start|status` (Q-028c-1)**: comando `task start|status`.
+- **`g360 task finish --local` (Q-028c-2a)**: `task finish --local`.
+- **`workspace.json v2 + precedencia` (Q-028d-2)**: workspace.json versión 2 y reglas de precedencia.
+- **`seed catálogo real` (Q-028d-1)**: seed del catálogo real con validación kebab/64/URL duplicada.
+- **`g360 task finish --remote` (Q-028c-2b)**: `task finish --remote` vía apipush con PR hacia main.
+- **MODELOS.md alineado**: NVIDIA + OpenRouter fallbacks (Q-028 + MODELOS).
+- **CHANGELOG dedupe 2.6.0 (Q-021)**: eliminación de sección Added duplicada de 2.6.0.
+- **Q-029, Q-032, Q-033, Q-031a-d, Q-031a, Q-031b, Q-031c, Q-031d**: fixes de workspace, task y COLA.
+- **Q-020**: reemplazo de placeholders `expect(true)` por aserciones reales en tests.
+- **Hardening uninstall/appdata**: Split A, fail-closed raíz allowlist nula, rechazo traversal `..`, EXDEV una pasada, preflight dev, códigos de error reales.
+
+### Changed
+- **Bump 2.8.0 → 2.9.0** en `package.json`, `opencode-config.json`, `package-lock.json` y `serverInfo.version` MCP (`src/lib/mcp-protocol.js`).
+- **README**: versión 2.9.0, cobertura 124 archivos / 2319 tests passing.
+
+### Notes
+- Invariante de version-sync verificada por `src/lib/version-sync.test.js`.
+- `node scripts/validate-assets.js` pasa con version 2.9.0 sincronizada.
+
 ## [2.8.0] - 2026-12-22
 
 ### Added

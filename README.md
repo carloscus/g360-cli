@@ -266,7 +266,7 @@ npm install -g g360-cli
 
 ```bash
 g360 --version
-# → 2.8.0
+# → 2.9.0
 
 g360 health
 ```
@@ -889,10 +889,10 @@ npm run test:ui     # UI interactiva
 npm run test:coverage
 ```
 
-**Cobertura actual (v2.8.0):**
+**Cobertura actual (v2.9.0):**
 - `commands/`: init, bring, list, audit, set-skill, addon, push-api, sync-check, appdata, uninstall
 - `lib/`: manifest, validator, asset-validator, python_runner, ui-review, version-sync, mcp-protocol, hygiene
-- **118 archivos / 1975 tests passing**
+- **124 archivos / 2319 tests passing**
 
 ---
 
