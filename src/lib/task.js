@@ -1672,6 +1672,299 @@ async function runHerdrForTask({ herdr, env, repo, normalizedId, branch, layout 
   });
 }
 
+function buildSkippedHerdr() {
+  // Herdr no se invoca en rutas sin worktree nuevo (metadatos existentes o
+  // dry-run): se reporta como saltado para que el CLI lo muestre sin fallar.
+  return {
+    attempted: false,
+    ok: false,
+    degraded: false,
+    skipped: true,
+    state: 'skipped',
+    reason: null,
+  };
+}
+
+function buildSkippedResult({
+  status,
+  action,
+  layout,
+  repo,
+  normalizedId,
+  displayIdFinal,
+  branch,
+  base,
+  colaAction,
+  warnings,
+}) {
+  // Las dos ramas sin worktree nuevo (metadatos existentes y dry-run) comparten
+  // el mismo herdr saltado y la misma forma de resultado: solo difieren en
+  // status/action/base/warnings.
+  return buildStartResult({
+    status,
+    action,
+    layout,
+    repo,
+    normalizedId,
+    displayId: displayIdFinal,
+    branch,
+    base,
+    colaAction,
+    warnings,
+    herdr: buildSkippedHerdr(),
+  });
+}
+
+async function prepareStartContext({ workspaceDir, repo, taskId, branch: branchOpt, runGit }) {
+  // Normalización y validación de identidad antes de tocar el disco.
+  const normalizedId = normalizeTaskId(taskId);
+  const displayId = validateDisplayTaskId(taskId);
+  validateRepoName(repo);
+  const branch =
+    branchOpt === undefined || branchOpt === null || String(branchOpt) === ''
+      ? `feat/${normalizedId}-task`
+      : String(branchOpt);
+  validateBranchSyntax(branch);
+
+  const layout = buildLayout(workspaceDir ?? '.', repo, branch, normalizedId);
+  assertWorkspaceLayout(layout);
+
+  const repoAbs = verifyRepoDirectoryOnDisk(layout.projectsDir, repo);
+  const { head } = await assertRepoIsGitRoot(repoAbs, runGit);
+  await checkBranchFormat(repoAbs, branch, runGit);
+  const worktrees = await listRepoWorktrees(repoAbs, runGit);
+
+  const colaRaw = readTextFile(layout.colaPath, 'COLA.md');
+  const colaPlan = planColaInProgress(colaRaw, { taskId: displayId, repo });
+  // La COLA manda el ID canónico: si ya hay fila, se usa row.idRaw como
+  // displayId en metadatos y resultado. Si el input del usuario es un alias
+  // del idRaw de la fila se emite un warning explícito sin rechazar el ID.
+  const colaRowId = colaPlan.rowId;
+  const esAliasDeCola = Boolean(colaRowId) && colaRowId !== displayId;
+  const displayIdFinal = colaRowId || displayId;
+  const warningsAlias = esAliasDeCola
+    ? [`ID "${displayId}" es alias de "${colaRowId}" (fila COLA); se usa el ID de la COLA.`]
+    : [];
+
+  const existingMeta = readExistingMetadataIfAny(layout.metadataPath);
+  assertNoOtherMetadata(layout.tasksDir, layout.metadataPath, repo);
+
+  return {
+    normalizedId,
+    displayId,
+    displayIdFinal,
+    branch,
+    head,
+    layout,
+    repoAbs,
+    worktrees,
+    runGit,
+    colaPlan,
+    warningsAlias,
+    existingMeta,
+  };
+}
+
+function detectRepairPlan({ branch, layout, worktrees, repoAbs, runGit }) {
+  const branchWorktree = worktrees.find((w) => branchNamesEqual(w.branch, branch));
+  const pathWorktree = worktrees.find((w) => pathsEqual(w.path, layout.worktreeDir));
+
+  // Rama sin worktree (o worktree sin directorio en disco): auto-reparar.
+  if (branchWorktree) {
+    if (!pathsEqual(branchWorktree.path, layout.worktreeDir)) {
+      throw new TaskError(
+        `La rama "${branch}" ya está registrada en el worktree "${branchWorktree.path}". ` +
+          'No se duplica una rama en dos worktrees.'
+      );
+    }
+    const st = lstatOrNull(layout.worktreeDir);
+    if (st && st.isDirectory()) {
+      return { needed: true, attachExistingBranch: false, pruneFirst: false };
+    }
+    return { needed: true, attachExistingBranch: true, pruneFirst: true };
+  }
+  if (pathWorktree) {
+    throw new TaskError(
+      `Ya hay un worktree registrado en "${layout.worktreeDir}" ` +
+        `(rama "${pathWorktree.branch || 'detached'}"). Elegí otra rama o limpiá ese worktree.`
+    );
+  }
+  assertDestinationAvailable(layout);
+  return branchExists(repoAbs, branch, runGit).then((exists) =>
+    exists
+      ? { needed: true, attachExistingBranch: true, pruneFirst: false }
+      : { needed: false, attachExistingBranch: false, pruneFirst: false }
+  );
+}
+
+async function finalizeStartTask({
+  action,
+  layout,
+  repo,
+  normalizedId,
+  displayIdFinal,
+  branch,
+  head,
+  base,
+  colaPlan,
+  now,
+  herdr,
+  env,
+  warningsAlias,
+}) {
+  // Metadatos + COLA + Herdr son comunes a reparar y crear: misma secuencia
+  // de efectos (metadata → COLA → Herdr → resultado). buildTaskMetadata espera
+  // el HEAD del repo como base registrada, no el base del resultado.
+  const metadata = buildTaskMetadata({
+    normalizedId,
+    displayId: displayIdFinal,
+    repo,
+    branch,
+    head,
+    layout,
+    now,
+  });
+  writeTaskMetadata(layout.tasksDir, layout.metadataPath, metadata);
+  applyColaPlan(layout.colaPath, colaPlan, { dryRun: false });
+  const herdrResult = await runHerdrForTask({
+    herdr,
+    env,
+    repo,
+    normalizedId,
+    branch,
+    layout,
+  });
+  return buildStartResult({
+    status: 'ok',
+    action,
+    layout,
+    repo,
+    normalizedId,
+    displayId: displayIdFinal,
+    branch,
+    base,
+    colaAction: colaPlan.action,
+    warnings: [...herdrResult.warnings, ...warningsAlias],
+    herdr: herdrResult.herdr,
+  });
+}
+
+async function runExistingMetaBranch({ ctx, repo, dryRun, runGit }) {
+  // Metadatos existentes: idempotencia / auto-reparación de worktree faltante.
+  // Valida metadatos previos, repara el worktree si falta y aplica la COLA
+  // sin invocar Herdr (resultado `skipped`).
+  const { warnings: metaWarnings } = validateExistingMetadata(ctx.existingMeta, {
+    repo,
+    normalizedId: ctx.normalizedId,
+    branch: ctx.branch,
+    head: ctx.head,
+    layout: ctx.layout,
+  });
+  const { repaired } = await ensureExistingWorktree({
+    meta: ctx.existingMeta,
+    layout: ctx.layout,
+    worktrees: ctx.worktrees,
+    repoAbs: ctx.repoAbs,
+    runGit,
+    dryRun,
+  });
+  applyColaPlan(ctx.layout.colaPath, ctx.colaPlan, { dryRun });
+  const action = repaired ? (dryRun ? 'would-repair' : 'repaired') : 'unchanged';
+  return buildSkippedResult({
+    status: dryRun ? 'dry-run' : 'ok',
+    action,
+    layout: ctx.layout,
+    repo,
+    normalizedId: ctx.normalizedId,
+    displayIdFinal: ctx.displayIdFinal,
+    branch: ctx.branch,
+    base: ctx.existingMeta.base,
+    colaAction: ctx.colaPlan.action,
+    warnings: [...metaWarnings, ...ctx.warningsAlias],
+  });
+}
+
+async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit }) {
+  // Sin metadatos: decidir entre creación nueva y auto-reparación.
+  const repair = await detectRepairPlan({
+    branch: ctx.branch,
+    layout: ctx.layout,
+    worktrees: ctx.worktrees,
+    repoAbs: ctx.repoAbs,
+    runGit,
+  });
+
+  if (dryRun) {
+    return buildSkippedResult({
+      status: 'dry-run',
+      action: repair.needed ? 'would-repair' : 'would-create',
+      layout: ctx.layout,
+      repo,
+      normalizedId: ctx.normalizedId,
+      displayIdFinal: ctx.displayIdFinal,
+      branch: ctx.branch,
+      base: ctx.head,
+      colaAction: ctx.colaPlan.action,
+      warnings: [...ctx.warningsAlias],
+    });
+  }
+
+  if (repair.needed) {
+    if (repair.attachExistingBranch) {
+      await attachWorktreeToExistingBranch({
+        repoAbs: ctx.repoAbs,
+        layout: ctx.layout,
+        branch: ctx.branch,
+        runGit,
+        pruneFirst: repair.pruneFirst,
+      });
+    }
+    return finalizeStartTask({
+      action: 'repaired',
+      layout: ctx.layout,
+      repo,
+      normalizedId: ctx.normalizedId,
+      displayIdFinal: ctx.displayIdFinal,
+      branch: ctx.branch,
+      head: ctx.head,
+      base: ctx.head,
+      colaPlan: ctx.colaPlan,
+      now,
+      herdr,
+      env,
+      warningsAlias: ctx.warningsAlias,
+    });
+  }
+
+  await runGitOrThrow(
+    runGit,
+    ctx.repoAbs,
+    ['worktree', 'add', '-b', ctx.branch, ctx.layout.worktreeDir, ctx.head],
+    'crear worktree'
+  );
+  const wtSt = lstatOrNull(ctx.layout.worktreeDir);
+  if (!wtSt || !wtSt.isDirectory()) {
+    throw new TaskError(
+      `git worktree add terminó pero el worktree "${ctx.layout.worktreeDir}" no existe. Revisá el estado del repo.`
+    );
+  }
+  return finalizeStartTask({
+    action: 'created',
+    layout: ctx.layout,
+    repo,
+    normalizedId: ctx.normalizedId,
+    displayIdFinal: ctx.displayIdFinal,
+    branch: ctx.branch,
+    head: ctx.head,
+    base: ctx.head,
+    colaPlan: ctx.colaPlan,
+    now,
+    herdr,
+    env,
+    warningsAlias: ctx.warningsAlias,
+  });
+}
+
 /**
  * Inicia una tarea: crea worktree+rama, metadatos y fila COLA `en curso`.
  * Idempotente por (repo, task-id) y auto-reparable (rama sin worktree,
@@ -1701,225 +1994,18 @@ export async function startTask(params = {}) {
     now = () => new Date().toISOString(),
   } = params;
 
-  const normalizedId = normalizeTaskId(taskId);
-  const displayId = validateDisplayTaskId(taskId);
-  validateRepoName(repo);
-  const branch =
-    branchOpt === undefined || branchOpt === null || String(branchOpt) === ''
-      ? `feat/${normalizedId}-task`
-      : String(branchOpt);
-  validateBranchSyntax(branch);
-
-  const layout = buildLayout(workspaceDir ?? '.', repo, branch, normalizedId);
-  assertWorkspaceLayout(layout);
-
-  const repoAbs = verifyRepoDirectoryOnDisk(layout.projectsDir, repo);
-  const { head } = await assertRepoIsGitRoot(repoAbs, runGit);
-  await checkBranchFormat(repoAbs, branch, runGit);
-  const worktrees = await listRepoWorktrees(repoAbs, runGit);
-
-  const colaRaw = readTextFile(layout.colaPath, 'COLA.md');
-  const colaPlan = planColaInProgress(colaRaw, { taskId: displayId, repo });
-  // La COLA manda el ID canónico: si ya hay fila, se usa row.idRaw (lo que está
-  // escrito en COLA.md) como displayId en metadatos y resultado. Si el input del
-  // usuario es un alias del idRaw de la fila (p.ej. Q-1 para Q_1) se emite un
-  // warning explícito sin rechazar el ID.
-  const colaRowId = colaPlan.rowId;
-  const esAliasDeCola = Boolean(colaRowId) && colaRowId !== displayId;
-  const displayIdFinal = colaRowId || displayId;
-  const warningsAlias = esAliasDeCola
-    ? [`ID "${displayId}" es alias de "${colaRowId}" (fila COLA); se usa el ID de la COLA.`]
-    : [];
-  const existingMeta = readExistingMetadataIfAny(layout.metadataPath);
-  assertNoOtherMetadata(layout.tasksDir, layout.metadataPath, repo);
-
-  if (existingMeta) {
-    const { warnings: metaWarnings } = validateExistingMetadata(existingMeta, {
-      repo,
-      normalizedId,
-      branch,
-      head,
-      layout,
-    });
-    const { repaired } = await ensureExistingWorktree({
-      meta: existingMeta,
-      layout,
-      worktrees,
-      repoAbs,
-      runGit,
-      dryRun,
-    });
-    applyColaPlan(layout.colaPath, colaPlan, { dryRun });
-    const action = repaired ? (dryRun ? 'would-repair' : 'repaired') : 'unchanged';
-    return buildStartResult({
-      status: dryRun ? 'dry-run' : 'ok',
-      action,
-      layout,
-      repo,
-      normalizedId,
-      displayId: displayIdFinal,
-      branch,
-      base: existingMeta.base,
-      colaAction: colaPlan.action,
-      warnings: [...metaWarnings, ...warningsAlias],
-      herdr: {
-        attempted: false,
-        ok: false,
-        degraded: false,
-        skipped: true,
-        state: 'skipped',
-        reason: null,
-      },
-    });
-  }
-
-  // Sin metadatos: decidir entre creación nueva y auto-reparación.
-  const branchWorktree = worktrees.find((w) => branchNamesEqual(w.branch, branch));
-  const pathWorktree = worktrees.find((w) => pathsEqual(w.path, layout.worktreeDir));
-  let repair = { needed: false, attachExistingBranch: false, pruneFirst: false };
-
-  if (branchWorktree) {
-    if (!pathsEqual(branchWorktree.path, layout.worktreeDir)) {
-      throw new TaskError(
-        `La rama "${branch}" ya está registrada en el worktree "${branchWorktree.path}". ` +
-          'No se duplica una rama en dos worktrees.'
-      );
-    }
-    const st = lstatOrNull(layout.worktreeDir);
-    if (st && st.isDirectory()) {
-      // Worktree existente en el destino esperado: faltan metadatos -> completar.
-      repair = { needed: true, attachExistingBranch: false, pruneFirst: false };
-    } else {
-      // Registrado en Git pero sin directorio en disco: recrear.
-      repair = { needed: true, attachExistingBranch: true, pruneFirst: true };
-    }
-  } else if (pathWorktree) {
-    throw new TaskError(
-      `Ya hay un worktree registrado en "${layout.worktreeDir}" ` +
-        `(rama "${pathWorktree.branch || 'detached'}"). Elegí otra rama o limpiá ese worktree.`
-    );
-  } else {
-    assertDestinationAvailable(layout);
-    if (await branchExists(repoAbs, branch, runGit)) {
-      // Rama sin worktree -> crear worktree sobre la rama existente.
-      repair = { needed: true, attachExistingBranch: true, pruneFirst: false };
-    }
-  }
-
-  if (dryRun) {
-    return buildStartResult({
-      status: 'dry-run',
-      action: repair.needed ? 'would-repair' : 'would-create',
-      layout,
-      repo,
-      normalizedId,
-      displayId: displayIdFinal,
-      branch,
-      base: head,
-      colaAction: colaPlan.action,
-      warnings: [...warningsAlias],
-      herdr: {
-        attempted: false,
-        ok: false,
-        degraded: false,
-        skipped: true,
-        state: 'skipped',
-        reason: null,
-      },
-    });
-  }
-
-  if (repair.needed) {
-    if (repair.attachExistingBranch) {
-      await attachWorktreeToExistingBranch({
-        repoAbs,
-        layout,
-        branch,
-        runGit,
-        pruneFirst: repair.pruneFirst,
-      });
-    }
-    const metadata = buildTaskMetadata({
-      normalizedId,
-      displayId: displayIdFinal,
-      repo,
-      branch,
-      head,
-      layout,
-      now,
-    });
-    writeTaskMetadata(layout.tasksDir, layout.metadataPath, metadata);
-    applyColaPlan(layout.colaPath, colaPlan, { dryRun: false });
-    const herdrResult = await runHerdrForTask({
-      herdr,
-      env,
-      repo,
-      normalizedId,
-      branch,
-      layout,
-    });
-    return buildStartResult({
-      status: 'ok',
-      action: 'repaired',
-      layout,
-      repo,
-      normalizedId,
-      displayId: displayIdFinal,
-      branch,
-      base: head,
-      colaAction: colaPlan.action,
-      warnings: [...herdrResult.warnings, ...warningsAlias],
-      herdr: herdrResult.herdr,
-    });
-  }
-
-  await runGitOrThrow(
+  const ctx = await prepareStartContext({
+    workspaceDir,
+    repo,
+    taskId,
+    branch: branchOpt,
     runGit,
-    repoAbs,
-    ['worktree', 'add', '-b', branch, layout.worktreeDir, head],
-    'crear worktree'
-  );
-  const wtSt = lstatOrNull(layout.worktreeDir);
-  if (!wtSt || !wtSt.isDirectory()) {
-    throw new TaskError(
-      `git worktree add terminó pero el worktree "${layout.worktreeDir}" no existe. Revisá el estado del repo.`
-    );
+  });
+
+  if (ctx.existingMeta) {
+    return runExistingMetaBranch({ ctx, repo, dryRun, runGit });
   }
-
-  const metadata = buildTaskMetadata({
-    normalizedId,
-    displayId: displayIdFinal,
-    repo,
-    branch,
-    head,
-    layout,
-    now,
-  });
-  writeTaskMetadata(layout.tasksDir, layout.metadataPath, metadata);
-  applyColaPlan(layout.colaPath, colaPlan, { dryRun: false });
-
-  const herdrResult = await runHerdrForTask({
-    herdr,
-    env,
-    repo,
-    normalizedId,
-    branch,
-    layout,
-  });
-
-  return buildStartResult({
-    status: 'ok',
-    action: 'created',
-    layout,
-    repo,
-    normalizedId,
-    displayId: displayIdFinal,
-    branch,
-    base: head,
-    colaAction: colaPlan.action,
-    warnings: [...herdrResult.warnings, ...warningsAlias],
-    herdr: herdrResult.herdr,
-  });
+  return runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit });
 }
 
 // ---------------------------------------------------------------------------
