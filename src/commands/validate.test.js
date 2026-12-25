@@ -68,10 +68,7 @@ describe('validate command', () => {
     it('should accept json option without breaking', async () => {
       const { validate } = await import('../commands/validate.js');
 
-      await validate(['.'], { recursive: false, json: true });
-
-      // No debe lanzar y debe aceptar la opción json
-      expect(true).toBe(true);
+      await expect(validate(['.'], { recursive: false, json: true })).resolves.toBeUndefined();
     });
   });
 });

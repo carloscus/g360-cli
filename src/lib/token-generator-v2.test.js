@@ -148,7 +148,7 @@ describe('F0a: golden de equivalencia v1', () => {
     }
     // Solo informativo: si falta, se reporta en la salida del test.
     if (missing.length) console.log(`GOLDEN FALTANTE: ${missing.join(', ')}`);
-    expect(true).toBe(true);
+    expect(missing).toEqual([]);
   });
 
   it('todas las declaraciones v1 del golden coinciden con el render actual (skills x targets)', () => {

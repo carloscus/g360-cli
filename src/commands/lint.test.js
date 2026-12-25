@@ -274,10 +274,14 @@ describe('lint command', () => {
   });
 
   describe('nivel design (F0b-1)', () => {
-    it('VALID_LEVELS incluye design y encoding (bug fix)', () => {
-      const mod = import('./lint.js');
-      // VALID_LEVELS es interno; se verifica via comportamiento de lint
-      expect(true).toBe(true);
+    it('VALID_LEVELS incluye design y encoding (bug fix)', async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-valid-levels-'));
+      fs.writeFileSync(path.join(tmpDir, 'app.css'), 'background: var(--g360-surface);\n', 'utf8');
+      for (const level of ['design', 'encoding']) {
+        const result = await lint(level, { targetPath: tmpDir });
+        expect(result.exitCode).toBe(0);
+      }
+      fs.removeSync(tmpDir);
     });
 
     it('lint design en archivo sin hallazgos -> exitCode 0', async () => {

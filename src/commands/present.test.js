@@ -100,8 +100,7 @@ describe('present command', () => {
 
       const output = logs.join('\n');
       expect(output).toContain('Structure');
-      // No debe lanzar excepcion por falta de README
-      expect(true).toBe(true);
+      // No debe lanzar excepcion por falta de README (la llamada arriba ya no lanzó)
     });
   });
 });
