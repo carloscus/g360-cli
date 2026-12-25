@@ -515,7 +515,12 @@ export function planColaRevision(content, { taskId, repo }) {
   };
 }
 
-function writeColaAtomic(colaPath, plan) {
+// beforeRename es un seam de inyección (parámetro, nunca global). Se invoca
+// SOLO en el camino real, ANTES del segundo re-chequeo (CAS) y del
+// fs.renameSync. Permite al test simular otro proceso escribiendo COLA.md para
+// que el segundo CAS detecte la modificación y lance TaskError. En producción
+// nunca se pasa: el default es no-op y no altera el comportamiento.
+function writeColaAtomic(colaPath, plan, { beforeRename } = {}) {
   const dir = path.dirname(colaPath);
   const tmpPath = path.join(
     dir,
@@ -542,6 +547,10 @@ function writeColaAtomic(colaPath, plan) {
     }
     fs.writeFileSync(tmpPath, plan.content, { encoding: 'utf8', flag: 'wx' });
     fs.chmodSync(tmpPath, originalSt.mode & 0o7777);
+    // Punto de inyección para tests: ejercita el segundo CAS (ventana TOCTOU).
+    // Se invoca ANTES del segundo re-chequeo para que éste detecte una
+    // modificación concurrente de COLA.md; en producción nunca se pasa.
+    if (typeof beforeRename === 'function') beforeRename();
     const currentAgain = fs.readFileSync(colaPath, 'utf8');
     if (sha256(currentAgain) !== plan.sourceHash) {
       throw new TaskError(
@@ -766,7 +775,7 @@ async function applyCommit({ meta, worktreePath, normalizedId, dryRun, runGit, p
  * Aplica COLA -> `en revision` (solo sin dry-run). Si la escritura falla tras
  * el commit, reporta estado parcial explícito.
  */
-function applyCola({ dryRun, colaPath, colaPlan, plan }) {
+function applyCola({ dryRun, colaPath, colaPlan, plan, beforeColaRename }) {
   plan.cola = {
     planned: colaPlan.action === 'update',
     action: colaPlan.action,
@@ -777,7 +786,9 @@ function applyCola({ dryRun, colaPath, colaPlan, plan }) {
   };
   if (dryRun || !colaPlan.changed) return;
   try {
-    writeColaAtomic(colaPath, colaPlan);
+    writeColaAtomic(colaPath, colaPlan, {
+      beforeRename: beforeColaRename,
+    });
   } catch (err) {
     if (err instanceof TaskError || (err && err.name === 'TaskError')) {
       // El commit ya existe: reportar estado parcial explícito.
@@ -935,6 +946,11 @@ export async function finishTask(params = {}) {
     runShell = defaultShellRunner,
     verifyTimeoutMs = DEFAULT_VERIFY_TIMEOUT_MS,
     env = process.env,
+    // beforeColaRename: seam de inyección (parámetro, nunca global). Se invoca
+    // SOLO en el camino real, ANTES del segundo re-chequeo (CAS) y del rename
+    // sobre COLA.md. Permite a los tests ejercitar el segundo CAS. En
+    // producción nunca se pasa; el default es no-op y no altera el comportamiento.
+    beforeColaRename,
   } = params;
 
   const warnings = [];
@@ -991,7 +1007,7 @@ export async function finishTask(params = {}) {
       plan,
       warnings,
     });
-    applyCola({ dryRun, colaPath: ctx.colaPath, colaPlan: ctx.colaPlan, plan });
+    applyCola({ dryRun, colaPath: ctx.colaPath, colaPlan: ctx.colaPlan, plan, beforeColaRename });
     applyMetadata({ dryRun, metadataPath: ctx.metadataPath, meta: ctx.meta, plan });
     await planMergePushCleanup({ ctx, normalizedId, env, runGit, plan, warnings });
 

@@ -791,6 +791,39 @@ describe('task start con git real', () => {
   });
 
   // ---------------------------------------------------------------------------
+  // Q-031c: segundo CAS del applyColaPlan (seam de inyección beforeColaRename)
+  // ---------------------------------------------------------------------------
+
+  it('Q-031c: el segundo CAS detecta modificación concurrente en la ventana del hook; COLA conserva el contenido externo y no quedan temporales', async () => {
+    const colaBefore = fs.readFileSync(colaPath, 'utf8');
+
+    await expect(
+      startTask({
+        workspaceDir: workspace,
+        repo: 'g360-cli',
+        taskId: 'Q-031c-1',
+        env: {},
+        // Seam de inyección: simula otro proceso escribiendo COLA.md en la
+        // ventana antes del segundo CAS. Éste detecta el contenido distinto y
+        // lanza TaskError sin pisar COLA.
+        beforeColaRename: () => {
+          fs.writeFileSync(colaPath, '<!-- contenido externo modificado -->\n', 'utf8');
+        },
+      })
+    ).rejects.toThrow(/modificación concurrente/i);
+
+    // COLA conserva el contenido externo (no fue pisado por el plan).
+    expect(fs.readFileSync(colaPath, 'utf8')).toBe('<!-- contenido externo modificado -->\n');
+    expect(fs.readFileSync(colaPath, 'utf8')).not.toBe(colaBefore);
+
+    // No quedan temporales .COLA.md.*.tmp en el directorio de proyectos.
+    const temporales = fs
+      .readdirSync(projectsDir)
+      .filter((n) => n.startsWith('.COLA.md.') && n.endsWith('.tmp'));
+    expect(temporales).toEqual([]);
+  });
+
+  // ---------------------------------------------------------------------------
   // Q-031a: ID canónico de la COLA y warning de alias
   // ---------------------------------------------------------------------------
 

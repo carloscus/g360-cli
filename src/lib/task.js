@@ -1032,7 +1032,12 @@ export function planColaInProgress(content, { taskId, repo }) {
   };
 }
 
-function applyColaPlan(colaPath, plan, { dryRun }) {
+// beforeRename es un seam de inyección (parámetro, nunca global). Se invoca
+// SOLO en el camino real (no dryRun / cambió), ANTES del segundo re-chequeo
+// (CAS) y del fs.renameSync. Permite al test simular otro proceso escribiendo
+// COLA.md para que el segundo CAS detecte la modificación y lance TaskError.
+// En producción nunca se pasa: el default es no-op y no altera el comportamiento.
+function applyColaPlan(colaPath, plan, { dryRun, beforeRename }) {
   if (dryRun || !plan.changed) return;
   const dir = path.dirname(colaPath);
   const tempPath = path.join(
@@ -1066,6 +1071,11 @@ function applyColaPlan(colaPath, plan, { dryRun }) {
     // Preservar modo/permisos del original (ACL las hereda del directorio):
     // el rename reemplaza el inodo y sin esto el archivo perdería su modo.
     fs.chmodSync(tempPath, originalSt.mode & 0o7777);
+    // Punto de inyección para tests: ejercita el segundo CAS (ventana TOCTOU)
+    // entre el re-chequeo y el rename. Se invoca ANTES del segundo CAS para
+    // que éste pueda detectar una modificación concurrente de COLA.md; en
+    // producción nunca se pasa (default no-op, sin alterar el comportamiento).
+    if (typeof beforeRename === 'function') beforeRename();
     // Re-verificación justo antes del rename (ventana TOCTOU mínima: entre este
     // hash y el rename, unos microsegundos, otro proceso podría reescribir
     // COLA.md; no hay lock portable entre procesos en el filesystem).
@@ -1811,6 +1821,7 @@ async function finalizeStartTask({
   herdr,
   env,
   warningsAlias,
+  beforeColaRename,
 }) {
   // Metadatos + COLA + Herdr son comunes a reparar y crear: misma secuencia
   // de efectos (metadata → COLA → Herdr → resultado). buildTaskMetadata espera
@@ -1825,7 +1836,10 @@ async function finalizeStartTask({
     now,
   });
   writeTaskMetadata(layout.tasksDir, layout.metadataPath, metadata);
-  applyColaPlan(layout.colaPath, colaPlan, { dryRun: false });
+  applyColaPlan(layout.colaPath, colaPlan, {
+    dryRun: false,
+    beforeRename: beforeColaRename,
+  });
   const herdrResult = await runHerdrForTask({
     herdr,
     env,
@@ -1849,10 +1863,7 @@ async function finalizeStartTask({
   });
 }
 
-async function runExistingMetaBranch({ ctx, repo, dryRun, runGit }) {
-  // Metadatos existentes: idempotencia / auto-reparación de worktree faltante.
-  // Valida metadatos previos, repara el worktree si falta y aplica la COLA
-  // sin invocar Herdr (resultado `skipped`).
+async function runExistingMetaBranch({ ctx, repo, dryRun, runGit, beforeColaRename }) {
   const { warnings: metaWarnings } = validateExistingMetadata(ctx.existingMeta, {
     repo,
     normalizedId: ctx.normalizedId,
@@ -1868,7 +1879,10 @@ async function runExistingMetaBranch({ ctx, repo, dryRun, runGit }) {
     runGit,
     dryRun,
   });
-  applyColaPlan(ctx.layout.colaPath, ctx.colaPlan, { dryRun });
+  applyColaPlan(ctx.layout.colaPath, ctx.colaPlan, {
+    dryRun,
+    beforeRename: beforeColaRename,
+  });
   const action = repaired ? (dryRun ? 'would-repair' : 'repaired') : 'unchanged';
   return buildSkippedResult({
     status: dryRun ? 'dry-run' : 'ok',
@@ -1884,7 +1898,7 @@ async function runExistingMetaBranch({ ctx, repo, dryRun, runGit }) {
   });
 }
 
-async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit }) {
+async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit, beforeColaRename }) {
   // Sin metadatos: decidir entre creación nueva y auto-reparación.
   const repair = await detectRepairPlan({
     branch: ctx.branch,
@@ -1933,6 +1947,7 @@ async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit })
       herdr,
       env,
       warningsAlias: ctx.warningsAlias,
+      beforeColaRename,
     });
   }
 
@@ -1962,6 +1977,7 @@ async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit })
     herdr,
     env,
     warningsAlias: ctx.warningsAlias,
+    beforeColaRename,
   });
 }
 
@@ -1992,6 +2008,12 @@ export async function startTask(params = {}) {
     herdr,
     env = process.env,
     now = () => new Date().toISOString(),
+    // beforeColaRename: seam de inyección (parámetro, nunca global). Se invoca
+    // SOLO en el camino real (no dryRun / cambió), ANTES del segundo re-chequeo
+    // (CAS) y del rename sobre COLA.md. Permite a los tests ejercitar el
+    // segundo CAS (simular otro proceso escribiendo COLA.md). En producción
+    // nunca se pasa; el default es no-op y no altera el comportamiento.
+    beforeColaRename,
   } = params;
 
   const ctx = await prepareStartContext({
@@ -2003,9 +2025,9 @@ export async function startTask(params = {}) {
   });
 
   if (ctx.existingMeta) {
-    return runExistingMetaBranch({ ctx, repo, dryRun, runGit });
+    return runExistingMetaBranch({ ctx, repo, dryRun, runGit, beforeColaRename });
   }
-  return runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit });
+  return runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit, beforeColaRename });
 }
 
 // ---------------------------------------------------------------------------

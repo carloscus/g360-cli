@@ -411,6 +411,45 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
     expect(fs.readJsonSync(metaPath).state).toBe('en curso');
   });
 
+  // ---------------------------------------------------------------------------
+  // Q-031c: segundo CAS del writeColaAtomic (seam de inyección beforeColaRename)
+  // ---------------------------------------------------------------------------
+
+  it('Q-031c: el segundo CAS detecta modificación concurrente en la ventana del hook; COLA conserva el contenido externo y no quedan temporales', async () => {
+    const colaBefore = fs.readFileSync(colaPath, 'utf8');
+    const contenidoExterno = '<!-- contenido externo modificado -->\n';
+
+    const res = await finishTask({
+      workspaceDir: workspace,
+      taskId: 'Q-028c-1',
+      dryRun: false,
+      yes: true,
+      env: {},
+      runShell: fakeShell([]),
+      // Seam de inyección: simula otro proceso escribiendo COLA.md antes del
+      // segundo CAS. Éste detecta el contenido distinto y lanza TaskError
+      // sin pisar COLA.
+      beforeColaRename: () => {
+        fs.writeFileSync(colaPath, contenidoExterno, 'utf8');
+      },
+    });
+
+    expect(res.exitCode).toBe(2);
+    expect(res.status).toBe('error');
+    expect(res.warnings.join('\n')).toMatch(/modificación concurrente/i);
+
+    // COLA conserva el contenido externo (no fue pisado por el plan).
+    expect(fs.readFileSync(colaPath, 'utf8')).toBe(contenidoExterno);
+    expect(fs.readFileSync(colaPath, 'utf8')).not.toBe(colaBefore);
+
+    // No quedan temporales .COLA.md.*.tmp en el directorio de proyectos.
+    const proyectosDir = path.join(tmp, 'projects');
+    const temporales = fs
+      .readdirSync(proyectosDir)
+      .filter((n) => n.startsWith('.COLA.md.') && n.endsWith('.tmp'));
+    expect(temporales).toEqual([]);
+  });
+
   it('finishAction --remote sale 2 sin ejecutar nada (capa comando)', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
