@@ -160,7 +160,7 @@ beforeEach(async () => {
 
   branchSha = gitSync(['rev-parse', 'refs/heads/feat/q-028c-1-task'], repoDir);
   baseSha = gitSync(['rev-parse', 'refs/remotes/origin/main'], repoDir);
-}, 60000);
+});
 
 afterEach(async () => {
   // Limpiar worktree registrado para evitar EBUSY al rmdir en Windows.
@@ -186,7 +186,7 @@ afterEach(async () => {
       await new Promise((r) => setTimeout(r, 400));
     }
   }
-}, 60000);
+});
 
 function startTaskRemote(params) {
   return import('../lib/task.js').then((m) => m.startTask(params));
@@ -510,7 +510,7 @@ describe('task finish --remote (Q-028c-2b): planRemoteFinish', () => {
     expect(res.error).toMatch(/no es "main"/i);
     expect(calls).toEqual([]);
   });
-}, 60000);
+});
 
 describe('task finish --remote (Q-028c-2b): applyRemoteFinish', () => {
   // -------------------------------------------------------------------------
@@ -1418,4 +1418,4 @@ describe('task finish --remote (Q-028c-2b): applyRemoteFinish', () => {
       fs.chmodSync(colaPath, originalMode);
     }
   });
-}, 60000);
+});

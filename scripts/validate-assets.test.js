@@ -92,6 +92,12 @@ describe('scripts/validate-assets', () => {
     // Copia del model-fallbacks (el que se muta por test).
     fs.copySync(path.join(ROOT, 'src/assets/config/model-fallbacks.json'), fallbacksTmpPath);
 
+    // Gate 4 lee MODELOS.md bajo --root; sin esta copia lanza ENOENT en tmpRoot.
+    fs.copySync(
+      path.join(ROOT, 'src/assets/harness/shared/MODELOS.md'),
+      path.join(tmpRoot, 'src/assets/harness/shared/MODELOS.md')
+    );
+
     originalFallbacksPath = path.join(ROOT, 'src/assets/config/model-fallbacks.json');
   });
 

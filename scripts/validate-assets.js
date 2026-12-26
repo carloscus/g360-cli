@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { assetValidator } from '../src/lib/asset-validator.js';
 import { normalizeFallbacks } from '../src/lib/model-config.js';
+import { ejecutarGate, lineaOk } from '../src/lib/modelos-doc-sync.js';
 import { loadEquivalences } from '../src/lib/model-equivalences.js';
 import { listPromptRoles, loadPromptBody, PROMPTS_DIR } from '../src/lib/prompt-catalog.js';
 
@@ -83,7 +84,17 @@ try {
   );
 }
 
-// 4. model-equivalences.json contra schema ajv + normalizeEquivalences (gate).
+// 4. modelos-doc-sync: MODELOS.md == model-fallbacks.json (10 roles, orden, familias architect/reviewer distintas).
+//    Respeta --root para validar contra una copia temporal (evita race con modelos-doc-sync.test.js).
+const modelosRoot = {
+  fallbacks: path.join(ROOT, 'src/assets/config/model-fallbacks.json'),
+  modelos: path.join(ROOT, 'src/assets/harness/shared/MODELOS.md'),
+};
+const { ok: modelosOk, lineas: modelosLineas } = ejecutarGate(modelosRoot.fallbacks, modelosRoot.modelos);
+for (const l of modelosLineas) console.log(l);
+if (!modelosOk) fail(`modelos-doc-sync: drift entre MODELOS.md y model-fallbacks.json. Revisar arriba.`);
+
+// 4b. model-equivalences.json contra schema ajv + normalizeEquivalences (gate).
 const equivalencesPath = path.join(ROOT, 'src/assets/config/model-equivalences.json');
 const equivalencesSchemaPath = path.join(ROOT, 'src/schemas/model-equivalences-schema.json');
 try {

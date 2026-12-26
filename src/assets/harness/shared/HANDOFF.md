@@ -33,7 +33,7 @@ líneas.
 
 - **Timeout / error del reviewer ≠ aprobación.** Si un agente no responde
   (timeout, caída de red, modelo indisponible), el gate **no está aprobado**.
-  Se intenta un reintento; si persiste, se escala a humano.
+  Se reintenta 1x con el mismo modelo; si persiste, se pasa al siguiente modelo de la fila del rol (override `model`, registrar runtime real; ver `MODELOS.md`/`model-fallbacks.json`); si se agota la fila, se escala al humano.
 - **Veredicto sin evidencia es inválido.** Cada hallazgo debe referenciar
   `archivo:línea` con evidencia ejecutable. Un "APROBADO" sin hallazgos
   listados se rechaza y se solicita revisión.
@@ -224,6 +224,13 @@ pwsh ~/.agents/goldfish.ps1 -Repo C:\ruta\repo -Spec "criterio de aceptación"
 - Aceptar un veredicto sin `CRÍTICOS: 0 | ninguno` y sin `NO VERIFICADO`.
 - Compartir el historial completo entre agentes para "ahorrar tokens": sale
   más caro que pasar bien el contexto.
+
+## Presupuesto de turno y corte de loop (architect)
+
+- **Tareas chicas:** una invocación de architect ≤3 archivos y ≤3 ítems (<~150 líneas).
+- architect corre solo **tests focal**; QA corre la suite completa.
+- Si una sesión entra en loop (misma lectura repetida, sin escrituras >5-10 min): **interrumpir y abrir sesión nueva con handoff compacto**. No reanudar sesión en loop.
+- No correr suites de >10 min en el turno del architect.
 
 ## Regla anti-prompt-injection
 

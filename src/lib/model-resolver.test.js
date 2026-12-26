@@ -116,11 +116,11 @@ describe('model-resolver — encadenamiento de fallback con modelHistory', () =>
     expect(segundo).toBe('opencode-go/deepseek-v4.1-flash#high');
   });
 
-  it('tercera resolución llega al tercer modelo de architect (fallback 2)', () => {
+  it('tercera resolución llega al tercer modelo de architect (fallback 2, minimax)', () => {
     resolveModel('architect');
     resolveModel('architect');
     const tercero = resolveModel('architect');
-    expect(tercero).toBe('agnes/agnes-3.0-flash#none');
+    expect(tercero).toBe('opencode-go/minimax-m3.1-flash#high');
   });
 
   it('cuarta resolución avanza al cuarto modelo de architect (fallback 3, NVIDIA)', () => {
@@ -172,6 +172,17 @@ describe('model-resolver — independencia de familia (excludedFamilies)', () =>
     expect(extractFamily('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none')).toBe('nemotron-3.5-super-vl-120b-a12b');
     expect(extractFamily(null)).toBe(null);
   });
+
+  it('arquitect y reviewer no comparten familia en ninguna cadena (primario + fallbacks)', () => {
+    const getFamilias = (rol) =>
+      new Set(
+        getAllFallbacks()[rol].map((m) => extractFamily(m)).filter(Boolean)
+      );
+    const architect = getFamilias('architect');
+    const reviewer = getFamilias('reviewer');
+    const interseccion = [...architect].filter((f) => reviewer.has(f));
+    expect(interseccion).toEqual([]);
+  });
 });
 
 describe('model-resolver — recordModelFailure y getModelHistory', () => {
@@ -202,7 +213,7 @@ describe('model-resolver — casos borde de familia y fallbackReason', () => {
   });
 
   it('resolveModel retorna null cuando todos los candidatos están excluidos por familia (data-specialist)', () => {
-    const modelo = resolveModel('data-specialist', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'agnes-3.0-flash', 'glm-5.3-flash', 'deepseek-v4.1-flash-1214']);
+    const modelo = resolveModel('data-specialist', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'agnes-2.5-flash', 'glm-5.3-flash', 'deepseek-v4.1-flash-1214']);
     expect(modelo).toBe(null);
   });
 
@@ -273,7 +284,7 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
 
   it('resolveModel con fallbackReason quota y excludedFamilies que bloquean todo retorna null', () => {
     resetModelHistory();
-    const modelo = resolveModel('reviewer', 'quota', ['glm-5.3', 'kimi-k3', 'agnes-3.0-flash', 'glm-5.3-flash', 'glm-5.4']);
+    const modelo = resolveModel('reviewer', 'quota', ['glm-5.3', 'kimi-k3', 'agnes-2.5-flash', 'glm-5.3-flash', 'glm-5.4']);
     expect(modelo).toBe(null);
   });
 });

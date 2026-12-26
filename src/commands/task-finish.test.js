@@ -863,7 +863,8 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
     const childPidFile = path.join(dir, 'child.pid');
     const childCode = [
       "require('node:fs').writeFileSync(process.argv[process.argv.length - 1], String(process.pid));",
-      'setTimeout(() => {}, 60000);',
+      // Mantiene vivo el hijo para que el runner lo mate tras timeoutMs (2000ms).
+      'setTimeout(() => {}, 9e4);',
     ].join(' ');
     const script = [
       "const { spawn } = require('node:child_process');",
@@ -872,7 +873,8 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       'const childPidFile = process.argv[3];',
       `const child = spawn(process.execPath, ['-e', ${JSON.stringify(childCode)}, childPidFile], { stdio: 'ignore' });`,
       'fs.writeFileSync(pidFile, String(process.pid));',
-      'setTimeout(() => {}, 60000);',
+      // Mantiene vivo el root para que el runner lo mate tras timeoutMs (2000ms).
+      'setTimeout(() => {}, 9e4);',
     ].join('\n');
     fs.writeFileSync(scriptPath, script, 'utf8');
 

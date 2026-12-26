@@ -57,16 +57,17 @@ Para tareas Nivel B (módulos nuevos) y Nivel C (estructurales), el flujo incluy
 
 Si un subagente devuelve **timeout** o **error de conexión**:
 1. Reintentar **una sola vez** con la misma configuración.
-2. Si persiste el fallo: **DETENERSE** y reportar a humano con:
+2. Si persiste el fallo, invocar el **MISMO rol** con el **siguiente modelo de su fila** válida (`model-fallbacks.json`), vía override `model`, registrando el runtime real.
+3. Si se agota la fila (primario + fallbacks), **DETENERSE** y reportar a humano con:
    - Agente afectado y modelo configurado
    - Modelo runtime real (puede differir por failover de cuota)
    - Mensaje de error exacto
    - Tiempo total invertido
-3. **NUNCA** continuar el pipeline.
-4. **NUNCA** realizar el trabajo del subagente.
-5. **NUNCA** revisar su propia salida.
-6. **NUNCA** marcar un gate como passed si lo ejecutó alguien distinto del agente designado.
-7. **NUNCA** ejecutar `git push`, `git commit`, ni operaciones de deploy sin aprobación explícita.
+4. **NUNCA** continuar el pipeline.
+5. **NUNCA** realizar el trabajo del subagente.
+6. **NUNCA** revisar su propia salida.
+7. **NUNCA** marcar un gate como passed si lo ejecutó alguien distinto del agente designado.
+8. **NUNCA** ejecutar `git push`, `git commit`, ni operaciones de deploy sin aprobación explícita.
 
 ## Esfuerzo y proveedores
 
