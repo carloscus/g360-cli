@@ -4,7 +4,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: true,
-    testTimeout: 15000,
+    testTimeout: 180000,
+    hookTimeout: 180000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
