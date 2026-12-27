@@ -21,7 +21,7 @@ const baseValido = {
   roles: {
     evaluator: {
       primary: 'opencode/qwen3.8-flash#xhigh',
-      fallbacks: ['opencode/glm-5.3-flash#xhigh'],
+      fallbacks: ['opencode/hy4-flash-free#xhigh'],
       costo: 'alto',
       proveedor_verificado: 'opencode'
     }
@@ -39,7 +39,7 @@ describe('model-fallbacks-schema', () => {
     expect(fallbacks.roles.guardian.primary).toBe('opencode-go/minimax-m3.1-flash#high');
     expect(fallbacks.roles.guardian.fallbacks).toEqual([
       'agnes/agnes-2.5-flash',
-      'opencode/glm-5.3-flash#none',
+      'opencode/iceman-free#none',
       'nvidia/minimaxai/minimax-m3.1-flash#high',
       'openrouter/minimax/minimax-m3.1-flash#high',
     ]);

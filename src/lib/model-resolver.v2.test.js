@@ -5,12 +5,12 @@ describe('Adaptador JSON v1/v2 (P2.4)', () => {
   describe('Formato v1 (arreglos en raíz)', () => {
     it('normaliza configuración v1 válida', () => {
       const v1 = {
-        reviewer: ['opencode-go/beam-free#max', 'opencode/minimax-m3.1-flash-free#max'],
+        reviewer: ['opencode-go/beam-free#max', 'opencode/hy4-flash-free#max'],
         architect: ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none']
       };
       const result = normalizeFallbacks(v1);
       expect(result).toEqual({
-        reviewer: ['opencode-go/beam-free#max', 'opencode/minimax-m3.1-flash-free#max'],
+        reviewer: ['opencode-go/beam-free#max', 'opencode/hy4-flash-free#max'],
         architect: ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none']
       });
     });
@@ -23,7 +23,7 @@ describe('Adaptador JSON v1/v2 (P2.4)', () => {
         roles: {
           reviewer: {
             primary: 'opencode-go/beam-free#max',
-            fallbacks: ['opencode/minimax-m3.1-flash-free#max', 'agnes/agnes-3.0-flash#max']
+            fallbacks: ['opencode/hy4-flash-free#max', 'agnes/agnes-3.0-flash#max']
           },
           architect: {
             primary: 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none',
@@ -33,7 +33,7 @@ describe('Adaptador JSON v1/v2 (P2.4)', () => {
       };
       const result = normalizeFallbacks(v2);
       expect(result).toEqual({
-        reviewer: ['opencode-go/beam-free#max', 'opencode/minimax-m3.1-flash-free#max', 'agnes/agnes-3.0-flash#max'],
+        reviewer: ['opencode-go/beam-free#max', 'opencode/hy4-flash-free#max', 'agnes/agnes-3.0-flash#max'],
         architect: ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none', 'nvidia/minimaxai/minimax-m3.1-flash#none']
       });
     });
@@ -95,8 +95,8 @@ describe('Adaptador JSON v1/v2 (P2.4)', () => {
   describe('Compatibilidad v1 ↔ v2 (equivalencia)', () => {
     it('configuración v1 y v2 equivalentes producen salida idéntica', () => {
       const v1 = {
-        reviewer: ['opencode-go/beam-free#max', 'opencode/minimax-m3.1-flash-free#max'],
-        architect: ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none', 'opencode/glm-5.3-flash#none']
+        reviewer: ['opencode-go/beam-free#max', 'opencode/hy4-flash-free#max'],
+        architect: ['nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none', 'opencode/iceman-free#none']
       };
 
       const v2 = {
@@ -104,11 +104,11 @@ describe('Adaptador JSON v1/v2 (P2.4)', () => {
         roles: {
           reviewer: {
             primary: 'opencode-go/beam-free#max',
-            fallbacks: ['opencode/minimax-m3.1-flash-free#max']
+            fallbacks: ['opencode/hy4-flash-free#max']
           },
           architect: {
             primary: 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none',
-            fallbacks: ['opencode/glm-5.3-flash#none']
+            fallbacks: ['opencode/iceman-free#none']
           }
         }
       };

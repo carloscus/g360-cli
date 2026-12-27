@@ -11,6 +11,7 @@ import { assetValidator } from '../src/lib/asset-validator.js';
 import { normalizeFallbacks } from '../src/lib/model-config.js';
 import { ejecutarGate, lineaOk } from '../src/lib/modelos-doc-sync.js';
 import { loadEquivalences } from '../src/lib/model-equivalences.js';
+import { validarCatalogoModelos, lineaOkModeloCatalog } from '../src/lib/model-catalog.js';
 import { listPromptRoles, loadPromptBody, PROMPTS_DIR } from '../src/lib/prompt-catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -118,6 +119,26 @@ try {
   }
 } catch (err) {
   fail(`model-equivalences-schema: no se pudo leer "${equivalencesPath}" o el schema "${equivalencesSchemaPath}": ${err.message}.`);
+}
+
+// 4c. model-catalog-snapshot: snapshot vs fallbacks vs equivalences (gate Q-038).
+//    Usa el mismo helper puro que `npm test` (src/lib/model-catalog.js), sin
+//    duplicar lógica. Respeta --root para validar contra una copia temporal.
+const catalogoRoot = {
+  snapshotPath: path.join(ROOT, 'src/assets/config/model-catalog.snapshot.json'),
+  fallbacksPath: path.join(ROOT, 'src/assets/config/model-fallbacks.json'),
+  equivalencesPath: path.join(ROOT, 'src/assets/config/model-equivalences.json'),
+};
+try {
+  const resultado = validarCatalogoModelos(catalogoRoot);
+  if (resultado.ok) {
+    ok(lineaOkModeloCatalog(resultado.resumen));
+  } else {
+    for (const e of resultado.errores) fail(`model-catalog-snapshot: ${e}`);
+    fail(`model-catalog-snapshot: drift entre snapshot, fallbacks y equivalences. Revisar arriba.`);
+  }
+} catch (err) {
+  fail(`model-catalog-snapshot: no se pudo validar el catálogo: ${err.message}.`);
 }
 
 // 5. signature-assets: manifest + hashes de los 3 archivos esperados + version sincronizada con __init__.py.

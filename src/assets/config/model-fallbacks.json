@@ -38,7 +38,7 @@
       "primary": "opencode/deepseek-v4.1-flash-free#low",
       "fallbacks": [
         "opencode-go/deepseek-v4.1-flash#low",
-        "opencode/minimax-m3.1-flash-free#low",
+        "opencode/hy4-flash-free#low",
         "nvidia/z-ai/glm-5.3-flash#thinking",
         "openrouter/deepseek/deepseek-v4.1-flash-1214#low"
       ],
@@ -60,7 +60,7 @@
       "primary": "agnes/agnes-2.5-flash",
       "fallbacks": [
         "opencode-go/minimax-m3.1-flash#high",
-        "opencode/glm-5.3-flash#none",
+        "opencode/mimo-v2.6-flash-free#none",
         "nvidia/minimaxai/minimax-m3.1-flash#high",
         "openrouter/google/gemini-3.8-flash#high"
       ],
@@ -82,7 +82,7 @@
       "primary": "nvidia/stepfun-ai/step-5-preview#medium",
       "fallbacks": [
         "opencode-go/step-5#high",
-        "opencode/glm-5.3-flash#none",
+        "opencode/big-pickle#none",
         "nvidia/stepfun-ai/step-5-preview#high",
         "openrouter/stepfun/step-5#high"
       ],
@@ -93,7 +93,7 @@
       "primary": "opencode-go/qwen3.8-flash#xhigh",
       "fallbacks": [
         "opencode-go/glm-5.4#max",
-        "opencode/glm-5.3-flash#xhigh",
+        "opencode/flint-v1.1-free#xhigh",
         "nvidia/nvidia/nemotron-3-ultra-550b-a55b#high",
         "openrouter/anthropic/claude-opus-5.6#xhigh"
       ],
@@ -104,7 +104,7 @@
       "primary": "opencode-go/minimax-m3.1-flash#high",
       "fallbacks": [
         "agnes/agnes-2.5-flash",
-        "opencode/glm-5.3-flash#none",
+        "opencode/iceman-free#none",
         "nvidia/minimaxai/minimax-m3.1-flash#high",
         "openrouter/minimax/minimax-m3.1-flash#high"
       ],

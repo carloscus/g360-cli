@@ -81,18 +81,18 @@ describe('model-resolver', () => {
 
 describe('model-resolver — isModelValid por razón de fallo', () => {
   it('quota: acepta solo modelos con proveedor (sin #none)', () => {
-    expect(isModelValid('opencode/glm-5.3-flash#high', 'quota')).toBe(true);
+    expect(isModelValid('opencode/hy4-flash-free#high', 'quota')).toBe(true);
     expect(isModelValid('nvidia/nemotron#none', 'quota')).toBe(false);
   });
 
   it('expirado: acepta solo modelos sin proveedor (#none)', () => {
     expect(isModelValid('nvidia/nemotron#none', 'expirado')).toBe(true);
-    expect(isModelValid('opencode/glm-5.3-flash#high', 'expirado')).toBe(false);
+    expect(isModelValid('opencode/hy4-flash-free#high', 'expirado')).toBe(false);
   });
 
   it('credencial: acepta solo modelos sin proveedor (#none)', () => {
     expect(isModelValid('nvidia/nemotron#none', 'credencial')).toBe(true);
-    expect(isModelValid('opencode/glm-5.3-flash#high', 'credencial')).toBe(false);
+    expect(isModelValid('opencode/hy4-flash-free#high', 'credencial')).toBe(false);
   });
 
   it('sin razón: acepta cualquier modelo', () => {
@@ -168,7 +168,7 @@ describe('model-resolver — independencia de familia (excludedFamilies)', () =>
   });
 
   it('extractFamily extrae el segmento base correctamente', () => {
-    expect(extractFamily('opencode/glm-5.3-flash#high')).toBe('glm-5.3-flash');
+    expect(extractFamily('opencode/hy4-flash-free#high')).toBe('hy4-flash-free');
     expect(extractFamily('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none')).toBe('nemotron-3.5-super-vl-120b-a12b');
     expect(extractFamily(null)).toBe(null);
   });
@@ -208,7 +208,7 @@ describe('model-resolver — casos borde de familia y fallbackReason', () => {
   });
 
   it('resolveModel retorna null cuando todos los candidatos están excluidos por familia', () => {
-    const modelo = resolveModel('security-auditor', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'minimax-m3.1-flash-free', 'glm-5.3-flash', 'deepseek-v4.1-flash-1214']);
+    const modelo = resolveModel('security-auditor', undefined, ['deepseek-v4.1-flash-free', 'deepseek-v4.1-flash', 'minimax-m3.1-flash-free', 'hy4-flash-free', 'glm-5.3-flash', 'deepseek-v4.1-flash-1214']);
     expect(modelo).toBe(null);
   });
 
@@ -257,14 +257,14 @@ describe('model-resolver — encadenamiento multi-salto con fallbackReason', () 
     expect(modelo).toBe('opencode/deepseek-v4.1-flash-free#low');
   });
 
-  it('proposer con expirado salta step-5-preview#medium (tiene proveedor) y retorna glm-5.3-flash#none', () => {
+  it('proposer con expirado salta step-5-preview#medium (tiene proveedor) y retorna big-pickle#none', () => {
     const modelo = resolveModel('proposer', 'expirado');
-    expect(modelo).toBe('opencode/glm-5.3-flash#none');
+    expect(modelo).toBe('opencode/big-pickle#none');
   });
 
-  it('proposer con credencial retorna glm-5.3-flash#none (modelo sin proveedor válido para credencial)', () => {
+  it('proposer con credencial retorna big-pickle#none (modelo sin proveedor válido para credencial)', () => {
     const modelo = resolveModel('proposer', 'credencial');
-    expect(modelo).toBe('opencode/glm-5.3-flash#none');
+    expect(modelo).toBe('opencode/big-pickle#none');
   });
 
   it('resolveModel no reintenta el mismo modelo dos veces cuando hay más de un candidato', () => {

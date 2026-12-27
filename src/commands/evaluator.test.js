@@ -190,7 +190,7 @@ describe('Evaluator compatibility - model-fallbacks.json', () => {
   it('debe trabajar con roles definidos en model-fallbacks.json', async () => {
     const { evaluator } = await import('../commands/evaluator.js');
     const testProposals = [
-      { role: 'orchestrator', model: 'opencode/glm-5.3-flash#high', confidence: 0.95 },
+      { role: 'orchestrator', model: 'opencode-go/glm-5.3-flash#high', confidence: 0.95 },
       { role: 'reviewer', model: 'opencode-go/beam-free#max', confidence: 0.9 },
     ];
     fs.writeJsonSync(testProposalsPath('test-fallbacks-compat.json'), testProposals);

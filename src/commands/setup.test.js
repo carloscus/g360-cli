@@ -7,6 +7,14 @@ import crypto from 'crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+const SNAPSHOT_PATH = path.resolve(
+  __dirname,
+  '..',
+  'assets',
+  'config',
+  'model-catalog.snapshot.json'
+);
+
 describe('setup command', () => {
   it('should export setup function', async () => {
     const mod = await import('./setup.js');
@@ -26,6 +34,17 @@ describe('setup command', () => {
     } finally {
       console.log = originalLog;
     }
+  });
+
+  it('small_model por defecto existe en el snapshot del catálogo (Q-038)', () => {
+    const snapshot = fs.readJsonSync(SNAPSHOT_PATH);
+    const small = DEFAULT_OPENCODE_CONFIG.small_model; // 'opencode/muse-ember-1.1-free'
+    const base = small.split('#')[0];
+    const proveedor = base.split('/')[0];
+    const ids = snapshot.providers[proveedor] || [];
+    expect(
+      ids.some((id) => id.split('#')[0] === base)
+    ).toBe(true);
   });
 
   it('should detect existing installations', async () => {

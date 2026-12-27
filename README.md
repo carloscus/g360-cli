@@ -1015,7 +1015,7 @@ g360 setup --platform all
 
 > Las variantes (`#none`, `#low`, `#medium`, `#high`, `#xhigh`, `#max`; `-` = sin variante) controlan el nivel de razonamiento ampliado por modelo. Se asignan según coste del error: reviewer → `#max` (gate crítico), evaluator → `#xhigh`, proposer → `#medium`, orchestrator → `#high`, auditores → `#low`, implementación/QA → `#none`. Ver `docs/decisions.md`.
 >
-> La fuente canónica de modelos base, variantes y fallbacks es `~/.agents/MODELOS.md` (también consultada por `MODELOS.md` del ecosistema).
+> La fuente canónica de modelos base, variantes y fallbacks es `src/assets/harness/shared/MODELOS.md` (reflejada por el gate `modelos-doc-sync`). El snapshot versionado vive en `src/assets/config/model-catalog.snapshot.json` y se regenera con `npm run models:refresh` (mantenimiento manual con red, nunca parte de `npm test`). Ver `docs/models-providers.md`.
 
 ### Niveles de complejidad
 
@@ -1051,6 +1051,7 @@ opencode api get /api/agent    # OpenCode
 kilo agent list                 # Kilo
 g360 setup --dry-run           # Preview sin escribir
 g360 setup --keep-config       # Reinstala preservando tu config de máquina (default)
+npm run models:refresh         # Regenera el snapshot del catálogo de modelos (mantenimiento manual con red; no parte de `npm test`)
 ```
 
 ### Archivos instalados

@@ -164,7 +164,7 @@ describe('model-equivalences — loadEquivalences con archivo real', () => {
     expect(models[0].tui_ids.opencode).toBe('opencode-go/minimax-m3.1-flash#high');
     expect(models[0].tui_ids.kilo).toBe('kilo/kilo-auto/free');
     expect(models[1].canonical).toBe('agnes/agnes-2.5-flash');
-    expect(models[2].canonical).toBe('opencode/glm-5.3-flash#none');
+    expect(models[2].canonical).toBe('opencode/iceman-free#none');
     expect(models[3].canonical).toBe('nvidia/minimaxai/minimax-m3.1-flash#high');
     expect(models[4].canonical).toBe('openrouter/minimax/minimax-m3.1-flash#high');
   });

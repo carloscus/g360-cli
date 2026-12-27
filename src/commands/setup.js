@@ -340,7 +340,7 @@ const DEFAULT_OPENCODE_CONFIG = {
   username: process.env.USERNAME || 'user',
   instructions: [`${HOME_POSIX}/.agents/AGENTS.md`],
   model: 'nvidia/z-ai/glm-5.3-flash',
-  small_model: 'opencode/glm-5.3-flash',
+  small_model: 'opencode/muse-ember-1.1-free',
   shell: 'pwsh',
   logLevel: 'WARN',
   share: 'disabled',

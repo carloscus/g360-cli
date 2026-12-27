@@ -44,6 +44,7 @@ describe('scripts/validate-assets', () => {
     // Assets de configuración y schemas que el script lee del ROOT (-> tmp).
     fs.copySync(path.join(ROOT, 'src/assets/config/g360-skills.json'), path.join(tmpRoot, 'src/assets/config/g360-skills.json'));
     fs.copySync(path.join(ROOT, 'src/assets/config/model-equivalences.json'), path.join(tmpRoot, 'src/assets/config/model-equivalences.json'));
+    fs.copySync(path.join(ROOT, 'src/assets/config/model-catalog.snapshot.json'), path.join(tmpRoot, 'src/assets/config/model-catalog.snapshot.json'));
     fs.copySync(path.join(ROOT, 'src/schemas/model-fallbacks-schema.json'), path.join(tmpRoot, 'src/schemas/model-fallbacks-schema.json'));
     fs.copySync(path.join(ROOT, 'src/schemas/model-equivalences-schema.json'), path.join(tmpRoot, 'src/schemas/model-equivalences-schema.json'));
     fs.copySync(path.join(ROOT, 'src/schemas/contract.schema.json'), path.join(tmpRoot, 'src/schemas/contract.schema.json'));
@@ -125,6 +126,33 @@ describe('scripts/validate-assets', () => {
     const { code, out } = await runValidate(tmpRoot);
     expect(code).toBe(0);
     expect(out).toContain('listo para publicar');
+    expect(out).toContain('model-catalog-snapshot');
+    expect(out).toContain('1030 ids');
+    expect(out).toContain('50 slots fallback');
+  });
+
+  it('sale con exit 1 cuando model-catalog-snapshot tiene id de fallback ausente en el snapshot', async () => {
+    const snapshotPath = path.join(tmpRoot, 'src/assets/config/model-catalog.snapshot.json');
+    const snapshot = fs.readJsonSync(snapshotPath);
+    // quitar un id que SÍ se usa en fallbacks (primary de orchestrator)
+    const proveedor = 'opencode-go';
+    snapshot.providers[proveedor] = snapshot.providers[proveedor].filter((id) => id !== 'opencode-go/glm-5.3-flash');
+    fs.writeJsonSync(snapshotPath, snapshot, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('model-catalog-snapshot');
+    expect(err).toContain('no existe en el snapshot');
+  });
+
+  it('sale con exit 1 cuando model-equivalences tiene mirror roto (canonical != fallback)', async () => {
+    const equivalencesPath = path.join(tmpRoot, 'src/assets/config/model-equivalences.json');
+    const equivalences = fs.readJsonSync(equivalencesPath);
+    const rol = Object.keys(equivalences.roles)[0];
+    equivalences.roles[rol].models[0].canonical = 'nada/nada-no-existe#x';
+    fs.writeJsonSync(equivalencesPath, equivalences, { spaces: 2 });
+    const { code, err } = await runValidate(tmpRoot);
+    expect(code).toBe(1);
+    expect(err).toContain('model-catalog-snapshot');
   });
 
   it('sale con exit 1 cuando model-fallbacks.json tiene version invalida', async () => {

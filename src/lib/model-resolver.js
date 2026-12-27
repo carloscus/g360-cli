@@ -57,7 +57,7 @@ function isModelValid(model, fallbackReason) {
 /**
  * Extrae la "familia base" de un modelo para aplicar reglas de independencia.
  * Ejemplos:
- *   'opencode/glm-5.3-flash#high'      → 'glm-5.3-flash'
+ *   'opencode/hy4-flash-free#high'      → 'hy4-flash-free'
  *   'nvidia/nvidia/nemotron-...#none'   → 'nemotron-3.5-super-vl-120b-a12b'
  *   'opencode-go/beam-free#max'         → 'beam-free'
  */

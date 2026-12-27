@@ -2107,6 +2107,13 @@ g360 models --role architect --record-failure <modelo> --state-summary --json
 - Campos/versiones desconocidos => estado invalido. Archivo ausente => estado vacio.
 - Escritura atomica: crear padre solo en modos mutantes; archivo temporal hermano con `wx`; forma canonica; renombrar sobre destino; limpiar temporal ante fallo; rechazar destino simbolico/no regular y componentes simbolicos del path (F-04).
 
+--- Q-038: catálogo de modelos/proveedores
+
+`g360 models` sigue siendo **offline y determinista**: no ejecuta modelos, no consulta red, no invoca subagentes y no aplica overrides. El catálogo de modelos base se distribuye versionado en
+`src/assets/config/model-catalog.snapshot.json` (origen: `opencode models`, 1030 ids, 8 proveedores) y se regenera con `npm run models:refresh`, que es **mantenimiento manual del repo con red** y
+nunca forma parte de `npm test`. Los gates `model-fallbacks-schema`, `model-equivalences-schema`, `modelos-doc-sync` y `model-catalog-snapshot` validan que `model-fallbacks.json` y
+`model-equivalences.json` solo usen ids presentes en el snapshot y que `model-equivalences.json` sea mirror 1:1 de `model-fallbacks.json` por rol. Ver `docs/models-providers.md`.
+
 **Modo puro** (sin `--record-failure` ni `--reset`): nunca crea directorios ni escribe estado, incluso si agota.
 
 **Exit codes:** `0` resuelto / `2` uso o valor invalido / `3` fila agotada / `1` estado corrupto o I-O inesperado.

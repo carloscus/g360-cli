@@ -96,7 +96,7 @@ describe('modelos-doc-sync — gate MODELOS.md == model-fallbacks.json', () => {
 
 describe('modelos-doc-sync — familia architect vs reviewer distinta', () => {
   it('extractFamily extrae el último segmento antes de #', () => {
-    expect(extractFamily('opencode/glm-5.3-flash#high')).toBe('glm-5.3-flash');
+    expect(extractFamily('opencode/hy4-flash-free#high')).toBe('hy4-flash-free');
     expect(extractFamily('nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none')).toBe('nemotron-3.5-super-vl-120b-a12b');
     expect(extractFamily('opencode-go/minimax-m3.1-flash#high')).toBe('minimax-m3.1-flash');
     expect(extractFamily(null)).toBe(null);
