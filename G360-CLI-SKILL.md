@@ -683,17 +683,21 @@ AJV, offline, read-only) y expónlos vía MCP a agentes.
 
 ```bash
 # Gate de validación (exit 0 ok / 1 hallazgos de gate / 2 error de herramienta)
-g360 contracts check [ruta] [--strict] [--json]
+g360 contracts check [ruta] [--strict] [--json] [--ecosystem <root>]
 
 # Listar contratos descubiertos
 g360 contracts list [ruta] [--json]
 
-# Validar un dato contra un contrato (exit 0 válido / 1 inválido / 2 error)
+# Validar un dato contra un contrato (exit 0 válido / 1 inválido / 2 error).
+# Soporta solo contratos v1.0.0; aplicado a 1.1.0 devuelve
+# FIELD_CONTRACT_VALIDATE_UNSUPPORTED (exit 2).
 g360 contracts validate <archivo.json> --contract <id> [ruta] [--json]
 
 # Scaffolear contracts/<id>.json (exit 2 si existe sin --force)
 g360 contracts init <id> [ruta] [--force] [--dry-run]
 
+# Generar contracts/usage-index.json para consumidores declarados (Q-026a)
+g360 contracts index [ruta] [--ecosystem <root>] [--dry-run] [--force] [--json]
 # Servidor MCP read-only por stdio (JSON-RPC 2.0 / NDJSON)
 g360 mcp
 ```
@@ -703,6 +707,12 @@ g360 mcp
 `initialize` → `notifications/initialized` → `ping` → `tools/list` →
 `tools/call`. Errores JSON-RPC: `-32700`, `-32601`, `-32602`, `-32603`.
 `stdout` solo frames del protocolo; logs a `stderr`.
+
+**Contratos de campo (Q-026a):** `contracts check --ecosystem <root>` valida
+todos los contratos del ecosistema (proveedor→consumidor, meta-schema
+1.0.0/1.1.0) y verifica `usage-index.json` de consumidores;
+`contracts index --ecosystem <root>` genera los índices de uso. Detalle:
+[`docs/field-contracts.md`](docs/field-contracts.md).
 
 **Config OpenCode (forma verificada, `servers`):**
 

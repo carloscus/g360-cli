@@ -11,6 +11,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { checkFieldContract, LIMITS } from './field-contracts.js';
 
 const SEMVER_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const KEBAB_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,6 +30,19 @@ const SEVERITY = { CRITICAL: 'critical', IMPORTANT: 'important', MINOR: 'minor' 
  */
 function toPosixRel(p) {
   return p.split(path.sep).join('/');
+}
+
+/**
+ * Comparación de strings por codepoint simple (sin localeCompare), para orden
+ * determinista independiente del entorno/ICU (DEC-14/23).
+ * @param {string} a
+ * @param {string} b
+ * @returns {number} -1, 0 o 1
+ */
+function cmpStr(a, b) {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
 
 /**
@@ -213,7 +227,7 @@ export async function discoverContracts(projectDir, fsf) {
     return { files: [], error: `contracts/ ilegible: ${err.message}` };
   }
   const files = entries
-    .filter((e) => e.endsWith('.json'))
+    .filter((e) => e.endsWith('.json') && e !== 'usage-index.json' && !e.endsWith('.field-aliases.json'))
     .map((e) => path.join(contractsDir, e))
     .sort();
   return { files, error: null };
@@ -303,66 +317,85 @@ async function checkContract(contract, filePath, projectDir, fsf, catalog) {
     return { contract: { id, version: contract.version, producers: contract.producers || [], consumers: contract.consumers || [], status: contract.status || 'active' }, findings };
   }
 
-  // SCHEMA_COMPILE + SCHEMA_REF_EXTERNAL
-  const compiled = await compileSchema(contract, projectDir, fsf);
-  if (!compiled.ok) {
-    const code = compiled.error.startsWith('PATH_ESCAPE') ? 'PATH_ESCAPE' : compiled.error.startsWith('SCHEMA_REF_EXTERNAL') ? 'SCHEMA_REF_EXTERNAL' : 'SCHEMA_COMPILE';
-    findings.push({ severity: SEVERITY.CRITICAL, contract: id, code, message: compiled.error, file: toPosixRel(path.relative(projectDir, filePath)), detail: compiled.refResolved || '', schemaDialect: compiled.schemaDialect });
-    return { contract: { id, version: contract.version, producers: contract.producers || [], consumers: contract.consumers || [], status: contract.status || 'active' }, findings };
+  // SCHEMA_COMPILE + SCHEMA_REF_EXTERNAL.
+  // DEC-03: un contrato 1.1.0 sin schema ni schemaRef no exige compileSchema.
+  const is110 = contract.schemaVersion === '1.1.0';
+  let compiled = null;
+  if (!is110 || contract.schema || contract.schemaRef) {
+    compiled = await compileSchema(contract, projectDir, fsf);
+    if (!compiled.ok) {
+      const code = compiled.error.startsWith('PATH_ESCAPE') ? 'PATH_ESCAPE' : compiled.error.startsWith('SCHEMA_REF_EXTERNAL') ? 'SCHEMA_REF_EXTERNAL' : 'SCHEMA_COMPILE';
+      findings.push({ severity: SEVERITY.CRITICAL, contract: id, code, message: compiled.error, file: toPosixRel(path.relative(projectDir, filePath)), detail: compiled.refResolved || '', schemaDialect: compiled.schemaDialect });
+      return { contract: { id, version: contract.version, producers: contract.producers || [], consumers: contract.consumers || [], status: contract.status || 'active' }, findings };
+    }
   }
 
   // UNKNOWN_REPO (minor, nunca gatea - E8)
   const repos = (catalog && catalog.repos) || {};
   for (const role of ['producers', 'consumers']) {
-    for (const name of (contract[role] || [])) {
+    for (const entry of (contract[role] || [])) {
+      // v1: strings. v1.1.0: objetos { repo, ... } (DEC-05).
+      const name = typeof entry === 'string' ? entry : (entry && entry.repo);
+      if (!name) continue;
       if (!(name in repos)) {
         findings.push({ severity: SEVERITY.MINOR, contract: id, code: 'UNKNOWN_REPO', message: `repositorio desconocido en ${role}: ${name}`, file: toPosixRel(path.relative(projectDir, filePath)), detail: role });
       }
     }
   }
 
-  // PATH_ESCAPE + SAMPLE chequeos
-  for (const sample of contract.samples) {
-    const contained = containPath(projectDir, sample, fsf);
-    if (!contained.ok) {
-      findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'PATH_ESCAPE', message: `sample fuera del proyecto: ${sample}`, file: sample, detail: '' });
-      continue;
-    }
-    let exists;
-    try { exists = await fsf.pathExists(contained.realPath); } catch { exists = false; }
-    if (!exists) {
-      findings.push({ severity: SEVERITY.IMPORTANT, contract: id, code: 'SAMPLE_MISSING', message: `muestra no existe: ${sample}`, file: contained.relPath, detail: '' });
-      continue;
-    }
-    let stat;
-    try { stat = await fsf.stat(contained.realPath); } catch { stat = null; }
-    if (stat && stat.size > MAX_SAMPLE_BYTES) {
-      findings.push({ severity: SEVERITY.IMPORTANT, contract: id, code: 'SAMPLE_TOO_LARGE', message: `muestra supera 2 MB: ${sample}`, file: contained.relPath, detail: `tamaño ${stat.size} bytes` });
-      continue;
-    }
-    // parse + validar contra schema
-    let raw;
-    try { raw = await fsf.readFile(contained.realPath, 'utf8'); } catch (err) {
-      findings.push({ severity: SEVERITY.IMPORTANT, contract: id, code: 'SAMPLE_INVALID', message: `no se puede leer muestra: ${sample}`, file: contained.relPath, detail: err.message });
-      continue;
-    }
-    let data;
-    try { data = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch (err) {
-      findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'SAMPLE_INVALID', message: `muestra JSON inválido: ${sample}`, file: contained.relPath, detail: err.message });
-      continue;
-    }
-    const valid = compiled.validate(data);
-    if (!valid) {
-      const detail = (compiled.validate.errors || []).map((e) => `${e.instancePath || '(raíz)'} ${e.message}`).join('; ');
-      findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'SAMPLE_INVALID', message: `muestra no valida contra el schema: ${sample}`, file: contained.relPath, detail });
-    }
-
-    // SAMPLE_VERSION drift
-    if (contract.dataVersionPointer) {
-      const value = resolveJsonPointer(contract.dataVersionPointer, data);
-      if (value === undefined || String(value) !== String(contract.version)) {
-        findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'SAMPLE_VERSION', message: `dataVersionPointer ${contract.dataVersionPointer} != version ${contract.version} en ${sample}`, file: contained.relPath, detail: `valor=${JSON.stringify(value)}` });
+  // PATH_ESCAPE + SAMPLE chequeos (solo v1; en 1.1.0 samples es opcional y la
+  // semántica de campo la cubre checkFieldContract, DEC-04).
+  if (!is110) {
+    for (const sample of contract.samples || []) {
+      const contained = containPath(projectDir, sample, fsf);
+      if (!contained.ok) {
+        findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'PATH_ESCAPE', message: `sample fuera del proyecto: ${sample}`, file: sample, detail: '' });
+        continue;
       }
+      let exists;
+      try { exists = await fsf.pathExists(contained.realPath); } catch { exists = false; }
+      if (!exists) {
+        findings.push({ severity: SEVERITY.IMPORTANT, contract: id, code: 'SAMPLE_MISSING', message: `muestra no existe: ${sample}`, file: contained.relPath, detail: '' });
+        continue;
+      }
+      let stat;
+      try { stat = await fsf.stat(contained.realPath); } catch { stat = null; }
+      if (stat && stat.size > MAX_SAMPLE_BYTES) {
+        findings.push({ severity: SEVERITY.IMPORTANT, contract: id, code: 'SAMPLE_TOO_LARGE', message: `muestra supera 2 MB: ${sample}`, file: contained.relPath, detail: `tamaño ${stat.size} bytes` });
+        continue;
+      }
+      // parse + validar contra schema
+      let raw;
+      try { raw = await fsf.readFile(contained.realPath, 'utf8'); } catch (err) {
+        findings.push({ severity: SEVERITY.IMPORTANT, contract: id, code: 'SAMPLE_INVALID', message: `no se puede leer muestra: ${sample}`, file: contained.relPath, detail: err.message });
+        continue;
+      }
+      let data;
+      try { data = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch (err) {
+        findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'SAMPLE_INVALID', message: `muestra JSON inválido: ${sample}`, file: contained.relPath, detail: err.message });
+        continue;
+      }
+      const valid = compiled.validate(data);
+      if (!valid) {
+        const detail = (compiled.validate.errors || []).map((e) => `${e.instancePath || '(raíz)'} ${e.message}`).join('; ');
+        findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'SAMPLE_INVALID', message: `muestra no valida contra el schema: ${sample}`, file: contained.relPath, detail });
+      }
+
+      // SAMPLE_VERSION drift
+      if (contract.dataVersionPointer) {
+        const value = resolveJsonPointer(contract.dataVersionPointer, data);
+        if (value === undefined || String(value) !== String(contract.version)) {
+          findings.push({ severity: SEVERITY.CRITICAL, contract: id, code: 'SAMPLE_VERSION', message: `dataVersionPointer ${contract.dataVersionPointer} != version ${contract.version} en ${sample}`, file: contained.relPath, detail: `puntero=${contract.dataVersionPointer}` });
+        }
+      }
+    }
+  }
+
+  // Contrato de campo 1.1.0: validación semántica proveedor->consumidor.
+  if (is110) {
+    const fc = await checkFieldContract(contract, { fs: fsf, repoDir: projectDir, repoName: '', contractFile: filePath });
+    for (const f of fc.findings) {
+      findings.push({ severity: f.severity, contract: f.contract || id, code: f.code, message: f.message, file: f.file || rel, detail: f.detail || '' });
     }
   }
 
@@ -398,10 +431,18 @@ export async function checkProject(projectDir, options = {}, fsf = fs) {
     return { project: realProject, contracts, findings, summary: { contracts: 0, critical: 0, important: 0, minor: 0 }, exitCode: 2 };
   }
 
-  // Mapa de ids para DUP_ID
+  // Mapa de ids para DUP_ID (stat-before-read: no parsear contratos >512 KiB)
   const idToFiles = new Map();
   for (const file of discovery.files) {
-    let parsed;
+    let parsed = null;
+    let stat = null;
+    try { stat = fsf.statSync(file); } catch { stat = null; }
+    if (stat && stat.size > LIMITS.CONTRACT_MAX_BYTES) {
+      const id = path.basename(file, '.json');
+      if (!idToFiles.has(id)) idToFiles.set(id, []);
+      idToFiles.get(id).push(file);
+      continue;
+    }
     try { parsed = JSON.parse((await fsf.readFile(file, 'utf8')).replace(/^\uFEFF/, '')); } catch { parsed = null; }
     const id = (parsed && parsed.id) ? parsed.id : path.basename(file, '.json');
     if (!idToFiles.has(id)) idToFiles.set(id, []);
@@ -409,10 +450,20 @@ export async function checkProject(projectDir, options = {}, fsf = fs) {
   }
 
   for (const file of discovery.files) {
+    const baseName = path.basename(file, '.json');
+    const relFile = toPosixRel(path.relative(realProject, file));
+    // C1: CONTRACT_TOO_LARGE - stat-before-read, no leer ni parsear contratos >512 KiB.
+    let cstat = null;
+    try { cstat = fsf.statSync(file); } catch { cstat = null; }
+    if (cstat && cstat.size > LIMITS.CONTRACT_MAX_BYTES) {
+      findings.push({ severity: SEVERITY.CRITICAL, contract: baseName, code: 'CONTRACT_TOO_LARGE', message: `contrato supera 512 KiB: ${baseName}`, file: relFile, detail: `tamaño ${cstat.size} bytes` });
+      contracts.push({ id: baseName, file: relFile, version: '', producers: [], consumers: [], status: 'fail' });
+      continue;
+    }
     const read = await readContract(file, fsf);
     if (!read.ok) {
-      findings.push({ severity: SEVERITY.CRITICAL, contract: path.basename(file, '.json'), code: 'CONTRACT_PARSE', message: read.error, file: toPosixRel(path.relative(realProject, file)), detail: '' });
-      contracts.push({ id: path.basename(file, '.json'), file: toPosixRel(path.relative(realProject, file)), version: '', producers: [], consumers: [], status: 'fail' });
+      findings.push({ severity: SEVERITY.CRITICAL, contract: baseName, code: 'CONTRACT_PARSE', message: read.error, file: relFile, detail: '' });
+      contracts.push({ id: baseName, file: relFile, version: '', producers: [], consumers: [], status: 'fail' });
       continue;
     }
     const contract = read.contract;
@@ -451,9 +502,13 @@ export async function checkProject(projectDir, options = {}, fsf = fs) {
     const sevOrder = { critical: 0, important: 1, minor: 2 };
     const d = sevOrder[a.severity] - sevOrder[b.severity];
     if (d !== 0) return d;
-    return (a.contract || '').localeCompare(b.contract || '') || (a.code || '').localeCompare(b.code || '');
+    return cmpStr(a.repo || '', b.repo || '')
+      || cmpStr(a.contract || '', b.contract || '')
+      || cmpStr(a.code || '', b.code || '')
+      || cmpStr(a.file || '', b.file || '')
+      || cmpStr(a.message || '', b.message || '');
   });
-  contracts.sort((a, b) => String(a.id ?? '').localeCompare(String(b.id ?? '')));
+  contracts.sort((a, b) => cmpStr(String(a.id ?? ''), String(b.id ?? '')));
 
   return {
     project: realProject,

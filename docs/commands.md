@@ -164,21 +164,27 @@ Descubre, valida, chequea y scaffolea **contratos de datos G360** (JSON Schema /
 AJV, offline, read-only). Los contratos viven en `contracts/<id>.json` del
 repo y se valida el envelope con `src/schemas/contract.schema.json`.
 
+Soporta dos versiones del envelope: `1.0.0` (v1, productor + muestras) y
+`1.1.0` (contrato de campo proveedor→consumidor, Q-026a). Detalle del modelo
+de campo: [`docs/field-contracts.md`](docs/field-contracts.md).
+
 ```bash
-g360 contracts check [path] [--strict] [--json]
+g360 contracts check [path] [--strict] [--json] [--ecosystem <root>]
 g360 contracts list  [path] [--json]
 g360 contracts validate <archivo.json> --contract <id> [path] [--json]
 g360 contracts init  <id> [path] [--force] [--dry-run]
+g360 contracts index [path] [--ecosystem <root>] [--dry-run] [--force] [--json]
 ```
 
 **Acciones:**
 
 | Acción | Descripción |
 |--------|-------------|
-| `check` | Gate de validación: parse, meta-schema, compilación AJV, contención de rutas, muestras, drift de versión, IDs duplicados. Exit 0 ok / 1 hallazgos de gate / 2 error de herramienta. `--strict` además falla con hallazgos importantes. |
+| `check` | Gate de validación: parse, meta-schema, compilación AJV, contención de rutas, muestras, drift de versión, IDs duplicados. Exit 0 ok / 1 hallazgos de gate / 2 error de herramienta. `--strict` además falla con hallazgos importantes. `--ecosystem <root>` valida todos los contratos del ecosistema bajo `<root>/projects` (o `<root>` si no existe `projects`), agregando `repo` a hallazgos y contratos, y verificando `usage-index.json` de consumidores (existencia, validez, staleness y `BINDING_NO_USAGE`). |
 | `list` | Lista contratos descubiertos (id, versión, productores, consumidores, estado). |
-| `validate` | Valida un dato JSON contra un contrato en memoria. Exit 0 válido / 1 inválido / 2 error. |
-| `init` | Scaffolea `contracts/<id>.json`. Exit 2 si ya existe sin `--force`. `--dry-run` no escribe. |
+| `validate` | Valida un dato JSON contra un contrato en memoria. **Soporta solo contratos v1.0.0**: aplicado a un contrato 1.1.0 devuelve error claro `FIELD_CONTRACT_VALIDATE_UNSUPPORTED` (exit 2). Exit 0 válido / 1 inválido / 2 error. |
+| `init` | Scaffolea `contracts/<id>.json` (envelope v1.0.0). Exit 2 si ya existe sin `--force`. `--dry-run` no escribe. |
+| `index` | Genera `contracts/usage-index.json` para los consumidores declarados (Q-026a). Sin `--ecosystem`: opera en `<path>` repo y solo escribe si este repo es consumidor declarado en contratos locales. Con `--ecosystem <root>`: por cada contrato 1.1.0 y consumer declarado genera `<consumer.repo>/contracts/usage-index.json`. Por defecto no sobrescribe uno existente (usar `--force`); `--dry-run` no escribe. Escritura atómica y contenida. Exit 0 ok/nada que hacer / 1 contratos inválidos o escritura fallida / 2 uso inválido o raíz inexistente. |
 
 **Salida `--json` (pura, sin banners):**
 
@@ -190,6 +196,9 @@ g360 contracts init  <id> [path] [--force] [--dry-run]
     "message": "...", "file": "...", "detail": "..." }],
   "summary": { "contracts": 1, "critical": 0, "important": 0, "minor": 0 } }
 ```
+
+En `check --ecosystem`, los hallazgos y contratos incluyen además el campo `repo`.
+Todas las rutas en salida son relativas POSIX; nunca rutas absolutas.
 
 ---
 

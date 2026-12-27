@@ -568,6 +568,7 @@ contractsCmd
   .description('Valida contratos de contracts/ del proyecto (gate de validacion)')
   .option('--strict', 'Falla tambien con hallazgos importantes')
   .option('--json', 'Salida en JSON puro (sin banners)')
+  .option('--ecosystem <root>', 'Validar todos los contratos del ecosistema bajo <root>/projects (o <root>)')
   .action(async (pathArg, options) => {
     const m = await import('./commands/contracts.js');
     const code = await m.check(pathArg ?? '.', options);
@@ -603,6 +604,19 @@ contractsCmd
   .action(async (id, pathArg, options) => {
     const m = await import('./commands/contracts.js');
     const code = await m.init(id, pathArg ?? '.', options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
+
+contractsCmd
+  .command('index [path]')
+  .description('Genera contracts/usage-index.json para los consumidores declarados (Q-026a)')
+  .option('--ecosystem <root>', 'Indexar todos los consumidores bajo <root>/projects (o <root>)')
+  .option('--dry-run', 'Previsualizar sin escribir')
+  .option('--force', 'Sobrescribir usage-index.json existente')
+  .option('--json', 'Salida en JSON puro (sin banners)')
+  .action(async (pathArg, options) => {
+    const m = await import('./commands/contracts.js');
+    const code = await m.index(pathArg ?? '.', options);
     if (typeof code === 'number') process.exitCode = code;
   });
 
