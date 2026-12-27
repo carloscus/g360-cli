@@ -90,18 +90,19 @@ const pkg = readJsonSafe(path.join(__dirname, '../package.json'));
 const program = new Command();
 
 // ADV-008 / ADV-10 (Q-028c-1): errores de uso de los grupos `workspace` y
-// `task` (opción desconocida, argumento requerido, etc.) salen con código 2,
-// no 1. exitOverride se aplica solo cuando se invoca `workspace` o `task`; el
-// resto de comandos conserva el exit 1 por defecto de Commander (p.ej.
-// `uninstall` sin <app>). Detecta SOLO una invocación real del grupo (primer
-// argumento no-opción === 'workspace' | 'task'), no cualquier literal que
-// contenga la palabra.
+// `task` y del comando `models` (opción desconocida, argumento requerido,
+// etc.) salen con código 2, no 1. exitOverride se aplica solo cuando se
+// invoca `workspace` o `task` o `models`; el resto de comandos conserva el
+// exit 1 por defecto de Commander (p.ej. `uninstall` sin <app>).
+// Detecta SOLO una invocación real del grupo (primer argumento no-opción
+// === 'workspace' | 'task' | 'models'), no cualquier literal que contenga
+// la palabra.
 function isStrictUsageCommand(argv) {
   // argv[0]=node, argv[1]=script; el comando real empieza en argv[2].
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('-') || a === '--') continue;
-    return a === 'workspace' || a === 'task';
+    return a === 'workspace' || a === 'task' || a === 'models';
   }
   return false;
 }
@@ -311,6 +312,21 @@ program
     const code = await lint(level, options);
     if (typeof code === 'number') process.exitCode = code;
     else if (code && typeof code.exitCode === 'number') process.exitCode = code.exitCode;
+  });
+
+program
+  .command('models')
+  .description('Resuelve el siguiente modelo valido de la fila de un rol y permite persistir fallos del breaker (offline, determinista)')
+  .requiredOption('--role <rol>', 'Rol a resolver (debe existir en model-fallbacks.json)')
+  .option('--reason <motivo>', 'Motivo de fallo previo: quota, expirado, credencial (case-insensitive por subcadena)')
+  .option('--state-file <ruta>', 'Ruta del archivo de estado del breaker (default: ~/.g360/state/model-breaker.json)')
+  .option('--record-failure <modelo>', 'Registra el modelo como fallado para el rol y persiste estado')
+  .option('--reset', 'Elimina solo el estado del rol y vuelve al primario')
+  .option('--exclude-family <familia>', 'Familia a excluir de la resolucion (repetible; no persiste)', (val, prev) => [...(prev || []), val], [])
+  .option('--json', 'Salida JSON pura en stdout (errores de dominio incluidos)')
+  .action(async (options) => {
+    const { modelsAction } = await import('./commands/models.js');
+    modelsAction(options.role, options);
   });
 
 program

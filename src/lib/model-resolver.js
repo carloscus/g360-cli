@@ -69,6 +69,49 @@ function extractFamily(model) {
 }
 
 /**
+ * Selector puro de candidatos: recorre la lista de modelos desde `startIndex`
+ * y retorna el primero que no esté fallado, sea válido para la razón y no
+ * pertenezca a una familia excluida (ni de failedFamilies ni de excludedFamilies).
+ * No usa ni muta modelHistory. Es determinista: misma entrada => mismo resultado.
+ *
+ * @param {string[]} models - Cadena de fallback del rol (primario + fallbacks)
+ * @param {number} startIndex - Índice desde el cual comenzar a recorrer
+ * @param {string} [fallbackReason] - Motivo de fallo previo ('quota'|'expirado'|'credencial')
+ * @param {string[]} [excludedFamilies] - Familias bloqueadas por --exclude-family
+ * @param {string[]} [failedModels] - IDs de modelos ya fallados (estado persistido)
+ * @param {string[]} [failedFamilies] - Familias ya falladas (estado persistido)
+ * @returns {{model:string, position:number}|null} Candidato y su posición 0-based, o null
+ */
+function resolveCandidate(
+  models,
+  startIndex = 0,
+  fallbackReason,
+  excludedFamilies = [],
+  failedModels = [],
+  failedFamilies = []
+) {
+  if (!Array.isArray(models) || models.length === 0) {
+    return null;
+  }
+
+  const excludedSet = new Set(excludedFamilies);
+  const failedFamilySet = new Set(failedFamilies);
+  const failedSet = new Set(failedModels);
+
+  for (let i = startIndex; i < models.length; i++) {
+    const model = models[i];
+    if (failedSet.has(model)) continue;
+    if (!isModelValid(model, fallbackReason)) continue;
+    const family = extractFamily(model);
+    if (family && (failedFamilySet.has(family) || excludedSet.has(family)))
+      continue;
+    return { model, position: i };
+  }
+
+  return null;
+}
+
+/**
  * Resuelve el siguiente modelo válido para un rol, iterando la cadena de fallbacks.
  *
  * Comportamiento:
@@ -100,20 +143,21 @@ function resolveModel(role, fallbackReason, excludedFamilies = []) {
     startIndex = prevIndex >= 0 ? prevIndex + 1 : 0;
   }
 
-  const excludedSet = new Set(excludedFamilies);
+  // resolveModel es el camino puro e histórico: no recibe failedModels ni
+  // failedFamilies, así que se resuelven como vacíos. Se conserva el encadenamiento
+  // vía modelHistory (startIndex avanza tras cada resolución).
+  const candidato = resolveCandidate(
+    models,
+    startIndex,
+    fallbackReason,
+    excludedFamilies,
+    [],
+    []
+  );
+  if (!candidato) return null;
 
-  for (let i = startIndex; i < models.length; i++) {
-    const model = models[i];
-    if (!isModelValid(model, fallbackReason)) continue;
-    const family = extractFamily(model);
-    if (family && excludedSet.has(family)) continue;
-    modelHistory.set(role, model);
-    return model;
-  }
-
-  // Ningún candidato válido: no registrar nada. No se marca un modelo
-  // que nunca fue retornado como "último usado".
-  return null;
+  modelHistory.set(role, candidato.model);
+  return candidato.model;
 }
 
 /**
@@ -224,6 +268,7 @@ export {
   isModelValid,
   loadFallbacks,
   extractFamily,
+  resolveCandidate,
   resetModelHistory,
   resetTuiModelHistory,
   getTuiModelHistory,

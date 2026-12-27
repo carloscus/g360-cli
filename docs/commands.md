@@ -1980,6 +1980,82 @@ Comandos que detecta por stack:
 | Go | `go build ./... && go test ./...` |
 | Rust | `cargo build && cargo test` |
 
+### `g360 models`
+
+Resuelve el siguiente modelo valido de la fila de un rol y permite persistir
+explicitamente fallos del breaker fuera del repo. Es **offline y determinista**:
+no ejecuta modelos, no consulta red, no invoca subagentes y no aplica overrides.
+Solo resuelve o actualiza estado.
+
+```bash
+g360 models --role <rol> [--reason <motivo>] [--state-file <ruta>]
+            [--record-failure <modelo>] [--reset]
+            [--exclude-family <familia>]... [--json]
+```
+
+**Opciones:**
+
+| Opción | Descripción | Valor por defecto |
+|--------|-------------|-------------------|
+| `--role <rol>` | Rol a resolver. Debe existir exactamente en `model-fallbacks.json` | requerido |
+| `--reason <motivo>` | Semantica de `isModelValid`. Substrings `quota`, `expirado`, `credencial` (case-insensitive) filtran candidatos; otros valores no filtran | null |
+| `--state-file <ruta>` | Ruta del archivo de estado del breaker. Rutas relativas contra `cwd`; admite `~/` | `~/.g360/state/model-breaker.json` |
+| `--record-failure <modelo>` | Registra el modelo como fallado para el rol (persiste modelo + familia + motivo), conserva otros roles y resuelve. Debe pertenecer a la fila del rol | — |
+| `--reset` | Elimina solo el estado del rol y vuelve al primario. Idempotente; si el archivo no existe o el rol no esta, no crea ni escribe | — |
+| `--exclude-family <familia>` | Familia a excluir de la resolucion (una por ocurrencia). Normaliza unica y ordenada (lowercase en ambos lados). No persiste | — |
+| `--json` | Salida JSON pura en stdout, tambien en errores de dominio manejados; diagnosticos humanos a stderr | false |
+
+**Resolucion y breaker:**
+
+- Fuente: `normalizeFallbacks` => rol: `[primary, ...fallbacks]`. El catalogo no se modifica.
+- Se recorre desde la posicion 0; no se usa ni muta el `modelHistory`. Resolucion pura: misma entrada => mismo resultado.
+- Se salta si el ID esta en `failedModels`, si su `extractFamily` esta en `failedFamilies`, si `isModelValid(model, reason)` es falso, o si la familia esta en `excludedFamilies`.
+- Se devuelve el primero no saltado con `position` 0-based sobre la fila original. Si ninguno, se agota.
+- Motivo compuesto (F-07): `isModelValid` matchea substrings independientes (`quota`, `expirado`, `credencial`). Un motivo como `"quota expirada"` incluye `quota` pero NO `expirado` (por la `"a"`), por lo que solo se aplica la regla de quota (se saltan los modelos `#none`); no se aplica la regla de expirado.
+
+**Estado canonico (JSON UTF-8, newline final):**
+
+```json
+{"version":1,"roles":{"<rol>":{"failedModels":[string],"failedFamilies":[string],"reasons":{"<modelo>":string|null}}}}
+```
+
+- `reasons` solo claves de `failedModels`; `null` = sin `--reason`. Sin timestamps ni contadores ni cursores.
+- `--record-failure` agrega ID + `extractFamily(modelo)`; re-registrar actualiza el motivo. Arrays ordenados sin duplicados; roles por clave.
+- Campos/versiones desconocidos => estado invalido. Archivo ausente => estado vacio.
+- Escritura atomica: crear padre solo en modos mutantes; archivo temporal hermano con `wx`; forma canonica; renombrar sobre destino; limpiar temporal ante fallo; rechazar destino simbolico/no regular y componentes simbolicos del path (F-04).
+
+**Modo puro** (sin `--record-failure` ni `--reset`): nunca crea directorios ni escribe estado, incluso si agota.
+
+**Exit codes:** `0` resuelto / `2` uso o valor invalido / `3` fila agotada / `1` estado corrupto o I-O inesperado.
+
+**Salida JSON de exito** (orden fijo):
+
+```json
+{"role","model","family","position","exhausted":false,"reason":string|null,"excludedFamilies":string[]}
+```
+
+**Salida JSON agotado:** `model`/`family`/`position` = `null`, `exhausted=true`, exit 3.
+
+**Salida JSON de error** (F-06): campos base con `position=null`, `exhausted=false`, `error:{code,message}`; `role` = rol recibido si hubo; `model` = valor de `--record-failure` recibido si hubo (o `null`). Codigos: `USAGE`, `INVALID_ROLE`, `INVALID_MODEL`, `STATE_INVALID`, `STATE_IO`, `UNEXPECTED`.
+
+**Texto humano:** una linea `rol modelo familia posicion`; el agotamiento se explica.
+
+**Ejemplos:**
+
+```bash
+# Resolver primario de architect (modo puro, no escribe)
+g360 models --role architect --json
+
+# Registrar fallo del primario por quota y resolver el siguiente
+g360 models --role architect --reason quota --record-failure nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none --json
+
+# Resetear solo el rol architect y volver al primario
+g360 models --role architect --reset --json
+
+# Excluir una familia (sin persistir)
+g360 models --role architect --exclude-family nemotron-3.5-super-vl-120b-a12b --json
+```
+
 ---
 
 ### `g360 clean`

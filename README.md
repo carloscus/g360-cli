@@ -98,6 +98,7 @@ Tabla tema → documento → contenido. Una fila por cada heading H2–H4 de `gi
 | [`g360 scan`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 validate`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 ingest`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 models`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [Plantillas](#plantillas) | README | Sección del README |
 | [python-flet-polished â­ (Estandar actual)](https://github.com/carloscus/g360-cli/blob/main/README.md) | README | Sección del README |
 | [web-pwa](#web-pwa) | README | Sección del README |

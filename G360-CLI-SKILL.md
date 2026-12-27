@@ -385,6 +385,9 @@ hasta que captura == plan y review >= 90.
 `g360 evaluator`: evalúa propuestas de modelo/rol (confidence, riesgo, campos requeridos) y sugiere el modelo a usar.
 No confundir con el rol `evaluator` del método multiagente.
 
+`g360 models --role <rol> [--reason <motivo>] [--state-file <ruta>] [--record-failure <modelo>] [--reset] [--exclude-family <familia>]... [--json]`
+Resuelve el siguiente modelo valido de la fila de un rol y permite persistir fallos del breaker fuera del repo. Offline y determinista (no ejecuta modelos, no consulta red). Exit 0 resuelto / 2 uso o valor invalido / 3 fila agotada / 1 estado corrupto o I-O. Estado default: `~/.g360/state/model-breaker.json` (sobrescribible con --state-file). Ejemplo de override para el evaluador: `g360 models --role architect --reason timeout --record-failure <modelo> --json` y usar el `model` devuelto.
+
 ### Inicialización de Proyectos
 
 ```bash
