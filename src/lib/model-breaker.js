@@ -300,11 +300,17 @@ function escribirEstadoAtomico(stateFile, state, modoMutante) {
  * No modifica el estado (lectura solo). Modo puro: no escribe.
  *
  * @param {string} role - Rol a resolver
- * @param {Object} options - { stateFile, reason, excludedFamilies }
- * @returns {{code:number, model:string|null, family:string|null, position:number|null, exhausted:boolean, reason:string|null, excludedFamilies:string[], error:Object|null}}
+ * @param {Object} options - { stateFile, reason, excludedFamilies, stateSummary }
+ * @param {boolean} [options.stateSummary] si true, incluye stateSummary en el resultado
+ * @returns {{code:number, model:string|null, family:string|null, position:number|null, exhausted:boolean, reason:string|null, excludedFamilies:string[], stateSummary:{failedModels:string[],failedFamilies:string[]}|undefined, error:Object|null}}
  */
 function resolveModelBreaker(role, options = {}) {
-  const { stateFile = DEFAULT_STATE_FILE, reason = null, excludedFamilies = [] } = options;
+  const {
+    stateFile = DEFAULT_STATE_FILE,
+    reason = null,
+    excludedFamilies = [],
+    stateSummary = false,
+  } = options;
 
   const fallbacks = loadFallbacks();
   const models = fallbacks[role];
@@ -313,6 +319,7 @@ function resolveModelBreaker(role, options = {}) {
       code: CODE_USAGE,
       model: null, family: null, position: null, exhausted: false,
       reason: null, excludedFamilies: [...new Set(excludedFamilies)].sort(),
+      stateSummary: stateSummary ? { failedModels: [], failedFamilies: [] } : undefined,
       error: { code: ERROR_CODES.INVALID_ROLE, message: `Rol '${role}' no existe en el catalogo de modelos` },
     };
   }
@@ -324,6 +331,7 @@ function resolveModelBreaker(role, options = {}) {
       code: carga.error.code === ERROR_CODES.STATE_IO ? CODE_STATE_IO : CODE_STATE_INVALID,
       model: null, family: null, position: null, exhausted: false,
       reason: null, excludedFamilies: [...new Set(excludedFamilies)].sort(),
+      stateSummary: stateSummary ? { failedModels: [], failedFamilies: [] } : undefined,
       error: carga.error,
     };
   }
@@ -335,6 +343,10 @@ function resolveModelBreaker(role, options = {}) {
   // Normalizar excludedFamilies: unicas, ordenadas, lowercase (F-08).
   const excl = [...new Set(excludedFamilies.map((f) => String(f).toLowerCase()))].sort();
 
+  const resumen = stateSummary
+    ? { failedModels: [...failedModels], failedFamilies: [...failedFamilies] }
+    : undefined;
+
   const candidato = resolveCandidate(models, 0, reason, excl, failedModels, failedFamilies);
   if (candidato) {
     return {
@@ -345,6 +357,7 @@ function resolveModelBreaker(role, options = {}) {
       exhausted: false,
       reason: reason || null,
       excludedFamilies: excl,
+      stateSummary: resumen,
       error: null,
     };
   }
@@ -357,6 +370,7 @@ function resolveModelBreaker(role, options = {}) {
     exhausted: true,
     reason: reason || null,
     excludedFamilies: excl,
+    stateSummary: resumen,
     error: null,
   };
 }

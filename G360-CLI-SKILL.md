@@ -385,8 +385,14 @@ hasta que captura == plan y review >= 90.
 `g360 evaluator`: evalúa propuestas de modelo/rol (confidence, riesgo, campos requeridos) y sugiere el modelo a usar.
 No confundir con el rol `evaluator` del método multiagente.
 
-`g360 models --role <rol> [--reason <motivo>] [--state-file <ruta>] [--record-failure <modelo>] [--reset] [--exclude-family <familia>]... [--json]`
-Resuelve el siguiente modelo valido de la fila de un rol y permite persistir fallos del breaker fuera del repo. Offline y determinista (no ejecuta modelos, no consulta red). Exit 0 resuelto / 2 uso o valor invalido / 3 fila agotada / 1 estado corrupto o I-O. Estado default: `~/.g360/state/model-breaker.json` (sobrescribible con --state-file). Ejemplo de override para el evaluador: `g360 models --role architect --reason timeout --record-failure <modelo> --json` y usar el `model` devuelto.
+`g360 models --role <rol> [--reason <motivo>] [--state-file <ruta>] [--record-failure <modelo>] [--reset] [--exclude-family <familia>]... [--json] [--state-summary]`
+Resuelve el siguiente modelo valido de la fila de un rol y permite persistir fallos del breaker fuera del repo. Offline y determinista (no ejecuta modelos, no consulta red). Exit 0 resuelto / 2 uso o valor invalido / 3 fila agotada / 1 estado corrupto o I-O. Estado default: `~/.g360/state/model-breaker.json` (sobrescribible con --state-file). `--state-summary` agrega `stateSummary:{failedModels,failedFamilies}` al doc (post-estado en mutantes; no se emite en errores). Ejemplo de override para el evaluador: `g360 models --role architect --reason timeout --record-failure <modelo> --json` y usar el `model` devuelto.
+
+`g360 models report [--role <rol>] [--min-samples <n>] [--outcomes-file <ruta>] [--json]`
+Lee el log JSONL de outcomes de modelos (default `~/.g360/logs/model-outcomes.jsonl`, sobrescribible con --outcomes-file; read-only, nunca escribe) y agrega estadisticas por rol/modelo: `{"minSamples":n,"roles":[{"role","model","family","attempts","ok","fail","failedRate","latencyMs":{"p50","p95"},"samples","insufficientData","rank":n|null}]}`. `--role` se valida contra `model-fallbacks.json` (INVALID_ROLE exit 2) y filtra. Sin datos/log ilegible => `{"minSamples":n,"roles":[]}`, exit 0.
+
+`g360 models --record-outcome <ok|timeout|quota|error> --latency-ms <n> [--role <rol>] [--reason <motivo>] [--state-file <ruta>] [--exclude-family <familia>] [--state-summary] [--json] --outcomes-file <ruta>`
+Registra un outcome de modelo (requiere --role + --latency-ms entero >= 0). Resuelve el candidato con reglas Q-036b y, si resuelve, apende una linea al log y devuelve el doc Q-036b con `reason` trimeado. Si agota/falla la resolucion, no escribe outcome y conserva el exit/error; nunca modifica el breaker. El outcome se atribuye a la resolucion del momento del registro (pinning por --model = deuda declarada). El formato de linea es `ts,role,model,outcome,latencyMs,reason` (orden fijo, `redactToken` aplicado, rotacion 7d/20MB con prefijo `model-outcomes`). Fallo de append avisa por stderr `warning: no se pudo registrar el outcome (<basename>): <redactado>` sin contaminar stdout ni cambiar el exit.
 
 ### Inicialización de Proyectos
 

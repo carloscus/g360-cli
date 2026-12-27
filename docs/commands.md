@@ -1988,22 +1988,105 @@ no ejecuta modelos, no consulta red, no invoca subagentes y no aplica overrides.
 Solo resuelve o actualiza estado.
 
 ```bash
-g360 models --role <rol> [--reason <motivo>] [--state-file <ruta>]
-            [--record-failure <modelo>] [--reset]
-            [--exclude-family <familia>]... [--json]
+g360 models                          -> modo resolucion/breaker (Q-036b), --role requerido
+g360 models report                   -> lee el log de outcomes y agrega estadisticas (--role opcional)
+g360 models --record-outcome <ok|timeout|quota|error> --latency-ms <n>
+                                     -> registra un outcome de modelo y resuelve (requiere --role + --latency-ms)
+g360 models --record-failure <m>     -> Q-036b (persiste fallo)
+g360 models --reset                  -> Q-036b (elimina estado del rol)
 ```
 
 **Opciones:**
 
 | Opción | Descripción | Valor por defecto |
 |--------|-------------|-------------------|
-| `--role <rol>` | Rol a resolver. Debe existir exactamente en `model-fallbacks.json` | requerido |
+| `--role <rol>` | Rol a resolver. Debe existir exactamente en `model-fallbacks.json`. Requerido salvo en `report` | requerido |
 | `--reason <motivo>` | Semantica de `isModelValid`. Substrings `quota`, `expirado`, `credencial` (case-insensitive) filtran candidatos; otros valores no filtran | null |
 | `--state-file <ruta>` | Ruta del archivo de estado del breaker. Rutas relativas contra `cwd`; admite `~/` | `~/.g360/state/model-breaker.json` |
 | `--record-failure <modelo>` | Registra el modelo como fallado para el rol (persiste modelo + familia + motivo), conserva otros roles y resuelve. Debe pertenecer a la fila del rol | — |
 | `--reset` | Elimina solo el estado del rol y vuelve al primario. Idempotente; si el archivo no existe o el rol no esta, no crea ni escribe | — |
 | `--exclude-family <familia>` | Familia a excluir de la resolucion (una por ocurrencia). Normaliza unica y ordenada (lowercase en ambos lados). No persiste | — |
+| `--record-outcome <ok|timeout|quota|error>` | Registra un outcome de modelo en el log JSONL (default `~/.g360/logs/model-outcomes.jsonl`). Requiere --role + --latency-ms. No filtra candidatos por motivo | — |
+| `--latency-ms <n>` | Latencia en ms (entero decimal seguro >= 0) para --record-outcome | — |
+| `--outcomes-file <ruta>` | Ruta del archivo de outcomes JSONL. Rutas relativas contra `cwd`; admite `~/`. Solo valido con `report` o `--record-outcome` | `~/.g360/logs/model-outcomes.jsonl` |
+| `--min-samples <n>` | Minimo de muestras para considerar un modelo suficiente (solo `report`) | 3 |
+| `--state-summary` | Incluye resumen de estado (failedModels/failedFamilies) en el resultado. No valido con `report`; no se emite en errores | false |
 | `--json` | Salida JSON pura en stdout, tambien en errores de dominio manejados; diagnosticos humanos a stderr | false |
+
+--- `report` (lectura del log de outcomes)
+
+`g360 models report [--role <rol>] [--min-samples <n>] [--outcomes-file <ruta>] [--json]`
+
+Lee **solo** el archivo activo de outcomes (`--outcomes-file` o `~/.g360/logs/model-outcomes.jsonl`) y agrega estadisticas por rol/modelo. Es read-only: nunca crea ni escribe el archivo de outcomes.
+
+- `--role`: opcional. Si se pasa, se valida exactamente contra `model-fallbacks.json` (`INVALID_ROLE` exit 2 si no existe) y filtra a ese rol. El reporte incluye solo roles presentes en lineas validas del log (puede no estar en el catalogo si no se filtra).
+- `--min-samples`: entero >= 0 (default 3). Modelos con `attempts < min_samples` marcan `insufficientData=true` y `rank=null`.
+- `--json`: salida JSON pura. Determinista: mismo log => mismo documento.
+
+**Documento JSON de `report`:**
+
+```json
+{"minSamples":n,"roles":[{"role":,"models":[{"model","family","attempts","ok","fail","failedRate","latencyMs":{"p50","p95"},"samples","insufficientData","rank":n|null}]}]}
+```
+
+- `attempts = ok + fail` (fail = timeout + quota + error). `failedRate = fail/attempts`.
+- `p50`/`p95`: percentil nearest-rank (`ceil(p*n)-1`) sobre las latencias; SIEMPRE numero cuando `attempts>=1`.
+- `rank`: 1-based sobre elegibles (failedRate asc, p50 asc, p95 asc, model asc); solo es sugerencia, no toca el catalogo.
+- `insufficientData` antes que elegibles en el orden de salida.
+- Sin datos, log ausente, ilegible (EACCES/ENOTDIR) o sin lineas validas => `{"minSamples":n,"roles":[]}`, exit 0 (F-01).
+
+**Texto humano de `report`:** una linea por modelo
+`rol modelo attempts=n ok=n fail=n failedRate=x p50=n p95=n samples=n insufficientData=true|false rank=n`;
+sin datos imprime `Sin outcomes para reportar.`
+
+-- `--record-outcome` (mutante de outcomes)
+
+`g360 models --record-outcome <ok|timeout|quota|error> --latency-ms <n> [--role <rol>] [--reason <motivo>] [--state-file <ruta>] [--exclude-family <familia>] [--state-summary] [--json] --outcomes-file <ruta>`
+
+- Requiere `--role` + `--latency-ms` (entero decimal seguro >= 0). `--reason`: se trimea; vacio o >1000 caracteres => `USAGE` exit 2.
+- `--record-outcome` **NO filtra candidatos** por motivo (F-06): se resuelve con la fila completa.
+- Resuelve el candidato con las reglas Q-036b (breaker/exclusiones). Si resuelve, **apende** exactamente una linea al log de outcomes y devuelve el doc Q-036b (con `reason` trimeado en el doc). Si agota o falla la resolucion, **no escribe** outcome y conserva el exit/error del breaker. Nunca modifica el breaker.
+- El outcome se atribuye a la resolucion del momento del registro (pinning por `--model` es deuda declarada; ver F-02).
+
+--- Formato del log de outcomes (JSONL)
+
+Archivo activo: `~/.g360/logs/model-outcomes.jsonl` (sobreescribible con `--outcomes-file`; `~/` = `os.homedir()`; relativas contra `cwd`).
+Una linea por invocación, UTF-8, newline final, orden fijo de campos:
+`{"ts":ISO-8601 UTC,"role":string,"model":string,"outcome":"ok|timeout|quota|error","latencyMs":number,"reason":string|null}`
+con `ts = new Date(nowMs).toISOString()`. La línea JSON completa pasa por `redactToken` antes de escribir (evita filtrar tokens si `reason`/`role` los contienen).
+
+**Rotacion:** reusa `appendAuditLog`/`assertActiveNotSymlink` de `src/lib/hygiene/maintenance.js` con prefijo `model-outcomes`, patron `model-outcomes-<ts>-<pid>-<rand>.jsonl`, rotar por 7d/20MB, guarda la linea >20MB como en `audit.js`, purga solo rotados del prefijo `model-outcomes` >7d; sin lock/purga nuevos. `report` lee SOLO el archivo activo. Escritura best-effort: si falla el append (EACCES/ENOTDIR/binario), se emite a stderr `warning: no se pudo registrar el outcome (<basename>): <mensaje redactado>` (sin rutas absolutas, redactado con `redactToken`), stdout no se contamina y el exit no cambia (F-05). Activo symlink => se rechaza la escritura.
+
+-- `--state-summary`
+
+Aditivo en modos no-report. Refleja el estado resultante de la operacion (post-escritura en `--record-failure`/`--reset`/`--record-outcome`; estado actual en modo puro y en `report`). JSON: `stateSummary:{failedModels:[],failedFamilies:[]}` al final del doc de exito. Texto: añade segunda linea `state-summary failedModels=[...] failedFamilies=[...]`. No se emite en errores. Incompatible con `report`.
+
+**Desambiguacion (F-08):** `g360 models report` lee el log JSONL de outcomes de modelos. El comando independiente `g360 report <input>` (documentado aparte) genera un reporte HTML a partir de un CSV/JSON tabular. Son comandos distintos.
+
+**Ejemplos:**
+
+```bash
+# Resolver primario de architect (modo puro, no escribe)
+g360 models --role architect --json
+
+# Registrar fallo del primario por quota y resolver el siguiente
+g360 models --role architect --reason quota --record-failure nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none --json
+
+# Resetear solo el rol architect y volver al primario
+g360 models --role architect --reset --json
+
+# Excluir una familia (sin persistir)
+g360 models --role architect --exclude-family nemotron-3.5-super-vl-120b-a12b --json
+
+# Registrar outcome OK del modelo resuelto y apender al log
+g360 models --role architect --record-outcome ok --latency-ms 1200 --outcomes-file ./o.jsonl --json
+
+# Leer el log y agregar estadisticas (JSON determinista)
+g360 models report --json --outcomes-file ./o.jsonl
+
+# Reporte con resumen de estado (post-operacion)
+g360 models --role architect --record-failure <modelo> --state-summary --json
+```
 
 **Resolucion y breaker:**
 

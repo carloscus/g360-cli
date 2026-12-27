@@ -223,19 +223,21 @@ const DEFAULT_MAX_AGE_MS = 7 * DIA_MS;
 const DEFAULT_LOCK_STALE_MS = 10 * 60 * 1000; // 10 min
 const DEFAULT_LOCK_TIMEOUT_MS = 5000;
 const LOCK_POLL_MS = 50;
+const DEFAULT_ROTATED_PREFIX = 'push-api-audit';
 
-// Patrón exacto de archivos rotados: push-api-audit-<ts>-<pid>-<rand>.jsonl
-const ROTATED_RE = /^push-api-audit-\d+-\d+-[a-z0-9]+\.jsonl$/;
+// Patrón exacto de archivos rotados por defecto: push-api-audit-<ts>-<pid>-<rand>.jsonl
+const DEFAULT_ROTATED_RE = /^push-api-audit-\d+-\d+-[a-z0-9]+\.jsonl$/;
 
 /**
- * Nombre de archivo rotado.
+ * Nombre de archivo rotado para un prefijo dado.
+ * @param {string} prefijo
  * @param {number} ts
  * @param {number} pid
  * @param {string} rand
  * @returns {string}
  */
-export function rotatedName(ts, pid, rand) {
-  return `push-api-audit-${ts}-${pid}-${rand}.jsonl`;
+export function rotatedName(ts, pid, rand, prefijo = DEFAULT_ROTATED_PREFIX) {
+  return `${prefijo}-${ts}-${pid}-${rand}.jsonl`;
 }
 
 /**
@@ -361,7 +363,7 @@ export function acquireLock(lockFile, opts = {}) {
  * @param {number} maxAgeMs
  * @returns {Array<{ruta,mtimeMs}>}
  */
-export function listarRotadosViejos(dir, nowMs, maxAgeMs) {
+export function listarRotadosViejos(dir, nowMs, maxAgeMs, rotatedRe = DEFAULT_ROTATED_RE) {
   const resultado = [];
   let entries;
   try {
@@ -371,7 +373,7 @@ export function listarRotadosViejos(dir, nowMs, maxAgeMs) {
   }
   for (const entry of entries) {
     if (!entry.isFile()) continue;
-    if (!ROTATED_RE.test(entry.name)) continue;
+    if (!rotatedRe.test(entry.name)) continue;
     const full = path.join(dir, entry.name);
     let st;
     try {
@@ -393,12 +395,15 @@ export function listarRotadosViejos(dir, nowMs, maxAgeMs) {
  * Rechaza escribir en el activo si es un symlink/junction: nunca se escribe fuera
  * del dir esperado (evita seguir enlaces a rutas ajenas).
  * @param {string} file
+ * @param {string} [contexto] basename/contexto para el mensaje de error
+ *   (backward-compatible: si se omite usa 'push-api-audit.jsonl').
  * @returns {void}
  */
-export function assertActiveNotSymlink(file) {
+export function assertActiveNotSymlink(file, contexto) {
+  const base = contexto || 'push-api-audit.jsonl';
   try {
     const st = fs.lstatSync(file);
-    if (st.isSymbolicLink()) throw new Error('push-api-audit.jsonl es symlink; no se escribe');
+    if (st.isSymbolicLink()) throw new Error(`${base} es symlink; no se escribe`);
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
   }
@@ -417,15 +422,20 @@ export function assertActiveNotSymlink(file) {
  * @param {number} [opts.maxAgeMs] edad máxima del activo (default 7d)
  * @param {number} [opts.lockStaleMs] staleness del lock (default 10 min)
  * @param {number} [opts.lockTimeoutMs] deadline del lock (default 5000 ms)
+ * @param {string} [opts.rotatedPrefix] prefijo de archivos rotados (default 'push-api-audit')
+ * @param {RegExp} [opts.rotatedRe] patrón de archivos rotados (default /^push-api-audit-.../)
+ * @param {string} [opts.line] línea ya serializada (se usa tal cual si es string)
  * @returns {{rotated:boolean, rotatedFile:string|null, appended:boolean}}
  */
 export function appendAuditLog(file, entry, opts = {}) {
   const nowMs = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
   const maxBytes = typeof opts.maxBytes === 'number' ? opts.maxBytes : DEFAULT_MAX_BYTES;
   const maxAgeMs = typeof opts.maxAgeMs === 'number' ? opts.maxAgeMs : DEFAULT_MAX_AGE_MS;
+  const rotatedPrefix = typeof opts.rotatedPrefix === 'string' ? opts.rotatedPrefix : DEFAULT_ROTATED_PREFIX;
+  const rotatedRe = opts.rotatedRe instanceof RegExp ? opts.rotatedRe : DEFAULT_ROTATED_RE;
 
   const dir = path.dirname(file);
-  assertActiveNotSymlink(file);
+  assertActiveNotSymlink(file, rotatedPrefix);
   // Si el caller ya provee una línea redactada (opts.line), usarla tal cual;
   // de lo contrario serializar la entrada.
   let line;
@@ -462,11 +472,11 @@ export function appendAuditLog(file, entry, opts = {}) {
           const viejo2 = mtime2 > 0 && nowMs - mtime2 > maxAgeMs;
           const excede2 = size2 + lineBytes > maxBytes;
           if (viejo2 || excede2) {
-            // rotar activo a hermano con patrón exacto.
+            // rotar activo a hermano con patrón exacto del prefijo.
             const ts = nowMs;
             const pid = process.pid;
             const rand = randSegment();
-            const destino = path.join(dir, rotatedName(ts, pid, rand));
+            const destino = path.join(dir, rotatedName(ts, pid, rand, rotatedPrefix));
             try {
               fs.renameSync(file, destino);
               rotated = true;
@@ -479,7 +489,7 @@ export function appendAuditLog(file, entry, opts = {}) {
                 rotated = false;
               } else if (err.code === 'EEXIST') {
                 // destino ya existe: nuevo sufijo
-                const destino2 = path.join(dir, rotatedName(ts, pid, randSegment()));
+                const destino2 = path.join(dir, rotatedName(ts, pid, randSegment(), rotatedPrefix));
                 try {
                   fs.renameSync(file, destino2);
                   rotated = true;
@@ -504,9 +514,9 @@ export function appendAuditLog(file, entry, opts = {}) {
   }
 
   // Purgar rotados viejos en cada append (best-effort, no romper). El rotado recién
-  // creado tiene mtime=nowMs => no se borra.
+  // creado tiene mtime=nowMs => no se borra. Solo purga del prefijo del activo.
   try {
-    const viejos = listarRotadosViejos(dir, nowMs, maxAgeMs);
+    const viejos = listarRotadosViejos(dir, nowMs, maxAgeMs, rotatedRe);
     for (const v of viejos) {
       // El rotado recién creado en este append tiene mtime=nowMs, así que no
       // debería aparecer; lo excluimos por si utimes falló y conserva mtime viejo.

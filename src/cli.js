@@ -316,17 +316,24 @@ program
 
 program
   .command('models')
-  .description('Resuelve el siguiente modelo valido de la fila de un rol y permite persistir fallos del breaker (offline, determinista)')
-  .requiredOption('--role <rol>', 'Rol a resolver (debe existir en model-fallbacks.json)')
+  .description('Resuelve el siguiente modelo valido de la fila de un rol, registra/lee outcomes y persiste fallos del breaker (offline, determinista)')
+  .argument('[accion]', 'Accion: report (log de outcomes). Sin accion = modo resolucion/breaker (Q-036b). --record-outcome es una opcion (flag con valor), no un posicional.')
+  .option('--role <rol>', 'Rol a resolver. Debe existir exactamente en model-fallbacks.json (requerido salvo en `report`)')
   .option('--reason <motivo>', 'Motivo de fallo previo: quota, expirado, credencial (case-insensitive por subcadena)')
   .option('--state-file <ruta>', 'Ruta del archivo de estado del breaker (default: ~/.g360/state/model-breaker.json)')
   .option('--record-failure <modelo>', 'Registra el modelo como fallado para el rol y persiste estado')
   .option('--reset', 'Elimina solo el estado del rol y vuelve al primario')
   .option('--exclude-family <familia>', 'Familia a excluir de la resolucion (repetible; no persiste)', (val, prev) => [...(prev || []), val], [])
+  .option('--record-outcome <ok|timeout|quota|error>', 'Registra un outcome de modelo (requiere --role + --latency-ms)')
+  .option('--latency-ms <n>', 'Latencia en ms (entero decimal seguro >= 0) para --record-outcome')
+  .option('--outcomes-file <ruta>', 'Ruta del archivo de outcomes JSONL (default: ~/.g360/logs/model-outcomes.jsonl)')
+  .option('--min-samples <n>', 'Minimo de muestras para considerar un modelo suficiente (solo `report`)')
+  .option('--state-summary', 'Incluye resumen de estado (failedModels/failedFamilies) en el resultado')
   .option('--json', 'Salida JSON pura en stdout (errores de dominio incluidos)')
-  .action(async (options) => {
+  .action(async (accion, options) => {
     const { modelsAction } = await import('./commands/models.js');
-    modelsAction(options.role, options);
+    const code = await modelsAction(accion, options);
+    if (typeof code === 'number') process.exitCode = code;
   });
 
 program

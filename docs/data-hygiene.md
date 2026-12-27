@@ -99,6 +99,14 @@ Archivo activo: `~/.g360/logs/push-api-audit.jsonl` (resoluble por `--audit-file
 - F-02 (best-effort): si lock/rotación falla, se apende igual al activo **sin rotar y sin lanzar**; solo el append puede lanzar (absorbido por `writeAudit`).
 - Purgar solo rotados que matcheen el patrón exacto y tengan > 7 d (clamp al futuro). El rotado recién creado en el append actual se excluye de la purga aunque `utimes` falle y conserve mtime viejo. Nunca tocar activo/lock/archivos ajenos.
 
+### Rotación de `model-outcomes.jsonl` (outcomes de modelos)
+
+El mismo mecanismo de `appendAuditLog` se reusa para el log de outcomes de modelos con prefijo `model-outcomes`:
+
+- Archivo activo: `~/.g360/logs/model-outcomes.jsonl` (resoluble por `--outcomes-file` en `g360 models report`/`--record-outcome`; `~/` = `os.homedir()`; relativas contra `cwd`).
+- Patrón de rotados: `model-outcomes-<ts>-<pid>-<rand>.jsonl` (prefijo `model-outcomes`). Rotar por 7d/20MB; guardar línea >20MB como en `audit.js`; purgar solo rotados del prefijo `model-outcomes` >7d. `report` lee SOLO el archivo activo.
+- Guard de symlink y semántica F-02 (best-effort) idénticos a `push-api-audit.jsonl`: si el activo es symlink se rechaza la escritura; si lock/rotación falla, se apende igual sin lanzar; fallo de append avisa por stderr `warning: no se pudo registrar el outcome (<basename>): <redactado>` (redactado con `redactToken`, sin rutas absolutas) sin contaminar stdout ni cambiar el exit.
+
 ## 9. Superficie de auditoría
 
 `g360 appdata audit [--json] [--root <sandbox>]` es read-only absoluto: inventaría apps bajo `%APPDATA%\G360` y `%LOCALAPPDATA%\G360` (o el `--root` sandbox), más la entrada sintética `g360/global-tooling`. Exit codes: `0` sin hallazgos / `1` con hallazgos / `2` error (el error gana a los hallazgos). `findings` es la unión ordenada de los hallazgos de cada app **más** un finding top-level por cada raíz existente pero inleíble (`RAIZ_NO_DISPONIBLE`, `app: null`, con `ruta` de la raíz). `resumen.erroresRaiz` cuenta las raíces ilegibles. El detalle de schema, flags y ejemplos vive en [`docs/commands.md`](commands.md).
