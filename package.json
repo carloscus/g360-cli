@@ -39,7 +39,7 @@
     "check:agents": "node scripts/check-agents.mjs",
     "models:refresh": "node scripts/refresh-model-catalog.js",
     "seed:workspace-catalog": "node scripts/seed-workspace-catalog.mjs",
-    "test:contracts": "vitest run src/lib/contracts.test.js src/lib/field-contracts.test.js src/lib/mcp-protocol.test.js src/commands/contracts.test.js src/commands/contracts-ecosystem.test.js src/commands/mcp.test.js",
+    "test:contracts": "vitest run src/lib/contracts-ecosystem.test.js src/lib/contracts.test.js src/lib/field-contracts.test.js src/lib/mcp-protocol.test.js src/commands/contracts.test.js src/commands/contracts-ecosystem.test.js src/commands/mcp.test.js",
     "test:property": "vitest run src/lib/properties.test.js",
     "test:watch": "vitest --watch",
     "test:ui": "vitest --ui",

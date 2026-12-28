@@ -12,15 +12,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { readJsonSafe } from '../lib/json-io.js';
 import { checkProject, validateData, initContract, discoverContracts } from '../lib/contracts.js';
-import { checkFieldContract, generateUsageIndex, usageIndexStale, resolveAliasIndex, normalizeField, SEVERITY } from '../lib/field-contracts.js';
+import { checkFieldContract, generateUsageIndex, usageIndexStale, resolveAliasIndex, normalizeField, SEVERITY, isRepoNameValid } from '../lib/field-contracts.js';
+import { loadCatalog, checkContractsEcosystem } from '../lib/contracts-ecosystem.js';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const CATALOG_PATH = path.join(dirname, '..', 'assets', 'config', 'catalog.json');
-
-function loadCatalog() {
-  try { return readJsonSafe(CATALOG_PATH); } catch { return { repos: {} }; }
-}
 
 /**
  * Ruta relativa POSIX al proyecto (o "." si es el propio proyecto).
@@ -87,199 +82,30 @@ export async function check(projectPath = '.', options = {}) {
 async function checkEcosystem(ecosystemRoot, options = {}) {
   const { strict, json, catalog, fsf } = options;
   const root = path.resolve(ecosystemRoot);
-  let rootExists;
-  try { rootExists = await fsf.pathExists(root); } catch { rootExists = false; }
-  if (!rootExists) {
-    if (json) {
-      process.stdout.write(JSON.stringify({ schemaVersion: '1.0.0', exitCode: 2, ecosystem: relativePosix(process.cwd(), root), error: 'raiz de ecosistema inexistente', contracts: [], findings: [], summary: { contracts: 0, critical: 0, important: 0, minor: 0 } }, null, 2) + '\n');
-    } else {
-      console.error(chalk.red(`❌ Raíz de ecosistema inexistente: ${root}`));
-    }
-    return 2;
-  }
-  const repoRoot = (await fsf.pathExists(path.join(root, 'projects'))) ? path.join(root, 'projects') : root;
-  let entries;
-  try { entries = await fsf.readdir(repoRoot, { withFileTypes: true }); } catch (err) {
-    if (json) {
-      process.stdout.write(JSON.stringify({ schemaVersion: '1.0.0', exitCode: 2, ecosystem: relativePosix(process.cwd(), root), error: `no se puede leer ${repoRoot}: ${err.message}`, contracts: [], findings: [], summary: { contracts: 0, critical: 0, important: 0, minor: 0 } }, null, 2) + '\n');
-    } else {
-      console.error(chalk.red(`❌ No se puede leer ${repoRoot}: ${err.message}`));
-    }
-    return 2;
-  }
-
-  const allContracts = [];
-  const allFindings = [];
-  const repoInfos = []; // { repoDir, repoName }
-
-  for (const ent of entries) {
-    if (ent.isSymbolicLink()) continue;
-    if (!ent.isDirectory()) continue;
-    const name = ent.name;
-    if (name.startsWith('.') || name === '.trees') continue;
-    const repoDir = path.join(repoRoot, name);
-    const contractsDir = path.join(repoDir, 'contracts');
-    let hasContracts;
-    try { hasContracts = await fsf.pathExists(contractsDir); } catch { hasContracts = false; }
-    if (!hasContracts) continue;
-    repoInfos.push({ repoDir, repoName: name });
-
-    const result = await checkProject(repoDir, { strict: false, catalog }, fsf);
-    for (const c of result.contracts) allContracts.push({ ...c, repo: name });
-    for (const f of result.findings) allFindings.push({ ...f, repo: name });
-  }
-
-  // Recolectar contratos 1.1.0 agrupados por consumer repo (W1: todos los
-  // contratos que declaran a un mismo consumer se validan juntos en su
-  // usage-index).
-  const consumerContractsMap = new Map(); // consumerRepo -> [{contract, fileName, repoName}]
-  for (const { repoDir, repoName } of repoInfos) {
-    const contractsDir = path.join(repoDir, 'contracts');
-    let files;
-    try { files = await fsf.readdir(contractsDir); } catch { files = []; }
-    for (const fileName of files) {
-      if (!fileName.endsWith('.json') || fileName === 'usage-index.json' || fileName.endsWith('.field-aliases.json')) continue;
-      const contractPath = path.join(contractsDir, fileName);
-      const contract = await readJsonSafe(contractPath);
-      if (!contract || contract.schemaVersion !== '1.1.0') continue;
-      const consumers = Array.isArray(contract.consumers) ? contract.consumers : [];
-      for (const c of consumers) {
-        const consumerRepo = typeof c === 'string' ? c : (c && c.repo);
-        if (!consumerRepo) continue;
-        if (!consumerContractsMap.has(consumerRepo)) consumerContractsMap.set(consumerRepo, []);
-        consumerContractsMap.get(consumerRepo).push({ contract, fileName, repoName, repoDir });
-      }
-    }
-  }
-
-  // Validar cada consumer repo con TODOS sus contratos (W1).
-  for (const [consumerRepo, entries] of consumerContractsMap) {
-    const consumerDir = path.join(repoRoot, consumerRepo);
-    let consumerExists;
-    try { consumerExists = await fsf.pathExists(consumerDir); } catch { consumerExists = false; }
-    let consumerIsDir = false;
-    if (consumerExists) {
-      try { consumerIsDir = fsf.lstatSync(consumerDir).isDirectory(); } catch { consumerIsDir = false; }
-    }
-    if (!consumerExists || !consumerIsDir) {
-      for (const e of entries) {
-        allFindings.push({ severity: SEVERITY.CRITICAL, contract: e.contract.id, code: 'REPO_MISSING', message: `consumidor declarado sin directorio: ${consumerRepo}`, file: e.fileName, repo: e.repoName, detail: `dir: ${consumerRepo}` });
-      }
-      continue;
-    }
-    const consumerContractsDir = path.join(consumerDir, 'contracts');
-    const usagePath = path.join(consumerContractsDir, 'usage-index.json');
-    let usageExists;
-    try { usageExists = await fsf.pathExists(usagePath); } catch { usageExists = false; }
-    if (!usageExists) {
-      for (const e of entries) {
-        allFindings.push({ severity: SEVERITY.CRITICAL, contract: e.contract.id, code: 'USAGE_INDEX_MISSING', message: `consumidor sin usage-index.json: ${consumerRepo}`, file: e.fileName, repo: e.repoName, detail: consumerRepo });
-      }
-      continue;
-    }
-    let disk;
-    try { disk = await fsf.readFile(usagePath, 'utf8'); } catch { disk = null; }
-    let usageIndex;
-    if (disk !== null) {
-      try { usageIndex = JSON.parse(disk.replace(/^\uFEFF/, '')); } catch {
-        for (const e of entries) {
-          allFindings.push({ severity: SEVERITY.CRITICAL, contract: e.contract.id, code: 'USAGE_INDEX_INVALID', message: `usage-index.json JSON corrupto: ${consumerRepo}`, file: e.fileName, repo: e.repoName, detail: consumerRepo });
-        }
-        continue;
-      }
-      // Stale: regenerar en memoria con los contratos del consumer y
-      // comparar (sin escribir) (W1). Se resuelve el aliasIndex del productor
-      // para que la comparación use la misma entrada (canonical+aliases) que la
-      // generación del índice en disco (W2).
-      const contractsWithAlias = await Promise.all(entries.map(async (e) => {
-        const c = { ...e.contract };
-        const aiRef = (c.producerRef && typeof c.producerRef === 'object') ? c.producerRef.aliasIndex : undefined;
-        if (aiRef && aiRef.path) {
-          const resolved = await resolveAliasIndex(e.repoDir, aiRef, fsf);
-          if (resolved.ok) c.aliasIndexData = resolved.aliasIndex;
-        }
-        return c;
-      }));
-      const gen = await generateUsageIndex(consumerDir, contractsWithAlias, { fs: fsf });
-      if (usageIndexStale(disk, JSON.stringify(gen.index, null, 2) + '\n')) {
-        for (const e of entries) {
-          allFindings.push({ severity: SEVERITY.CRITICAL, contract: e.contract.id, code: 'USAGE_INDEX_STALE', message: `usage-index.json desactualizado: ${consumerRepo}`, file: e.fileName, repo: e.repoName, detail: consumerRepo });
-        }
-      }
-      // BINDING_NO_USAGE: cada binding de cada consumer debe tener ocurrencia
-      // (DEC-20: expectedAbsent:true silencia; con ocurrencias registra normal sin finding).
-      const usagesByContract = {};
-      for (const cc of (Array.isArray(usageIndex.contracts) ? usageIndex.contracts : [])) {
-        usagesByContract[cc.id] = (cc.usages || []).map((u) => u.field);
-      }
-      for (const e of entries) {
-        const contract = e.contract;
-        const consumers = Array.isArray(contract.consumers) ? contract.consumers : [];
-        for (const consumer of consumers) {
-          const bindings = (consumer && consumer.bindings) || {};
-          for (const bkey of Object.keys(bindings)) {
-            const b = bindings[bkey];
-            const expectedAbsent = b && b.expectedAbsent === true;
-            const used = (usagesByContract[contract.id] || []).some((u) => normalizeField(u) === normalizeField(bkey));
-            if (!used && !expectedAbsent) {
-              allFindings.push({ severity: SEVERITY.IMPORTANT, contract: contract.id, code: 'BINDING_NO_USAGE', message: `binding sin uso en usage-index: ${bkey} (${consumerRepo})`, file: e.fileName, repo: e.repoName, detail: `${consumerRepo} consumer=${consumer.repo || ''}` });
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // NO_CONTRACTS a nivel ecosistema: solo si NINGÚN repo tiene contratos JSON
-  // (DEC-25: repos solo-consumidor con contracts/solo usage-index no cuentan).
-  if (allContracts.length === 0) {
-    allFindings.push({ severity: SEVERITY.IMPORTANT, contract: '', code: 'NO_CONTRACTS', message: 'no se encontraron contratos JSON en el ecosistema', file: 'contracts', detail: root });
-  }
-
-  // Orden determinista: severidad -> repo -> contrato -> codigo -> archivo -> mensaje
-  const cmp = (a, b) => {
-    const sevOrder = { critical: 0, important: 1, minor: 2 };
-    const d = sevOrder[a.severity] - sevOrder[b.severity];
-    if (d !== 0) return d;
-    return cmpStr(a.repo || '', b.repo || '')
-      || cmpStr(a.contract || '', b.contract || '')
-      || cmpStr(a.code || '', b.code || '')
-      || cmpStr(a.file || '', b.file || '')
-      || cmpStr(a.message || '', b.message || '');
-  };
-  allFindings.sort(cmp);
-  allContracts.sort((a, b) => cmpStr(String(a.repo || ''), String(b.repo || '')) || cmpStr(String(a.id || ''), String(b.id || '')));
-
-  const critical = allFindings.filter((f) => f.severity === 'critical').length;
-  const important = allFindings.filter((f) => f.severity === 'important').length;
-  const minor = allFindings.filter((f) => f.severity === 'minor').length;
-  const exitCode = critical > 0 || (strict && important > 0) ? 1 : 0;
-
-  const out = {
-    schemaVersion: '1.0.0',
-    exitCode,
-    ecosystem: relativePosix(process.cwd(), root),
-    contracts: allContracts.map((c) => ({ id: c.id, file: c.file, version: c.version, producers: c.producers, consumers: c.consumers, status: c.status, repo: c.repo })),
-    findings: allFindings.map((f) => ({ severity: f.severity, repo: f.repo, contract: f.contract, code: f.code, message: f.message, file: f.file, detail: f.detail })),
-    summary: { contracts: allContracts.length, critical, important, minor },
-  };
+  const { payload, exitCode } = await checkContractsEcosystem({
+    root,
+    cwd: process.cwd(),
+    strict,
+    catalog,
+    fs: fsf,
+  });
 
   if (json) {
-    process.stdout.write(JSON.stringify(out, null, 2) + '\n');
+    process.stdout.write(JSON.stringify(payload, null, 2) + '\n');
   } else {
     console.log(chalk.bold.cyan(`\n📄 g360 contracts check — ecosistema ${root}\n`));
-    if (allContracts.length === 0) {
+    if (payload.contracts.length === 0) {
       console.log(chalk.yellow('  No se encontraron contratos en el ecosistema.\n'));
     }
-    for (const c of allContracts) {
+    for (const c of payload.contracts) {
       const color = c.status === 'fail' ? chalk.red : chalk.green;
       console.log(color(`  [${c.repo}] ${c.id} v${c.version} — ${c.status}`));
     }
-    if (allFindings.length > 0) {
-      console.log(chalk.bold(`\n🔍 Hallazgos (${allFindings.length}):`));
-      for (const f of allFindings) console.log(humanFinding(f));
+    if (payload.findings.length > 0) {
+      console.log(chalk.bold(`\n🔍 Hallazgos (${payload.findings.length}):`));
+      for (const f of payload.findings) console.log(humanFinding(f));
     }
-    console.log(chalk.bold(`\n📊 Resumen: contratos=${allContracts.length} críticos=${critical} importantes=${important} menores=${minor}\n`));
+    console.log(chalk.bold(`\n📊 Resumen: contratos=${payload.summary.contracts} críticos=${payload.summary.critical} importantes=${payload.summary.important} menores=${payload.summary.minor}\n`));
   }
   return exitCode;
 }
@@ -512,6 +338,7 @@ async function indexEcosystem(ecosystemRoot, options = {}) {
     if (!ent.isDirectory()) continue;
     const name = ent.name;
     if (name.startsWith('.') || name === '.trees') continue;
+    if (!isRepoNameValid(name)) continue; // DEC-38: validar nombre antes de path.join
     const repoDir = path.join(repoRoot, name);
     const contractsDir = path.join(repoDir, 'contracts');
     let hasContracts;
@@ -526,6 +353,7 @@ async function indexEcosystem(ecosystemRoot, options = {}) {
       for (const c of consumers) {
         const consumerRepo = typeof c === 'string' ? c : (c && c.repo);
         if (!consumerRepo) continue;
+        if (!isRepoNameValid(consumerRepo)) continue; // DEC-38: sin lectura/escritura fuera con nombre invalido
         const consumerDir = path.join(repoRoot, consumerRepo);
         const consumerContractsDir = path.join(consumerDir, 'contracts');
         let consumerExists;

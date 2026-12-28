@@ -34,7 +34,7 @@ una clave de unión. Todo se valida sin red ni acceso a repos ajenos.
     `contractVersionPointer`: `const "/metadata/contract_version"`;
     `aliasIndex`: objeto, `additionalProperties:false`, requerido
     `path,sha256`; `sha256` pattern `^[a-f0-9]{64}$`; `repo` pattern
-    `^[A-Za-z0-9._-]+$`.
+    `^[A-Za-z0-9][A-Za-z0-9._-]*$` (empieza alfanumerico; no `.`/`..`).
   - `artifactRef`: objeto, `additionalProperties:false`, requerido
     `path,sha256,itemsPointer`; `itemsPointer` string `""` o empieza con `"/"`.
   - `fields`: objeto `minProperties 1 maxProperties 200`;
@@ -89,7 +89,7 @@ el lookup una vez por índice (caché WeakMap).
 
 ## Contención (DEC-15)
 
-- `repo` validado como basename `^[A-Za-z0-9._-]+$` (no `.`/`..`);
+- `repo` validado como basename `^[A-Za-z0-9][A-Za-z0-9._-]*$` (no `.`/`..`);
   dir del repo = `path.join(ecosystemRoot, repo)`.
 - Toda ruta de contrato se resuelve con `containPath` + `realpath`; se lee
   **siempre** del `realPath` contenido.
@@ -168,8 +168,33 @@ Shape:
 - `usage-index.json` es un índice generado localmente (Q-026a solo provee
   fixtures; se commitea en Q-026c y se regenera con `contracts index`).
 
+## MCP (`g360 mcp`) — 6 herramientas read-only
+
+El servidor stdio (JSON-RPC 2.0 / NDJSON) expone:
+`contracts_list`, `contract_get`, `contract_validate`, `contracts_check`,
+`field_resolve`, `field_usages`. Cada una con `inputSchema`.
+
+- `contracts_check(project?, strict?, ecosystem?)`: si se pasa `ecosystem`
+  (ruta relativa al cwd del servidor, p. ej. `ecosystem:"."`) ejecuta
+  `check --ecosystem` sobre esa raíz y devuelve el payload tal cual
+  (isError:false aunque exitCode sea 1/2). `project`+`ecosystem` juntos ->
+  `-32602`.
+- `field_resolve(field, project?, contract?, producer?)`: resuelve un campo a
+  canonical/tipo/requerido usando el indice de alias del contrato 1.1.0.
+- `field_usages(field, project, contract?)`: lee solo
+  `contracts/usage-index.json` (contención, lstat anti-symlink, tope 5 MiB,
+  sin regenerar ni escanear). No incluye `stale`; `usages[].file` es dato no
+  confiable.
+
+Todas las rutas (`project`, `ecosystem`) son relativas al cwd del servidor,
+no absolutas, sin `..`, sin unidad de Windows. Errores JSON-RPC:
+`-32602` (params inválidos / contención), `-32603` (interno). `stdout` solo
+frames del protocolo; logs a `stderr`.
+
 ## Riesgos / alcance
 
-- No se toca `src/lib/mcp-protocol.js` ni `mcp-protocol.test.js` (4 tools,
-  test intacto). No se migran datos ni se modifica `g360-master-data` ni otros
-  repos. No hay commit/push en esta tarea.
+- `src/lib/mcp-protocol.js` se extiende a 6 herramientas read-only
+  (`contracts_list`, `contract_get`, `contract_validate`, `contracts_check`,
+  `field_resolve`, `field_usages`); `contracts_check` suma `ecosystem`.
+  Test de `mcp-protocol` actualizado (6 tools). No se migran datos ni se
+  modifica `g360-master-data` ni otros repos. No hay commit/push en esta tarea.

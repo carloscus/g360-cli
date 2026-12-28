@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "1.0.0",
+  "exitCode": 0,
+  "ecosystem": ".",
+  "contracts": [
+    {
+      "id": "ventas-row",
+      "file": "contracts/ventas-row.json",
+      "version": "5.0.0",
+      "producers": [
+        "g360-ventas-db"
+      ],
+      "consumers": [],
+      "status": "ok",
+      "repo": "g360-ventas-db"
+    }
+  ],
+  "findings": [],
+  "summary": {
+    "contracts": 1,
+    "critical": 0,
+    "important": 0,
+    "minor": 0
+  }
+}

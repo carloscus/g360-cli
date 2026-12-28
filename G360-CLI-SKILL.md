@@ -703,16 +703,14 @@ g360 mcp
 ```
 
 **MCP:** herramientas read-only `contracts_list`, `contract_get`,
-`contract_validate`, `contracts_check` con `inputSchema`. Lifecycle:
+`contract_validate`, `contracts_check`, `field_resolve`, `field_usages` con
+`inputSchema`. `contracts_check` acepta además `ecosystem` (ruta relativa al
+cwd, p. ej. `ecosystem:"."`). Lifecycle:
 `initialize` → `notifications/initialized` → `ping` → `tools/list` →
 `tools/call`. Errores JSON-RPC: `-32700`, `-32601`, `-32602`, `-32603`.
 `stdout` solo frames del protocolo; logs a `stderr`.
 
-**Contratos de campo (Q-026a):** `contracts check --ecosystem <root>` valida
-todos los contratos del ecosistema (proveedor→consumidor, meta-schema
-1.0.0/1.1.0) y verifica `usage-index.json` de consumidores;
-`contracts index --ecosystem <root>` genera los índices de uso. Detalle:
-[`docs/field-contracts.md`](docs/field-contracts.md).
+**Contratos de campo (Q-026a/Q-026d):** `contracts check --ecosystem <root>` valida todos los contratos del ecosistema (proveedor→consumidor, meta-schema 1.0.0/1.1.0, patrón de repo `^[A-Za-z0-9][A-Za-z0-9._-]*$`, cwd=raíz del ecosistema) y verifica `usage-index.json` de consumidores (`contracts validate` 1.1.0 → exit 2). `contracts index --ecosystem <root>` genera los índices de uso. `field_resolve` resuelve un campo a canonical/tipo/requerido; `field_usages` lee solo `contracts/usage-index.json` (sin `stale`, `usages[].file` no confiable). Detalle: [`docs/field-contracts.md`](docs/field-contracts.md).
 
 **Config OpenCode (forma verificada, `servers`):**
 

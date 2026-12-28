@@ -67,7 +67,9 @@ describe('mcp stdio real', () => {
     expect(parsed[0].id).toBe(1);
     expect(parsed[0].result.protocolVersion).toBe('2024-11-05');
     expect(parsed[1].id).toBe(2);
-    expect(parsed[1].result.tools.length).toBe(4);
+    expect(parsed[1].result.tools.length).toBe(6);
+    const names = parsed[1].result.tools.map((t) => t.name);
+    expect(names).toEqual(['contracts_list', 'contract_get', 'contract_validate', 'contracts_check', 'field_resolve', 'field_usages']);
     proc.kill();
   });
 

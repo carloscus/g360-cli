@@ -27,7 +27,7 @@ const LIMITS = {
 };
 
 const SEMVER_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
-const REPO_RE = /^[A-Za-z0-9._-]+$/;
+const REPO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FIELD_NAME_RE = /^[a-z][a-z0-9_]*$/;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const JSON_POINTER_RE = /^(\/(?:[^/]|~0|~1)*)*$/;
@@ -248,7 +248,7 @@ export async function resolveAliasIndex(repoDir, aliasIndexRef, fsf = fs) {
   return { ok: true, aliasIndex: parsed, error: null, findings };
 }
 
-function isRepoNameValid(name) {
+export function isRepoNameValid(name) {
   return typeof name === 'string' && name.length > 0 && !DOT_OR_DOTDOT.has(name) && REPO_RE.test(name);
 }
 

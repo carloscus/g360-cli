@@ -120,7 +120,7 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 1,
-            "items": { "type": "string", "minLength": 1 },
+            "items": { "type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
             "description": "Un solo productor; producers[0] debe igualar producerRef.repo (código: PRODUCERS_MISMATCH)."
           },
           "fields": {
@@ -145,7 +145,7 @@
             "additionalProperties": false,
             "required": ["repo", "path", "script", "contractVersionPointer", "aliasIndex"],
             "properties": {
-              "repo": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "description": "Nombre del repo productor (basename, no '.'/'..')." },
+              "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$", "description": "Nombre del repo productor (basename, no '.'/'..')." },
               "path": { "type": "string", "description": "Ruta del artefacto (no absoluta, sin '..')." },
               "script": { "type": "string", "minLength": 1, "description": "Script/productor que genera el artefacto." },
               "contractVersionPointer": { "const": "/metadata/contract_version", "description": "JSON Pointer donde el artefacto escribe su versión." },
@@ -179,7 +179,7 @@
               "additionalProperties": false,
               "required": ["repo", "expectsVersion", "bindings", "joinKey"],
               "properties": {
-                "repo": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+                "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
                 "expectsVersion": {
                   "type": "string",
                   "pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",

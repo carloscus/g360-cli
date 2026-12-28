@@ -211,13 +211,20 @@ es subcomando de `contracts`.
 g360 mcp
 ```
 
-**Herramientas (4, read-only):** `contracts_list`, `contract_get`,
-`contract_validate`, `contracts_check`. Cada una con `inputSchema`.
-
-**Lifecycle:** `initialize` → `notifications/initialized` → `ping` →
-`tools/list` → `tools/call`. Errores JSON-RPC: `-32700` (parse), `-32601`
-(método desconocido), `-32602` (params inválidos / contención), `-32603`
-(interno). `stdout` solo lleva frames del protocolo; los logs van a `stderr`.
+**Herramientas (6, read-only):** `contracts_list`, `contract_get`,
+`contract_validate`, `contracts_check`, `field_resolve`, `field_usages`.
+Cada una con `inputSchema`. `contracts_check` acepta además `ecosystem`
+(ruta relativa al cwd del servidor, p. ej. `ecosystem:"."` con
+`project:"projects/<repo>"`; `project`+`ecosystem` juntos -> `-32602`).
+`field_resolve(field, project?, contract?, producer?)` resuelve un campo a
+su canonical/tipo/requerido usando el indice de alias del contrato 1.1.0.
+`field_usages(field, project, contract?)` lee solo
+`contracts/usage-index.json` (sin regenerar ni escanear) y devuelve los
+usos del campo; no incluye `stale` (detectarse con `contracts_check`
+ecosistema) y `usages[].file` es dato no confiable (no se abre ni resuelve).
+Errores JSON-RPC: `-32700` (parse), `-32601` (método desconocido),
+`-32602` (params inválidos / contención), `-32603` (interno). `stdout`
+solo lleva frames del protocolo; los logs van a `stderr`.
 
 **Configuración OpenCode (forma verificada, `servers`):**
 

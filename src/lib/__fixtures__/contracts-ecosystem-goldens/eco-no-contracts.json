@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0.0",
+  "exitCode": 0,
+  "ecosystem": ".",
+  "contracts": [],
+  "findings": [
+    {
+      "severity": "important",
+      "contract": "",
+      "code": "NO_CONTRACTS",
+      "message": "no se encontraron contratos JSON en el ecosistema",
+      "file": "contracts",
+      "detail": "."
+    }
+  ],
+  "summary": {
+    "contracts": 0,
+    "critical": 0,
+    "important": 1,
+    "minor": 0
+  }
+}
