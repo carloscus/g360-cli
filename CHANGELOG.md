@@ -20,12 +20,15 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 - **Tabla de decisión canónica**: 31 códigos (`OK`…`PRESERVED_USER_OWNED`) con condición, severidad, exit (0/1/2) y acción; `codes-closure.test.js` verifica cierre.
 
 ### Changed
-- **Bump 2.9.0 → 3.0.0** en `package.json`, `opencode-config.json`.
+- **Bump 2.9.0 → 3.0.0** en `package.json`, `package-lock.json` (versión raíz), `opencode-config.json` y `src/lib/mcp-protocol.js` (serverInfo).
 - **`src/commands/setup.js`**: elimina lecturas directas de `process.env.HOME`/`USERPROFILE` para rutas de destino; acepta `--home`.
 - **`src/commands/audit.js`**: `auditAgents` delega en `checkHomeHarness(baseDir)` y propaga `exitCode`.
 - **`package.json` scripts**: `prepublishOnly` agrega `node src/cli.js agents-sync --check-repo`; nuevos `check:harness` y `check:agents`.
 - **`docs/decisions.md`**: matriz `ADV-001..066`; corregida nota desactualizada de `check-agents.mjs` (ADV-057).
 - **`README.md`** y **`G360-CLI-SKILL.md`**: documentación de `agents-sync`, gates, pin de cardinalidad, `--apply-home`/`--home`, `git check-attr`.
+
+### Removed
+- **Integración Herdr eliminada**: se quitan el adaptador best-effort de `task start` (`defaultHerdrAdapter`, `attemptHerdr`, `runHerdrForTask`, `buildSkippedHerdr`, `TASK_HERDR_TIMEOUT_MS`), el paso `herdr-workspace` del plan de limpieza de `task finish`, la detección de `HERDR_ENV` en `workspace bootstrap` y la variable `HERDR_ENV` de `.env.example`; el stack del proyecto usa OpenCode Desktop. **Cambio breaking para la API programática interna**: `startTask` ya no acepta los parámetros `herdr`/`env` ni su resultado incluye el campo `herdr`; `planTaskCleanup`/`finishTask` ya no aceptan `env`. El contrato del CLI (comandos, flags, códigos de salida) no cambia; `HERDR_ENV` queda sin efecto.
 
 ### Notes
 - `WARN` nunca `FAIL`; `prepublishOnly` nunca lee HOME.

@@ -1,5 +1,4 @@
 PLAN g360-cli
-PLAN g360-cli
 
 ## 1. Que debe incluir la nueva version npm
 

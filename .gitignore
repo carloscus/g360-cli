@@ -46,6 +46,9 @@ files.txt
 proposals.json
 test-*.mjs
 
+# Reportes transitorios de subagentes (no forman parte del producto)
+/REVISION-RESULTADO.md
+
 .g360/
 g360/
 
