@@ -585,6 +585,42 @@ g360 clean [ruta] [opciones]
 # --all            Ejecutar todas las verificaciones
 ```
 
+### `g360 agents-sync` — Sincronización de assets del harness
+
+Sincronización versionada y verificable de assets del sistema multiagente (docs
+compartidas, platform files, cuerpos de prompt y configs de usuario), con
+manifiesto v2 plan-based en `<baseDir>/.agents/.manifest.json`.
+
+```bash
+# Verificar assets del repo (read-only)
+g360 agents-sync --check-repo
+
+# Verificar manifest v2 del home (read-only)
+g360 agents-sync --check-home --home <dir>
+
+# Aplicar plan de instalación en home (escribe docs + platform + manifest v2)
+g360 agents-sync --apply-home --home <dir>
+
+# Preview sin escribir
+g360 agents-sync --apply-home --home <dir> --dry-run
+
+# Salida JSON pura (schema agents-sync-report v1)
+g360 agents-sync --check-home --home <dir> --json
+```
+
+| Opción | Descripción |
+|--------|-------------|
+| `--check-repo` | Verifica assets del harness en el repo. Read-only. |
+| `--check-home` | Verifica manifest v2 del home. Read-only. |
+| `--apply-home` | Aplica plan de instalación en home. |
+| `--dry-run` | Solo previsualiza (0 escrituras). |
+| `--home <dir>` | Directorio base inyectable (requerido con `--json` / `CI=1`). |
+| `--json` | Salida JSON pura en stdout. |
+
+**Códigos de salida:** `0` ok / `1` drift gestionado (FAIL) / `2` error de uso
+(`HOME_REQUIRED` cuando `--json`/`CI=1` sin `--home`). `WARN` nunca `FAIL`.
+
+
 ### Guardian (write-gate del agente guardian)
 
 ```bash

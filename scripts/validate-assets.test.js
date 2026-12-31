@@ -93,10 +93,37 @@ describe('scripts/validate-assets', () => {
     // Copia del model-fallbacks (el que se muta por test).
     fs.copySync(path.join(ROOT, 'src/assets/config/model-fallbacks.json'), fallbacksTmpPath);
 
+    // Copia harness-pin.json para el gate de cardinalidad de prompt-bodies.
+    fs.copySync(
+      path.join(ROOT, 'src/assets/config/harness-pin.json'),
+      path.join(tmpRoot, 'src/assets/config/harness-pin.json')
+    );
+
     // Gate 4 lee MODELOS.md bajo --root; sin esta copia lanza ENOENT en tmpRoot.
     fs.copySync(
       path.join(ROOT, 'src/assets/harness/shared/MODELOS.md'),
       path.join(tmpRoot, 'src/assets/harness/shared/MODELOS.md')
+    );
+
+    // Copia los bodies de prompt para que checkRepoHarness(tmpRoot) pase
+    // (gate prompt-bodies root-aware).
+    fs.ensureDirSync(path.join(tmpRoot, 'src/assets/contract/prompts'));
+    const promptBodiesSrc = path.join(ROOT, 'src/assets/contract/prompts');
+    for (const f of fs.readdirSync(promptBodiesSrc)) {
+      fs.copySync(
+        path.join(promptBodiesSrc, f),
+        path.join(tmpRoot, 'src/assets/contract/prompts', f)
+      );
+    }
+
+    // checkRepoHarness también valida shared/ y opencode/agents bajo --root.
+    fs.copySync(
+      path.join(ROOT, 'src/assets/harness/shared'),
+      path.join(tmpRoot, 'src/assets/harness/shared'),
+    );
+    fs.copySync(
+      path.join(ROOT, 'src/assets/harness/opencode/agents'),
+      path.join(tmpRoot, 'src/assets/harness/opencode/agents'),
     );
 
     originalFallbacksPath = path.join(ROOT, 'src/assets/config/model-fallbacks.json');

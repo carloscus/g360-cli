@@ -20,7 +20,8 @@ siempre `human` y `aprobado_por` es requerido.
   `--mode informativo|bloqueante`, `--json`, `--context`, exit codes
   (0 informativo, 1 bloqueante).
 - **Fase E** (este archivo): documentación versionada, instalada por
-  `installSharedDocs` en `src/commands/setup.js`.
+  `g360 setup` a través del plan de docs compartidas en `src/lib/agent-sync.js`
+  (`applyHome` + `HARNESS_SHARED_DOCS`).
 
 ## Taxonomía cerrada
 
@@ -97,8 +98,8 @@ Exit codes: `0` (informativo) / `1` (bloqueante con fallo).
 
 ## Instalación
 
-`g360 setup` copia este archivo a `~/.agents/GUARDIAN.md` a través de
-`installSharedDocs` en `src/commands/setup.js` (array `docs`).
+`g360 setup` copia este archivo a `~/.agents/GUARDIAN.md` a través del plan de
+instalación del harness (`src/lib/agent-sync.js`, `applyHome` + `HARNESS_SHARED_DOCS`).
 
 ## Regla de oro
 

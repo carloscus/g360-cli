@@ -2,10 +2,13 @@
  * Comando: g360 setup
  *
  * Instala la configuración global del sistema multiagente G360:
- * - OpenCode: ~/.config/opencode/ (agentes, skills, permisos)
- * - Kilo: ~/.config/kilo/kilo.jsonc (compatibilidad V1)
- * - Cline: ~/.agents/goldfish.ps1 (emulado)
- * - Docs canónicas: ~/.agents/HANDOFF.md, MULTIAGENTE.md
+ * - OpenCode: <baseDir>/.config/opencode/ (agentes, skills, permisos)
+ * - Kilo: <baseDir>/.config/kilo/kilo.jsonc (compatibilidad V1)
+ * - Cline: <baseDir>/.agents/goldfish.ps1 (emulado)
+ * - Docs canónicas: <baseDir>/.agents/ (HANDOFF.md, MULTIAGENTE.md, etc.)
+ *
+ * Toda escritura sobre HOME recibe `baseDir` inyectable (vía opción --home).
+ * Sin lecturas directas de process.env.HOME / USERPROFILE para rutas de destino.
  *
  * Opciones:
  *   --platform opencode|kilo|cline|all  (default: all)
@@ -18,6 +21,7 @@
  *   --force-config       Overwrite total: escribe DEFAULT_OPENCODE_CONFIG /
  *                        DEFAULT_KILO_CONFIG completos (comportamiento de hoy)
  *   --model <id>         Modelo default (free/paid)
+ *   --home <dir>         Directorio base inyectable (default: HOME/USERPROFILE)
  *
  * Combinación de flags:
  *   Sin flags          -> merge (modo seguro)
@@ -39,9 +43,10 @@ import chalk from 'chalk';
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createManifest } from '../lib/setup-manifest.js';
+import { applyHome } from '../lib/agent-sync.js';
 import { resolveModelForTui } from '../lib/model-resolver.js';
 import { loadPromptBody } from '../lib/prompt-catalog.js';
+import { writeFileAtomic } from '../lib/harness-write.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Ruta robusta a assets: funciona tanto en dev como en global install
@@ -49,532 +54,544 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // En global: __dirname = node_modules/g360-cli/src/commands/, assets = node_modules/g360-cli/src/assets/harness/
 const ASSETS_DIR = path.resolve(__dirname, '../assets/harness');
 
-// Home del usuario en formato POSIX (las configs de OpenCode/Kilo esperan `/`)
-const HOME_POSIX = (process.env.HOME || process.env.USERPROFILE).replace(/\\/g, '/');
+// Home del usuario en formato POSIX (solo para los valores por defecto de
+// instructions dentro de DEFAULT_*_CONFIG; las rutas de destino usan baseDir).
+function buildHomePosix(baseDir) {
+  return baseDir.replace(/\\/g, '/');
+}
 
 /**
  * Configuración default para Kilo (shape V1).
  * Sincronizada con el canon instalado (~/.config/kilo/kilo.jsonc):
  * modelos con prefijo `kilo/`, prompts que referencian el esquema de
  * HANDOFF.md, y permisos sin comandos destructivos.
+ *
+ * Las instrucciones usan `${HOME_POSIX}/.agents/...` donde HOME_POSIX se
+ * inyecta vía buildDefaultConfigs(baseDir).
  */
-const DEFAULT_KILO_CONFIG = {
-  $schema: 'https://app.kilo.ai/config.json',
-  instructions: [
-    `${HOME_POSIX}/.agents/AGENTS.md`,
-    `${HOME_POSIX}/.agents/HANDOFF.md`,
-    `${HOME_POSIX}/.agents/MIGRACIONES.md`,
-    `${HOME_POSIX}/.agents/GLOSARIO.md`,
-  ],
-  agent: {
-    'g360-orchestrator': {
-      description:
-        'Orquestador G360: clasifica nivel A/B/C, delega a subagentes, consolida el reporte. No escribe código.',
-      mode: 'primary',
-      model: resolveModelForTui('orchestrator', 'kilo') || 'kilo/kilo-auto/free',
-      prompt: loadPromptBody('orchestrator'),
-      maxSteps: 40,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-          'git status': 'allow',
-          'git status *': 'allow',
-          'git diff': 'allow',
-          'git diff *': 'allow',
-          'git log': 'allow',
-          'git log *': 'allow',
-          'git show': 'allow',
-          'git show *': 'allow',
-          'g360 audit *': 'allow',
+function buildDefaultKiloConfig(homePosix) {
+  return {
+    $schema: 'https://app.kilo.ai/config.json',
+    instructions: [
+      `${homePosix}/.agents/AGENTS.md`,
+      `${homePosix}/.agents/HANDOFF.md`,
+      `${homePosix}/.agents/MIGRACIONES.md`,
+      `${homePosix}/.agents/GLOSARIO.md`,
+    ],
+    agent: {
+      'g360-orchestrator': {
+        description:
+          'Orquestador G360: clasifica nivel A/B/C, delega a subagentes, consolida el reporte. No escribe código.',
+        mode: 'primary',
+        model: resolveModelForTui('orchestrator', 'kilo') || 'kilo/kilo-auto/free',
+        prompt: loadPromptBody('orchestrator'),
+        maxSteps: 40,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+            'git status': 'allow',
+            'git status *': 'allow',
+            'git diff': 'allow',
+            'git diff *': 'allow',
+            'git log': 'allow',
+            'git log *': 'allow',
+            'git show': 'allow',
+            'git show *': 'allow',
+            'g360 audit *': 'allow',
+          },
         },
-        task: {
-          '*': 'deny',
-          'g360-architect': 'allow',
-          explore: 'allow',
-          'g360-reviewer': 'allow',
-          'g360-security-auditor': 'allow',
-          'g360-data-specialist': 'allow',
-          'g360-qa-specialist': 'allow',
-          'g360-proposer': 'allow',
-          'g360-evaluator': 'allow',
-          'g360-adversary': 'allow',
-          'g360-guardian': 'allow',
+      },
+      'g360-architect': {
+        description:
+          'Arquitecto implementador. Único agente que escribe código. No publica, no despliega, no migra datos.',
+        mode: 'subagent',
+        model: resolveModelForTui('architect', 'kilo') || 'kilo/nvidia/nemotron-3.5-lightning:free',
+        prompt: loadPromptBody('architect'),
+        maxSteps: 40,
+        permission: {
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'allow',
+            'git push*': 'deny',
+            'git push --force*': 'deny',
+            'git reset --hard*': 'deny',
+            'npm publish*': 'deny',
+            'docker *': 'deny',
+            'rm -rf *': 'deny',
+            'Remove-Item *': 'deny',
+          },
+        },
+      },
+      'g360-reviewer': {
+        description:
+          'Revisor crítico independiente (Goldfish). Ve solo la spec y el diff, nunca el historial. Solo lectura.',
+        mode: 'subagent',
+        model: resolveModelForTui('reviewer', 'kilo') || 'kilo/opencode-go/beam-free:free',
+        prompt: loadPromptBody('reviewer'),
+        maxSteps: 15,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+            'git diff': 'allow',
+            'git diff *': 'allow',
+            'git log': 'allow',
+            'git log *': 'allow',
+            'git show': 'allow',
+            'git show *': 'allow',
+            'git status': 'allow',
+            'git status *': 'allow',
+            'npx vitest *': 'allow',
+            'node scripts/validate-assets.js *': 'allow',
+          },
+        },
+      },
+      'g360-security-auditor': {
+        description:
+          'Auditor de seguridad y compatibilidad cross-stack (credenciales, CVEs, romper contratos entre repos G360). Solo lectura.',
+        mode: 'subagent',
+        model: resolveModelForTui('security-auditor', 'kilo') || 'kilo/kilo-auto/free',
+        prompt: loadPromptBody('security-auditor'),
+        maxSteps: 12,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+            'git diff': 'allow',
+            'git diff *': 'allow',
+            'git log': 'allow',
+            'git log *': 'allow',
+            'git show': 'allow',
+            'git show *': 'allow',
+            'git status': 'allow',
+            'git status *': 'allow',
+            'npm audit *': 'allow',
+            'npm ls *': 'allow',
+          },
+        },
+      },
+      'g360-data-specialist': {
+        description:
+          'Especialista en datos y migraciones: esquemas, procesadores ERP, contratos Excel/CSV/JSON, migración incremental.',
+        mode: 'subagent',
+        model: resolveModelForTui('data-specialist', 'kilo') || 'kilo/kilo-auto/free',
+        prompt: loadPromptBody('data-specialist'),
+        maxSteps: 15,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+            'git diff': 'allow',
+            'git diff *': 'allow',
+            'git log': 'allow',
+            'git log *': 'allow',
+            'git show': 'allow',
+            'git show *': 'allow',
+            'git status': 'allow',
+            'git status *': 'allow',
+          },
+        },
+      },
+      'g360-qa-specialist': {
+        description:
+          'QA y regresión: corre la suite del repo, valida equivalencia y visual (si aplica). No modifica código ni tests.',
+        mode: 'subagent',
+        model: resolveModelForTui('qa-specialist', 'kilo') || 'kilo/kilo-auto/free',
+        prompt: loadPromptBody('qa-specialist'),
+        maxSteps: 25,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+            'npm test *': 'allow',
+            'npm run test': 'allow',
+            'npm run test:property': 'allow',
+            'npm run test:coverage': 'allow',
+            'npx vitest *': 'allow',
+            'node scripts/validate-assets.js': 'allow',
+            'node scripts/validate-assets.js *': 'allow',
+            'node src/cli.js *': 'allow',
+            'pytest *': 'allow',
+            'uv run pytest *': 'allow',
+            'go test *': 'allow',
+            'cargo test *': 'allow',
+            'g360 audit *': 'allow',
+            'git diff': 'allow',
+            'git diff *': 'allow',
+            'git status': 'allow',
+            'git status *': 'allow',
+          },
+        },
+      },
+      'g360-proposer': {
+        description:
+          'Proposer — produce la especificación técnica. No implementa código. Read-only.',
+        mode: 'subagent',
+        model: resolveModelForTui('proposer', 'kilo') || 'kilo/nvidia/stepfun-ai/step-5-preview:free',
+        prompt: loadPromptBody('proposer'),
+        maxSteps: 40,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+          },
+          task: {
+            '*': 'deny',
+          },
+        },
+      },
+      'g360-evaluator': {
+        description:
+          'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. No implementa. Read-only.',
+        mode: 'subagent',
+        model: resolveModelForTui('evaluator', 'kilo') || 'kilo/opencode/qwen3.8-flash:free',
+        prompt: loadPromptBody('evaluator'),
+        maxSteps: 40,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+            'git diff': 'allow',
+            'git diff *': 'allow',
+            'git log': 'allow',
+            'git log *': 'allow',
+            'git show': 'allow',
+            'git show *': 'allow',
+            'git status': 'allow',
+            'git status *': 'allow',
+            'npx vitest *': 'allow',
+          },
+          task: {
+            '*': 'deny',
+          },
+        },
+      },
+      'g360-adversary': {
+        description:
+          'Adversary — ataca suposiciones de specs/plans ANTES de implementar. Read-only.',
+        mode: 'subagent',
+        model: resolveModelForTui('adversary', 'kilo') || 'kilo/nvidia/minimaxai/minimax-m3.1-flash:free',
+        prompt: loadPromptBody('adversary'),
+        maxSteps: 12,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+          },
+          task: {
+            '*': 'deny',
+          },
+        },
+      },
+      'g360-guardian': {
+        description:
+          'Guardian - contralor de encargo y evidencia (pre-vuelo/cierre). Read-only. No decide ni reemplaza gates.',
+        mode: 'subagent',
+        model: resolveModelForTui('guardian', 'kilo') || 'kilo/kilo-auto/free',
+        prompt: loadPromptBody('guardian'),
+        maxSteps: 10,
+        permission: {
+          edit: 'deny',
+          webfetch: 'deny',
+          websearch: 'deny',
+          bash: {
+            '*': 'deny',
+            'git diff': 'allow',
+            'git diff *': 'allow',
+            'git log': 'allow',
+            'git log *': 'allow',
+            'git show': 'allow',
+            'git show *': 'allow',
+            'git status': 'allow',
+            'git status *': 'allow',
+          },
+          task: {
+            '*': 'deny',
+          },
         },
       },
     },
-    'g360-architect': {
-      description:
-        'Arquitecto implementador. Único agente que escribe código. No publica, no despliega, no migra datos.',
-      mode: 'subagent',
-      model: resolveModelForTui('architect', 'kilo') || 'kilo/nvidia/nemotron-3.5-lightning:free',
-      prompt: loadPromptBody('architect'),
-      maxSteps: 40,
-      permission: {
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'allow',
-          'git push*': 'deny',
-          'git push --force*': 'deny',
-          'git reset --hard*': 'deny',
-          'npm publish*': 'deny',
-          'docker *': 'deny',
-          'rm -rf *': 'deny',
-          'Remove-Item *': 'deny',
-        },
-      },
-    },
-    'g360-reviewer': {
-      description:
-        'Revisor crítico independiente (Goldfish). Ve solo la spec y el diff, nunca el historial. Solo lectura.',
-      mode: 'subagent',
-      model: resolveModelForTui('reviewer', 'kilo') || 'kilo/opencode-go/beam-free:free',
-      prompt: loadPromptBody('reviewer'),
-      maxSteps: 15,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-          'git diff': 'allow',
-          'git diff *': 'allow',
-          'git log': 'allow',
-          'git log *': 'allow',
-          'git show': 'allow',
-          'git show *': 'allow',
-          'git status': 'allow',
-          'git status *': 'allow',
-          'npx vitest *': 'allow',
-          'node scripts/validate-assets.js *': 'allow',
-        },
-      },
-    },
-    'g360-security-auditor': {
-      description:
-        'Auditor de seguridad y compatibilidad cross-stack (credenciales, CVEs, romper contratos entre repos G360). Solo lectura.',
-      mode: 'subagent',
-      model: resolveModelForTui('security-auditor', 'kilo') || 'kilo/kilo-auto/free',
-      prompt: loadPromptBody('security-auditor'),
-      maxSteps: 12,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-          'git diff': 'allow',
-          'git diff *': 'allow',
-          'git log': 'allow',
-          'git log *': 'allow',
-          'git show': 'allow',
-          'git show *': 'allow',
-          'git status': 'allow',
-          'git status *': 'allow',
-          'npm audit *': 'allow',
-          'npm ls *': 'allow',
-        },
-      },
-    },
-    'g360-data-specialist': {
-      description:
-        'Especialista en datos y migraciones: esquemas, procesadores ERP, contratos Excel/CSV/JSON, migración incremental.',
-      mode: 'subagent',
-      model: resolveModelForTui('data-specialist', 'kilo') || 'kilo/kilo-auto/free',
-      prompt: loadPromptBody('data-specialist'),
-      maxSteps: 15,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-          'git diff': 'allow',
-          'git diff *': 'allow',
-          'git log': 'allow',
-          'git log *': 'allow',
-          'git show': 'allow',
-          'git show *': 'allow',
-          'git status': 'allow',
-          'git status *': 'allow',
-        },
-      },
-    },
-    'g360-qa-specialist': {
-      description:
-        'QA y regresión: corre la suite del repo, valida equivalencia y visual (si aplica). No modifica código ni tests.',
-      mode: 'subagent',
-      model: resolveModelForTui('qa-specialist', 'kilo') || 'kilo/kilo-auto/free',
-      prompt: loadPromptBody('qa-specialist'),
-      maxSteps: 25,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-          'npm test *': 'allow',
-          'npm run test': 'allow',
-'npm run test:property': 'allow',
-         'npm run test:coverage': 'allow',
-          'npx vitest *': 'allow',
-          'node scripts/validate-assets.js': 'allow',
-          'node scripts/validate-assets.js *': 'allow',
-          'node src/cli.js *': 'allow',
-          'pytest *': 'allow',
-          'uv run pytest *': 'allow',
-          'go test *': 'allow',
-          'cargo test *': 'allow',
-          'g360 audit *': 'allow',
-          'git diff': 'allow',
-          'git diff *': 'allow',
-          'git status': 'allow',
-          'git status *': 'allow',
-        },
-      },
-    },
-    'g360-proposer': {
-      description:
-        'Proposer — produce la especificación técnica. No implementa código. Read-only.',
-      mode: 'subagent',
-      model: resolveModelForTui('proposer', 'kilo') || 'kilo/nvidia/stepfun-ai/step-5-preview:free',
-      prompt: loadPromptBody('proposer'),
-      maxSteps: 40,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-        },
-        task: {
-          '*': 'deny',
-        },
-      },
-    },
-    'g360-evaluator': {
-      description:
-        'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. No implementa. Read-only.',
-      mode: 'subagent',
-      model: resolveModelForTui('evaluator', 'kilo') || 'kilo/opencode/qwen3.8-flash:free',
-      prompt: loadPromptBody('evaluator'),
-      maxSteps: 40,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-          'git diff': 'allow',
-          'git diff *': 'allow',
-          'git log': 'allow',
-          'git log *': 'allow',
-          'git show': 'allow',
-          'git show *': 'allow',
-          'git status': 'allow',
-          'git status *': 'allow',
-          'npx vitest *': 'allow',
-        },
-        task: {
-          '*': 'deny',
-        },
-      },
-    },
-    'g360-adversary': {
-      description:
-        'Adversary — ataca suposiciones de specs/plans ANTES de implementar. Read-only.',
-      mode: 'subagent',
-      model: resolveModelForTui('adversary', 'kilo') || 'kilo/nvidia/minimaxai/minimax-m3.1-flash:free',
-      prompt: loadPromptBody('adversary'),
-      maxSteps: 12,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-        },
-        task: {
-          '*': 'deny',
-        },
-      },
-    },
-    'g360-guardian': {
-      description:
-        'Guardian - contralor de encargo (pre-vuelo) y evidencia (cierre). Read-only. No decide ni reemplaza gates.',
-      mode: 'subagent',
-      model: resolveModelForTui('guardian', 'kilo') || 'kilo/kilo-auto/free',
-      prompt: loadPromptBody('guardian'),
-      maxSteps: 10,
-      permission: {
-        edit: 'deny',
-        webfetch: 'deny',
-        websearch: 'deny',
-        bash: {
-          '*': 'deny',
-          'git diff': 'allow',
-          'git diff *': 'allow',
-          'git log': 'allow',
-          'git log *': 'allow',
-          'git show': 'allow',
-          'git show *': 'allow',
-          'git status': 'allow',
-          'git status *': 'allow',
-        },
-        task: {
-          '*': 'deny',
-        },
-      },
-    },
-  },
-};
+  };
+}
 
 /**
  * Configuración default del sistema multiagente (shape OpenCode V2)
  */
-const DEFAULT_OPENCODE_CONFIG = {
-  $schema: 'https://opencode.ai/config.json',
-  username: process.env.USERNAME || 'user',
-  instructions: [`${HOME_POSIX}/.agents/AGENTS.md`],
-  model: 'nvidia/z-ai/glm-5.3-flash',
-  small_model: 'opencode/muse-ember-1.1-free',
-  shell: 'pwsh',
-  logLevel: 'WARN',
-  share: 'disabled',
-  autoupdate: true,
-  snapshot: false,
-  subagent_depth: 1,
-  agents: {
-    orchestrator: {
-      description:
-        'Orquestador principal del sistema multiagente G360. Coordina el flujo de trabajo, decide qué subagentes invocar según la complejidad de la tarea, y presenta al usuario el plan antes de cambios estructurales.',
-      mode: 'primary',
-      model: resolveModelForTui('orchestrator', 'opencode') || 'opencode-go/glm-5.3-flash#high',
-      steps: 40,
-      permissions: [
-        { action: 'subagent', resource: '*', effect: 'deny' },
-        { action: 'subagent', resource: 'architect', effect: 'allow' },
-        { action: 'subagent', resource: 'explore', effect: 'allow' },
-        { action: 'subagent', resource: 'reviewer', effect: 'allow' },
-        { action: 'subagent', resource: 'security-auditor', effect: 'allow' },
-        { action: 'subagent', resource: 'data-specialist', effect: 'allow' },
-        { action: 'subagent', resource: 'qa-specialist', effect: 'allow' },
-        { action: 'subagent', resource: 'proposer', effect: 'allow' },
-        { action: 'subagent', resource: 'evaluator', effect: 'allow' },
-        { action: 'subagent', resource: 'adversary', effect: 'allow' },
-        { action: 'subagent', resource: 'guardian', effect: 'allow' },
-        { action: 'shell', resource: 'npm publish *', effect: 'deny' },
-        { action: 'shell', resource: 'git push *', effect: 'deny' },
-        { action: 'shell', resource: 'docker *', effect: 'deny' },
-        { action: 'shell', resource: 'rm -rf *', effect: 'deny' },
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-      ],
+function buildDefaultOpenCodeConfig(homePosix, username) {
+  return {
+    $schema: 'https://opencode.ai/config.json',
+    username: username || 'user',
+    instructions: [`${homePosix}/.agents/AGENTS.md`],
+    model: 'nvidia/z-ai/glm-5.3-flash',
+    small_model: 'opencode/muse-ember-1.1-free',
+    shell: 'pwsh',
+    logLevel: 'WARN',
+    share: 'disabled',
+    autoupdate: true,
+    snapshot: false,
+    subagent_depth: 1,
+    agents: {
+      orchestrator: {
+        description:
+          'Orquestador principal del sistema multiagente G360. Coordina el flujo de trabajo, decide qué subagentes invocar según la complejidad de la tarea, y presenta al usuario el plan antes de cambios estructurales.',
+        mode: 'primary',
+        model: resolveModelForTui('orchestrator', 'opencode') || 'opencode-go/glm-5.3-flash#high',
+        steps: 40,
+        permissions: [
+          { action: 'subagent', resource: '*', effect: 'deny' },
+          { action: 'subagent', resource: 'architect', effect: 'allow' },
+          { action: 'subagent', resource: 'explore', effect: 'allow' },
+          { action: 'subagent', resource: 'reviewer', effect: 'allow' },
+          { action: 'subagent', resource: 'security-auditor', effect: 'allow' },
+          { action: 'subagent', resource: 'data-specialist', effect: 'allow' },
+          { action: 'subagent', resource: 'qa-specialist', effect: 'allow' },
+          { action: 'subagent', resource: 'proposer', effect: 'allow' },
+          { action: 'subagent', resource: 'evaluator', effect: 'allow' },
+          { action: 'subagent', resource: 'adversary', effect: 'allow' },
+          { action: 'subagent', resource: 'guardian', effect: 'allow' },
+          { action: 'shell', resource: 'npm publish *', effect: 'deny' },
+          { action: 'shell', resource: 'git push *', effect: 'deny' },
+          { action: 'shell', resource: 'docker *', effect: 'deny' },
+          { action: 'shell', resource: 'rm -rf *', effect: 'deny' },
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+        ],
+      },
+      architect: {
+        description:
+          'Arquitecto implementador. Recibe una especificación del orquestador y escribe el código, tests y configuración necesarios. No publica, no despliega, no migra datos.',
+        mode: 'subagent',
+        model: resolveModelForTui('architect', 'opencode') || 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none',
+        steps: 40,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'allow' },
+          { action: 'write', resource: '*', effect: 'allow' },
+          { action: 'shell', resource: '*', effect: 'allow' },
+          { action: 'shell', resource: 'git push*', effect: 'deny' },
+          { action: 'shell', resource: 'npm publish*', effect: 'deny' },
+          { action: 'shell', resource: 'rm -rf*', effect: 'deny' },
+        ],
+      },
+      reviewer: {
+        description:
+          'Revisor crítico independiente (Goldfish). Revisa diffs propuestos desde una perspectiva totalmente independiente, sin ver el historial de conversación del agente diseñador. Solo lectura — nunca modifica archivos.',
+        mode: 'subagent',
+        model: resolveModelForTui('reviewer', 'opencode') || 'opencode-go/glm-5.3#max',
+        steps: 15,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: 'git diff*', effect: 'allow' },
+          { action: 'shell', resource: 'git log*', effect: 'allow' },
+          { action: 'shell', resource: 'git show*', effect: 'allow' },
+          { action: 'shell', resource: 'git status*', effect: 'allow' },
+          { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
+          { action: 'shell', resource: 'node scripts/validate-assets.js*', effect: 'allow' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
+      'security-auditor': {
+        description:
+          'Auditor de seguridad y compatibilidad cross-stack. Revisa cambios en busca de vulnerabilidades, exposición de credenciales, CVEs en dependencias nuevas, y romper compatibilidad entre repositorios del ecosistema G360. Solo lectura.',
+        mode: 'subagent',
+        model: resolveModelForTui('security-auditor', 'opencode') || 'opencode/deepseek-v4.1-flash-free#low',
+        steps: 12,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: 'git diff*', effect: 'allow' },
+          { action: 'shell', resource: 'git log*', effect: 'allow' },
+          { action: 'shell', resource: 'git show*', effect: 'allow' },
+          { action: 'shell', resource: 'git status*', effect: 'allow' },
+          { action: 'shell', resource: 'npm audit*', effect: 'allow' },
+          { action: 'shell', resource: 'npm ls*', effect: 'allow' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
+      'data-specialist': {
+        description:
+          'Especialista en datos y migraciones. Audita cambios en esquemas de base de datos, procesadores de datos ERP, contratos de intercambio (Excel/CSV/JSON), y estrategias de migración incremental.',
+        mode: 'subagent',
+        model: resolveModelForTui('data-specialist', 'opencode') || 'opencode/deepseek-v4.1-flash-free#low',
+        steps: 15,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: 'git*', effect: 'allow' },
+          { action: 'shell', resource: 'sqlite3*', effect: 'ask' },
+          { action: 'shell', resource: 'uv run*', effect: 'allow' },
+          { action: 'shell', resource: 'python*', effect: 'allow' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
+      'qa-specialist': {
+        description:
+          'QA Specialist. Ejecuta suites de pruebas del repositorio, detecta regresiones, propone nuevos tests si el cambio requiere cobertura adicional. Incluye validación visual cuando aplica al stack. No modifica código.',
+        mode: 'subagent',
+        model: resolveModelForTui('qa-specialist', 'opencode') || 'agnes/agnes-2.5-flash',
+        steps: 25,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: 'npm test*', effect: 'allow' },
+          { action: 'shell', resource: 'npm run test*', effect: 'allow' },
+          { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
+          { action: 'shell', resource: 'node scripts/validate-assets.js*', effect: 'allow' },
+          { action: 'shell', resource: 'node src/cli.js*', effect: 'allow' },
+          { action: 'shell', resource: 'uv run pytest*', effect: 'allow' },
+          { action: 'shell', resource: 'pytest*', effect: 'allow' },
+          { action: 'shell', resource: 'go test*', effect: 'allow' },
+          { action: 'shell', resource: 'cargo test*', effect: 'allow' },
+          { action: 'shell', resource: 'g360 audit*', effect: 'allow' },
+          { action: 'shell', resource: 'git diff*', effect: 'allow' },
+          { action: 'shell', resource: 'git status*', effect: 'allow' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
+      proposer: {
+        description:
+          'Proposer — produce la especificación técnica / propuesta. No implementa.',
+        mode: 'subagent',
+        model: resolveModelForTui('proposer', 'opencode') || 'nvidia/stepfun-ai/step-5-preview#medium',
+        steps: 40,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: '*', effect: 'deny' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
+      evaluator: {
+        description:
+          'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. No implementa.',
+        mode: 'subagent',
+        model: resolveModelForTui('evaluator', 'opencode') || 'opencode-go/qwen3.8-flash#xhigh',
+        steps: 40,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: 'git diff*', effect: 'allow' },
+          { action: 'shell', resource: 'git log*', effect: 'allow' },
+          { action: 'shell', resource: 'git show*', effect: 'allow' },
+          { action: 'shell', resource: 'git status*', effect: 'allow' },
+          { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
+      adversary: {
+        description:
+          'Revisor adversarial — ataca suposiciones de specs/plans ANTES de implementación',
+        mode: 'subagent',
+        model: resolveModelForTui('adversary', 'opencode') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
+        steps: 12,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: '*', effect: 'deny' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
+      guardian: {
+        description:
+          'Guardian - contralor de encargo y evidencia. Pre-vuelo (VIA/RECORTAR/DIVIDIR/BLOQUEAR) y cierre (APTO/NO_APTO). Read-only.',
+        mode: 'subagent',
+        model: resolveModelForTui('guardian', 'opencode') || 'opencode-go/minimax-m3.1-flash#high',
+        steps: 10,
+        permissions: [
+          { action: 'edit', resource: '*', effect: 'deny' },
+          { action: 'write', resource: '*', effect: 'deny' },
+          { action: 'patch', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: '*', effect: 'deny' },
+          { action: 'shell', resource: 'git diff*', effect: 'allow' },
+          { action: 'shell', resource: 'git log*', effect: 'allow' },
+          { action: 'shell', resource: 'git show*', effect: 'allow' },
+          { action: 'shell', resource: 'git status*', effect: 'allow' },
+          { action: 'read', resource: '*', effect: 'allow' },
+          { action: 'glob', resource: '*', effect: 'allow' },
+          { action: 'grep', resource: '*', effect: 'allow' },
+        ],
+      },
     },
-    architect: {
-      description:
-        'Arquitecto implementador. Recibe una especificación del orquestador y escribe el código, tests y configuración necesarios. No publica, no despliega, no migra datos.',
-      mode: 'subagent',
-      model: resolveModelForTui('architect', 'opencode') || 'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b#none',
-      steps: 40,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'allow' },
-        { action: 'write', resource: '*', effect: 'allow' },
-        { action: 'shell', resource: '*', effect: 'allow' },
-        { action: 'shell', resource: 'git push*', effect: 'deny' },
-        { action: 'shell', resource: 'npm publish*', effect: 'deny' },
-        { action: 'shell', resource: 'rm -rf*', effect: 'deny' },
-      ],
+    compaction: {
+      auto: true,
+      keep: { tokens: 8000 },
+      buffer: '20%',
     },
-    reviewer: {
-      description:
-        'Revisor crítico independiente (Goldfish). Revisa diffs propuestos desde una perspectiva totalmente independiente, sin ver el historial de conversación del agente diseñador. Solo lectura — nunca modifica archivos.',
-      mode: 'subagent',
-      model: resolveModelForTui('reviewer', 'opencode') || 'opencode-go/glm-5.3#max',
-      steps: 15,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: 'git diff*', effect: 'allow' },
-        { action: 'shell', resource: 'git log*', effect: 'allow' },
-        { action: 'shell', resource: 'git show*', effect: 'allow' },
-        { action: 'shell', resource: 'git status*', effect: 'allow' },
-        { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
-        { action: 'shell', resource: 'node scripts/validate-assets.js*', effect: 'allow' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
+    tool_output: {
+      max_lines: 400,
+      max_bytes: 16384,
     },
-    'security-auditor': {
-      description:
-        'Auditor de seguridad y compatibilidad cross-stack. Revisa cambios en busca de vulnerabilidades, exposición de credenciales, CVEs en dependencias nuevas, y romper compatibilidad entre repositorios del ecosistema G360. Solo lectura.',
-      mode: 'subagent',
-      model: resolveModelForTui('security-auditor', 'opencode') || 'opencode/deepseek-v4.1-flash-free#low',
-      steps: 12,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: 'git diff*', effect: 'allow' },
-        { action: 'shell', resource: 'git log*', effect: 'allow' },
-        { action: 'shell', resource: 'git show*', effect: 'allow' },
-        { action: 'shell', resource: 'git status*', effect: 'allow' },
-        { action: 'shell', resource: 'npm audit*', effect: 'allow' },
-        { action: 'shell', resource: 'npm ls*', effect: 'allow' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
-    },
-    'data-specialist': {
-      description:
-        'Especialista en datos y migraciones. Audita cambios en esquemas de base de datos, procesadores de datos ERP, contratos de intercambio (Excel/CSV/JSON), y estrategias de migración incremental.',
-      mode: 'subagent',
-      model: resolveModelForTui('data-specialist', 'opencode') || 'opencode/deepseek-v4.1-flash-free#low',
-      steps: 15,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: 'git*', effect: 'allow' },
-        { action: 'shell', resource: 'sqlite3*', effect: 'ask' },
-        { action: 'shell', resource: 'uv run*', effect: 'allow' },
-        { action: 'shell', resource: 'python*', effect: 'allow' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
-    },
-    'qa-specialist': {
-      description:
-        'QA Specialist. Ejecuta suites de pruebas del repositorio, detecta regresiones, propone nuevos tests si el cambio requiere cobertura adicional. Incluye validación visual cuando aplica al stack. No modifica código.',
-      mode: 'subagent',
-      model: resolveModelForTui('qa-specialist', 'opencode') || 'agnes/agnes-2.5-flash',
-      steps: 25,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: 'npm test*', effect: 'allow' },
-        { action: 'shell', resource: 'npm run test*', effect: 'allow' },
-        { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
-        { action: 'shell', resource: 'node scripts/validate-assets.js*', effect: 'allow' },
-        { action: 'shell', resource: 'node src/cli.js*', effect: 'allow' },
-        { action: 'shell', resource: 'uv run pytest*', effect: 'allow' },
-        { action: 'shell', resource: 'pytest*', effect: 'allow' },
-        { action: 'shell', resource: 'go test*', effect: 'allow' },
-        { action: 'shell', resource: 'cargo test*', effect: 'allow' },
-        { action: 'shell', resource: 'g360 audit*', effect: 'allow' },
-        { action: 'shell', resource: 'git diff*', effect: 'allow' },
-        { action: 'shell', resource: 'git status*', effect: 'allow' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
-    },
-    proposer: {
-      description:
-        'Proposer — produce la especificación técnica / propuesta. No implementa.',
-      mode: 'subagent',
-      model: resolveModelForTui('proposer', 'opencode') || 'nvidia/stepfun-ai/step-5-preview#medium',
-      steps: 40,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: '*', effect: 'deny' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
-    },
-    evaluator: {
-      description:
-        'Evaluator — consolida reportes del nivel y emite veredicto + recomendación. No implementa.',
-      mode: 'subagent',
-      model: resolveModelForTui('evaluator', 'opencode') || 'opencode-go/qwen3.8-flash#xhigh',
-      steps: 40,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: 'git diff*', effect: 'allow' },
-        { action: 'shell', resource: 'git log*', effect: 'allow' },
-        { action: 'shell', resource: 'git show*', effect: 'allow' },
-        { action: 'shell', resource: 'git status*', effect: 'allow' },
-        { action: 'shell', resource: 'npx vitest*', effect: 'allow' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
-    },
-    adversary: {
-      description:
-        'Revisor adversarial — ataca suposiciones de specs/plans ANTES de implementación',
-      mode: 'subagent',
-      model: resolveModelForTui('adversary', 'opencode') || 'nvidia/minimaxai/minimax-m3.1-flash#none',
-      steps: 12,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: '*', effect: 'deny' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
-    },
-    guardian: {
-      description:
-        'Guardian - contralor de encargo y evidencia. Pre-vuelo (VIA/RECORTAR/DIVIDIR/BLOQUEAR) y cierre (APTO/NO_APTO). Read-only.',
-      mode: 'subagent',
-      model: resolveModelForTui('guardian', 'opencode') || 'opencode-go/minimax-m3.1-flash#high',
-      steps: 10,
-      permissions: [
-        { action: 'edit', resource: '*', effect: 'deny' },
-        { action: 'write', resource: '*', effect: 'deny' },
-        { action: 'patch', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: '*', effect: 'deny' },
-        { action: 'shell', resource: 'git diff*', effect: 'allow' },
-        { action: 'shell', resource: 'git log*', effect: 'allow' },
-        { action: 'shell', resource: 'git show*', effect: 'allow' },
-        { action: 'shell', resource: 'git status*', effect: 'allow' },
-        { action: 'read', resource: '*', effect: 'allow' },
-        { action: 'glob', resource: '*', effect: 'allow' },
-        { action: 'grep', resource: '*', effect: 'allow' },
-      ],
-    },
-  },
-  compaction: {
-    auto: true,
-    keep: { tokens: 8000 },
-    buffer: '20%',
-  },
-  tool_output: {
-    max_lines: 400,
-    max_bytes: 16384,
-  },
-  disabled_providers: [
-    'anthropic',
-    'azure',
-    'bedrock',
-    'cohere',
-    'deepseek',
-    'fireworks',
-    'google',
-    'groq',
-    'openai',
-    'together',
-  ],
-};
+    disabled_providers: [
+      'anthropic',
+      'azure',
+      'bedrock',
+      'cohere',
+      'deepseek',
+      'fireworks',
+      'google',
+      'groq',
+      'openai',
+      'together',
+    ],
+  };
+}
+
+/**
+ * Construye los defaults de configuración inyectando baseDir.
+ * @param {string} baseDir - Directorio base (home, inyectable).
+ * @param {string} [username] - Nombre de usuario (default: env USERNAME o 'user').
+ * @returns {{openCode: object, kilo: object}}
+ */
+function buildDefaultConfigs(baseDir, username) {
+  const homePosix = buildHomePosix(baseDir);
+  const user = username || process.env.USERNAME || 'user';
+  return {
+    openCode: buildDefaultOpenCodeConfig(homePosix, user),
+    kilo: buildDefaultKiloConfig(homePosix),
+  };
+}
 
 /**
  * Elimina comentarios JSONC (de línea y de bloque) sin tocar los que estén
@@ -630,8 +647,6 @@ function stripJsoncComments(text) {
  * Lee un archivo de configuración de máquina y lo parsea como JSON.
  * @param {string} filePath
  * @returns {Promise<{ok: boolean, data: any|null, error: string|null}>}
- *   ok=false y error seteado si el archivo existe pero no parsea (no se pisa).
- *   data=null si el archivo no existe.
  */
 async function readMachineConfig(filePath) {
   if (!fs.existsSync(filePath)) return { ok: true, data: null, error: null };
@@ -659,10 +674,43 @@ async function readMachineConfig(filePath) {
 }
 
 /**
- * Escribe JSON con formato estable (espacios 2, UTF-8).
+ * Escribe JSON de forma atómica (writeFileAtomic), UTF-8, espacios 2.
+ * Captura EACCES/EBUSY y los relanza con mensaje accionable para que el
+ * caller decida (WARN vs FAIL). Usado para opencode.json / kilo.jsonc.
+ * @param {string} filePath - Ruta destino absoluta.
+ * @param {Object} data - Dato a serializar.
+ * @returns {Promise<void>}
  */
 async function writeJsonSafe(filePath, data) {
-  await fs.writeJson(filePath, data, { spaces: 2 });
+  const content = JSON.stringify(data, null, 2);
+  try {
+    await writeFileAtomic(filePath, content);
+  } catch (err) {
+    if (err.code === 'EACCES' || err.code === 'EBUSY') {
+      throw new Error(`FILE_LOCKED: no se pudo escribir ${filePath} (${err.code}). El archivo puede estar bloqueado por otro proceso.`);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Escribe content en dest de forma atómica (writeFileAtomic), capturando
+ * EACCES/EBUSY como FILE_LOCKED en lugar de lanzar. Devuelve { locked }.
+ * Igual que applyHome: archivo bloqueado → no sobrescribe, WARN, seguir.
+ * @param {string} dest - Ruta destino absoluta.
+ * @param {string} content - Contenido UTF-8.
+ * @returns {Promise<{locked: boolean}>}
+ */
+async function writeFileAtomicSafe(dest, content) {
+  try {
+    await writeFileAtomic(dest, content);
+    return { locked: false };
+  } catch (err) {
+    if (err.code === 'EACCES' || err.code === 'EBUSY') {
+      return { locked: true };
+    }
+    throw err;
+  }
 }
 
 /**
@@ -693,23 +741,22 @@ function mergeManagedAgent(name, def, existing) {
  * Calcula el merge acotado para opencode.json.
  * Gestionada: única clave `agents`. Todo lo demás de `current` se preserva.
  * @param {object|null} current
+ * @param {object} defaultConfig
  * @returns {{next: object, updatedAgents: string[]}}
  */
-function mergeOpenCodeConfig(current) {
-  const next = current ? { ...current } : { ...DEFAULT_OPENCODE_CONFIG };
+function mergeOpenCodeConfig(current, defaultConfig) {
+  const next = current ? { ...current } : { ...defaultConfig };
   const updatedAgents = [];
   const currentAgents = current && current.agents && typeof current.agents === 'object' && !Array.isArray(current.agents)
     ? { ...current.agents }
     : {};
   const nextAgents = { ...currentAgents };
 
-  for (const [name, def] of Object.entries(DEFAULT_OPENCODE_CONFIG.agents)) {
+  for (const [name, def] of Object.entries(defaultConfig.agents)) {
     const existing = currentAgents[name];
     nextAgents[name] = mergeManagedAgent(name, def, existing || null);
     updatedAgents.push(name);
   }
-  // Agentes de current no gestionados se preservan (ya están en currentAgents
-  // y no se sobrescriben porque solo iteramos DEFAULT_OPENCODE_CONFIG.agents).
   next.agents = nextAgents;
   return { next, updatedAgents };
 }
@@ -718,110 +765,58 @@ function mergeOpenCodeConfig(current) {
  * Calcula el merge acotado para kilo.jsonc.
  * Gestionadas: claves `agent['g360-*']`. Todo lo demás de `current` se preserva.
  * @param {object|null} current
+ * @param {object} defaultConfig
  * @returns {{next: object, updatedAgents: string[]}}
  */
-function mergeKiloConfig(current) {
-  const next = current ? { ...current } : { ...DEFAULT_KILO_CONFIG };
+function mergeKiloConfig(current, defaultConfig) {
+  const next = current ? { ...current } : { ...defaultConfig };
   const updatedAgents = [];
   const currentAgent = current && current.agent && typeof current.agent === 'object' && !Array.isArray(current.agent)
     ? { ...current.agent }
     : {};
   const nextAgent = { ...currentAgent };
 
-  for (const [name, def] of Object.entries(DEFAULT_KILO_CONFIG.agent)) {
+  for (const [name, def] of Object.entries(defaultConfig.agent)) {
     if (!String(name).startsWith('g360-')) continue;
     const existing = currentAgent[name];
     nextAgent[name] = mergeManagedAgent(name, def, existing || null);
     updatedAgents.push(name);
   }
-  // g360-* existentes no presentes en default se preservan; otros agentes intactos.
   next.agent = nextAgent;
   return { next, updatedAgents };
 }
 
 /**
- * Verifica si la plataforma está configurada
+ * Verifica si la plataforma está configurada (lee el archivo de config en baseDir).
+ * @param {string} platform - 'opencode' | 'kilo' | 'cline'
+ * @param {string} baseDir
+ * @returns {boolean}
  */
-function isPlatformInstalled(platform) {
+function isPlatformInstalled(platform, baseDir) {
   const paths = {
-    opencode: path.join(process.env.HOME || process.env.USERPROFILE, '.config', 'opencode', 'opencode.json'),
-    kilo: path.join(process.env.HOME || process.env.USERPROFILE, '.config', 'kilo', 'kilo.jsonc'),
-    cline: path.join(process.env.HOME || process.env.USERPROFILE, '.agents', 'goldfish.ps1'),
+    opencode: path.join(baseDir, '.config', 'opencode', 'opencode.json'),
+    kilo: path.join(baseDir, '.config', 'kilo', 'kilo.jsonc'),
+    cline: path.join(baseDir, '.agents', 'goldfish.ps1'),
   };
   return fs.existsSync(paths[platform]);
 }
 
 /**
- * Backup previo a la instalación.
- *
- * Copia los directorios que se van a sobrescribir a <base>/.backup/<fecha>/.
- * Si ya existe un backup del mismo día se reutiliza (sin duplicados).
- * @param {string} baseDir - Home del usuario
- * @param {string[]} targets - Directorios relativos a respaldar (ej: '.config/opencode')
- * @param {boolean} [dryRun=false] - Solo informar, no escribir
- * @returns {Promise<{dir: string|null, reused: boolean}>}
- */
-async function backupExisting(baseDir, targets, dryRun = false) {
-  const existing = targets.filter((target) => fs.existsSync(path.join(baseDir, target)));
-  if (existing.length === 0) return { dir: null, reused: false };
-
-  const backupRoot = path.join(baseDir, '.backup');
-  const now = new Date();
-  const pad2 = (n) => String(n).padStart(2, '0');
-  const day = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}`;
-  const time = `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
-
-  // Reutiliza el backup del mismo día si existe para no acumular copias
-  let dir = null;
-  if (fs.existsSync(backupRoot)) {
-    const todays = fs.readdirSync(backupRoot).filter((name) => name.startsWith(`${day}-`)).sort();
-    if (todays.length > 0) dir = path.join(backupRoot, todays[0]);
-  }
-  const reused = dir !== null;
-  if (dir === null) dir = path.join(backupRoot, `${day}-${time}`);
-
-  if (dryRun) {
-    const action = reused ? 'reuse backup in' : 'create backup in';
-    console.log(chalk.gray(`  [dry-run] would ${action} ${dir.replace(baseDir, '~')}`));
-    return { dir, reused };
-  }
-
-  await fs.ensureDir(dir);
-  for (const target of existing) {
-    try {
-      await fs.copy(path.join(baseDir, target), path.join(dir, target), {
-        overwrite: true,
-        // El backup preserva prompts y config, no dependencias: excluir
-        // node_modules evita symlinks rotos (p. ej. msgpackr-extract) que
-        // rompen la copia y abortaban setup entero sin generar el manifest.
-        filter: (src) =>
-          !src.split(path.sep).includes('node_modules') &&
-          !src.split(path.sep).includes('.git'),
-      });
-    } catch (err) {
-      // Backup parcial > setup caído: sigue, pero deja rastro visible
-      console.log(chalk.yellow(`  ⚠ backup parcial de ${target}: ${err.message}`));
-    }
-  }
-  return { dir, reused };
-}
-
-/**
- * Instala config para una plataforma específica
+ * Instala config para una plataforma específica (opencode, kilo, cline).
+ * Usa baseDir inyectable en lugar de process.env.HOME.
+ * @param {string} platform
+ * @param {Object} options - { baseDir, dryRun, reset, keepConfig, forceConfig, defaultConfigs }
+ * @returns {Promise<{platform: string, status: string, message?: string, error?: string}>}
  */
 async function installPlatform(platform, options) {
-  const { dryRun = false, reset = false } = options;
-  const installed = isPlatformInstalled(platform);
-  // Invariante: default (sin flags) = merge seguro. --force-config fuerza
-  // overwrite total. Se llega acá solo si no hubo early return por
-  // `installed && !reset` (verificación más abajo).
-  const forceConfig = options.forceConfig === true;
-  const keepConfig = options.keepConfig !== false && !forceConfig;
-  const mergeMode = installed && !forceConfig && keepConfig;
+  const { baseDir, dryRun = false, reset = false, keepConfig = true, forceConfig = false, defaultConfigs } = options;
+  const installed = isPlatformInstalled(platform, baseDir);
+  const forceConfigFlag = forceConfig === true;
+  const mergeMode = installed && !forceConfigFlag && keepConfig;
 
   if (installed && !reset) {
     console.log(
-      chalk.yellow(`  ⚠ ${platform}: ya instalado. Usá --reset para sobrescribir.`)
+      chalk.yellow(`  ⚠ ${platform}: ya instalado. Usá --reset para sobrescribir.`),
     );
     return { platform, status: 'skipped', message: 'ya instalado' };
   }
@@ -829,11 +824,7 @@ async function installPlatform(platform, options) {
   console.log(chalk.bold(`\n🔧 ${platform.toUpperCase()}`));
 
   if (platform === 'opencode') {
-    const destDir = path.join(
-      process.env.HOME || process.env.USERPROFILE,
-      '.config',
-      'opencode'
-    );
+    const destDir = path.join(baseDir, '.config', 'opencode');
     const configPath = path.join(destDir, 'opencode.json');
 
     if (dryRun) {
@@ -857,8 +848,8 @@ async function installPlatform(platform, options) {
           console.log(chalk.yellow(`  ⚠ opencode: ${error}`));
           return { platform, status: 'dry-run', warning: error };
         }
-        const { next, updatedAgents } = mergeOpenCodeConfig(data);
-        console.log(chalk.gray(`  preserve: opencode.json`));
+        const { next, updatedAgents } = mergeOpenCodeConfig(data, defaultConfigs.openCode);
+        console.log(chalk.gray('  preserve: opencode.json'));
         console.log(
           chalk.gray(
             `  opencode: agents a actualizar: ${updatedAgents.join(', ')}`,
@@ -880,41 +871,46 @@ async function installPlatform(platform, options) {
         console.log(chalk.yellow(`  ⚠ opencode: ${error}`));
         return { platform: 'opencode', status: 'error', error };
       }
-      const { next } = mergeOpenCodeConfig(data);
+      const { next } = mergeOpenCodeConfig(data, defaultConfigs.openCode);
       await writeJsonSafe(configPath, next);
       console.log(chalk.green('  ✓ opencode/opencode.json (merge, config de máquina preservada)'));
     } else {
-      await writeJsonSafe(configPath, DEFAULT_OPENCODE_CONFIG);
+      await writeJsonSafe(configPath, defaultConfigs.openCode);
       console.log(chalk.green('  ✓ opencode/opencode.json'));
     }
 
-    // Copy agent files
+    // Copy agent files (atómico, con manejo de EACCES/EBUSY → FILE_LOCKED)
     const agentsSrc = path.join(ASSETS_DIR, 'opencode', 'agents');
     const agentsDst = path.join(destDir, 'agents');
     const agentFiles = await fs.readdir(agentsSrc);
     for (const file of agentFiles) {
       if (file.endsWith('.md')) {
-        await fs.copy(path.join(agentsSrc, file), path.join(agentsDst, file));
-        console.log(chalk.green(`  ✓ agents/${file}`));
+        const content = await fs.readFile(path.join(agentsSrc, file), 'utf8');
+        const result = await writeFileAtomicSafe(path.join(agentsDst, file), content);
+        if (result.locked) {
+          console.log(chalk.yellow(`  ⚠ agents/${file}: bloqueado (EACCES/EBUSY), no sobrescrito`));
+        } else {
+          console.log(chalk.green(`  ✓ agents/${file}`));
+        }
       }
     }
 
-    // Copy skill
+    // Copy skill (atómico, con manejo de EACCES/EBUSY → FILE_LOCKED)
     const skillSrc = path.join(ASSETS_DIR, 'opencode', 'skills', 'orchestrate', 'SKILL.md');
     const skillDst = path.join(destDir, 'skills', 'orchestrate', 'SKILL.md');
-    await fs.copy(skillSrc, skillDst);
-    console.log(chalk.green('  ✓ skills/orchestrate/SKILL.md'));
-
+    const skillContent = await fs.readFile(skillSrc, 'utf8');
+    const skillResult = await writeFileAtomicSafe(skillDst, skillContent);
+    if (skillResult.locked) {
+      console.log(chalk.yellow('  ⚠ skills/orchestrate/SKILL.md: bloqueado (EACCES/EBUSY), no sobrescrito'));
+    } else {
+      console.log(chalk.green('  ✓ skills/orchestrate/SKILL.md'));
+    }
 
     return { platform, status: 'installed' };
   }
 
   if (platform === 'kilo') {
-    const destDir = path.join(
-      process.env.HOME || process.env.USERPROFILE,
-      '.config',
-      'kilo'
-    );
+    const destDir = path.join(baseDir, '.config', 'kilo');
     const configPath = path.join(destDir, 'kilo.jsonc');
 
     if (dryRun) {
@@ -926,8 +922,8 @@ async function installPlatform(platform, options) {
           console.log(chalk.yellow(`  ⚠ kilo: ${error}`));
           return { platform, status: 'dry-run', warning: error };
         }
-        const { next, updatedAgents } = mergeKiloConfig(data);
-        console.log(chalk.gray(`  preserve: kilo.jsonc`));
+        const { next, updatedAgents } = mergeKiloConfig(data, defaultConfigs.kilo);
+        console.log(chalk.gray('  preserve: kilo.jsonc'));
         console.log(
           chalk.gray(
             `  kilo: g360- a actualizar: ${updatedAgents.join(', ')}`,
@@ -945,11 +941,11 @@ async function installPlatform(platform, options) {
         console.log(chalk.yellow(`  ⚠ kilo: ${error}`));
         return { platform: 'kilo', status: 'error', error };
       }
-      const { next } = mergeKiloConfig(data);
+      const { next } = mergeKiloConfig(data, defaultConfigs.kilo);
       await writeJsonSafe(configPath, next);
       console.log(chalk.green('  ✓ kilo/kilo.jsonc (merge, config de máquina preservada)'));
     } else {
-      await writeJsonSafe(configPath, DEFAULT_KILO_CONFIG);
+      await writeJsonSafe(configPath, defaultConfigs.kilo);
       console.log(chalk.green('  ✓ kilo/kilo.jsonc'));
     }
 
@@ -957,10 +953,7 @@ async function installPlatform(platform, options) {
   }
 
   if (platform === 'cline') {
-    const destDir = path.join(
-      process.env.HOME || process.env.USERPROFILE,
-      '.agents'
-    );
+    const destDir = path.join(baseDir, '.agents');
 
     if (dryRun) {
       console.log(chalk.gray('  [dry-run] would create:'));
@@ -971,8 +964,13 @@ async function installPlatform(platform, options) {
     await fs.ensureDir(destDir);
     const goldfishSrc = path.join(ASSETS_DIR, 'shared', 'goldfish.ps1');
     const goldfishDst = path.join(destDir, 'goldfish.ps1');
-    await fs.copy(goldfishSrc, goldfishDst);
-    console.log(chalk.green('  ✓ .agents/goldfish.ps1'));
+    const goldfishContent = await fs.readFile(goldfishSrc, 'utf8');
+    const goldfishResult = await writeFileAtomicSafe(goldfishDst, goldfishContent);
+    if (goldfishResult.locked) {
+      console.log(chalk.yellow('  ⚠ .agents/goldfish.ps1: bloqueado (EACCES/EBUSY), no sobrescrito'));
+    } else {
+      console.log(chalk.green('  ✓ .agents/goldfish.ps1'));
+    }
 
     return { platform, status: 'installed' };
   }
@@ -981,56 +979,11 @@ async function installPlatform(platform, options) {
 }
 
 /**
- * Instala docs canónicas
- */
-async function installSharedDocs(options) {
-  const { dryRun = false } = options;
-  const destDir = path.join(process.env.HOME || process.env.USERPROFILE, '.agents');
-
-  if (dryRun) {
-    console.log(chalk.gray('  [dry-run] would create:'));
-    console.log(chalk.gray('    .agents/HANDOFF.md'));
-    console.log(chalk.gray('    .agents/MODELOS.md'));
-    console.log(chalk.gray('    .agents/MULTIAGENTE.md'));
-    console.log(chalk.gray('    .agents/AGENTS.md (copy from canónico)'));
-    console.log(chalk.gray('    .agents/MIGRACIONES.md'));
-    console.log(chalk.gray('    .agents/GLOSARIO.md'));
-    console.log(chalk.gray('    .agents/GUARDIAN.md'));
-    console.log(chalk.gray('    .agents/sync-rules.ps1'));
-    console.log(chalk.gray('    .agents/MEMORIA.md (vault de memoria compartida)'));
-    return;
-  }
-
-  await fs.ensureDir(destDir);
-
-  const docs = [
-    { src: 'HANDOFF.md', dst: 'HANDOFF.md' },
-    { src: 'MODELOS.md', dst: 'MODELOS.md' },
-    { src: 'MULTIAGENTE.md', dst: 'MULTIAGENTE.md' },
-    { src: 'AGENTS.md', dst: 'AGENTS.md' },
-    { src: 'MIGRACIONES.md', dst: 'MIGRACIONES.md' },
-    { src: 'GLOSARIO.md', dst: 'GLOSARIO.md' },
-    { src: 'GUARDIAN.md', dst: 'GUARDIAN.md' },
-    { src: 'sync-rules.ps1', dst: 'sync-rules.ps1' },
-    // MEMORIA.md vive en src/assets/ (raíz de assets), no en shared/
-    { src: path.resolve(ASSETS_DIR, '../MEMORIA.md'), dst: 'MEMORIA.md' },
-  ];
-
-  for (const doc of docs) {
-    // src puede ser una ruta absoluta (MEMORIA.md) o relativa a shared/
-    const src = path.isAbsolute(doc.src)
-      ? doc.src
-      : path.join(ASSETS_DIR, 'shared', doc.src);
-    const dst = path.join(destDir, doc.dst);
-    // Preservar AGENTS.md del usuario: no sobrescribir si ya existe
-    const shouldOverwrite = doc.dst !== 'AGENTS.md' || !fs.existsSync(dst);
-    await fs.copy(src, dst, { overwrite: shouldOverwrite });
-    console.log(chalk.green(`  ✓ .agents/${doc.dst}`));
-  }
-}
-
-/**
  * Main: g360 setup
+ *
+ * Ahora delega en applyHome (agent-sync) para docs + manifest v2, sin
+ * recursión ni doble backup/manifest. `backupExisting` se eliminó: cada
+ * archivo se respalda individualmente vía writeFileWithBackup.
  */
 export async function setup(options) {
   const {
@@ -1038,6 +991,7 @@ export async function setup(options) {
     reset = false,
     dryRun = false,
     model = null,
+    home: homeOpt,
   } = options;
 
   const rawKeepConfig = options.keepConfig;
@@ -1052,6 +1006,14 @@ export async function setup(options) {
   // Default (sin flags) = merge seguro. --keep-config es explícito del mismo modo.
   // --force-config forza overwrite total (keepConfig=false).
   const keepConfig = rawKeepConfig !== false && !forceConfig;
+
+  // baseDir inyectable: --home tiene prioridad, luego HOME/USERPROFILE.
+  const baseDir = homeOpt || process.env.HOME || process.env.USERPROFILE;
+  if (!baseDir) {
+    throw new Error('HOME no definido y --home no provisto. No se puede determinar el directorio base.');
+  }
+
+  const defaultConfigs = buildDefaultConfigs(baseDir);
 
   console.log(chalk.bold.cyan('\n🔧 G360 Multi-Agent Setup\n'));
   console.log(chalk.gray(`  Plataforma: ${platform}`));
@@ -1071,48 +1033,53 @@ export async function setup(options) {
   if (reset) {
     console.log(
       chalk.yellow(
-        '  [!] --reset reescribe archivos del harness (con backup previo; no borra nada de tu configuración de máquina)\n',
+        '  [!] --reset reescribe archivos del harness (con backup previo por archivo; no borra nada de tu configuración de máquina)\n',
       ),
     );
-  }
-
-  // Backup antes de escribir nada: respalda los directorios que esta
-  // corrida puede sobrescribir (docs compartidas van siempre a .agents)
-  const baseDir = process.env.HOME || process.env.USERPROFILE;
-  const targetMap = {
-    opencode: path.join('.config', 'opencode'),
-    kilo: path.join('.config', 'kilo'),
-    cline: '.agents',
-  };
-  const targets = [...new Set(platforms.map((p) => targetMap[p]).concat('.agents'))];
-  const backup = await backupExisting(baseDir, targets, dryRun);
-  if (backup.dir && !dryRun) {
-    const verb = backup.reused ? 'backup reutilizado en' : 'backup creado en';
-    console.log(chalk.green(`✓ ${verb} ${backup.dir.replace(baseDir, '~')}\n`));
   }
 
   const results = [];
 
   for (const p of platforms) {
     const result = await installPlatform(p, {
+      baseDir,
       dryRun,
       reset,
       keepConfig,
       forceConfig,
+      defaultConfigs,
     });
     results.push(result);
   }
 
-  // Install shared docs (always)
+  // Install shared docs + manifest v2 via applyHome (única fuente de verdad).
+  // Pasamos los mismos platforms que instaló installPlatform para que el
+  // planId del manifiesto (escrito por createPlanManifest dentro de applyHome)
+  // coincida con el que deriva checkHomeHarness (default platforms
+  // ['opencode','kilo','cline']). applyHome es idempotente: si el archivo ya
+  // existe lo marca UNCHANGED, así que no hay escritura duplicada.
   console.log(chalk.bold('\n📚 Docs canónicas'));
-  await installSharedDocs({ dryRun });
+  const ts = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '');
+  const r = await applyHome(baseDir, { dryRun, ts, platforms });
+  if (r.exitCode > 0) {
+    // applyHome reportó fallos (MISSING_TARGET/FILE_LOCKED); propagar el código.
+    process.exitCode = r.exitCode;
+  }
+  for (const e of r.entries) {
+    const icon = e.status === 'created' || e.status === 'would-create' ? chalk.green('+')
+      : e.status === 'updated' || e.status === 'would-update' ? chalk.yellow('~')
+        : e.status === 'unchanged' ? chalk.gray('=')
+          : e.status === 'skipped' ? chalk.blue('-')
+            : chalk.red('✗');
+    console.log(`  ${icon} ${e.path} (${e.code})`);
+  }
 
-  // Manifest de integridad para `g360 audit --agents`
-  if (dryRun) {
-    console.log(chalk.gray('\n  [dry-run] would create manifest in ~/.agents/.manifest.json'));
-  } else {
-    const { path: manifestPath, manifest } = await createManifest(baseDir);
-    console.log(chalk.green(`\n✓ manifest creado en ${manifestPath.replace(baseDir, '~')} (${manifest.files.length} archivos)`));
+  // Log de creación de manifest v2
+  const manifestEntry = r.entries.find((e) => e.path && e.path.includes('.manifest.json'));
+  if (!dryRun && manifestEntry) {
+    console.log(chalk.green(`\n✓ manifest creado en ${manifestEntry.path} (v2)`));
+  } else if (dryRun) {
+    console.log(chalk.gray('\n  [dry-run] would create manifest in .agents/.manifest.json'));
   }
 
   // Summary
@@ -1148,5 +1115,10 @@ export async function setup(options) {
   console.log(chalk.gray('    Test con: g360 audit .\n'));
 }
 
-// Exportadas para tests de merge seguro (comparar contra los defaults reales)
-export { DEFAULT_OPENCODE_CONFIG, DEFAULT_KILO_CONFIG, readMachineConfig };
+// Exportadas para tests de merge seguro (comparar contra los defaults reales).
+// FIXTURE DE TEST: buildDefaultConfigs('', 'user') con baseDir vacío; NO se lee
+// process.env.HOME/USERPROFILE en el import del módulo (baseDir inyectable).
+export const DEFAULT_OPENCODE_CONFIG = buildDefaultConfigs('', 'user').openCode;
+export const DEFAULT_KILO_CONFIG = buildDefaultConfigs('', 'user').kilo;
+
+export { buildDefaultConfigs, readMachineConfig };

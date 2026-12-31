@@ -90,6 +90,7 @@ Tabla tema → documento → contenido. Una fila por cada heading H2–H4 de `gi
 | [`g360 guardian`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 push-api`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 agents`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
+| [`g360 agents-sync`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Sincroniza assets del harness de agentes/prompts/docs (manifest v2 plan-based) |
 | [`g360 clean`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 health`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
 | [`g360 update`](https://github.com/carloscus/g360-cli/blob/main/docs/commands.md) | docs/commands.md | Detalle en docs/commands.md |
@@ -1074,6 +1075,40 @@ npm run models:refresh         # Regenera el snapshot del catálogo de modelos (
 | `~/.agents/.manifest.json` | Hashes SHA-256 de integridad (ver `g360 audit --agents`) |
 
 > Decisiones de arquitectura y niveles: ver [docs/decisions.md](https://github.com/carloscus/g360-cli/blob/main/docs/decisions.md).
+
+### `g360 agents-sync` — Sincronización de assets del harness
+
+`g360 agents-sync` verifica y aplica la sincronización versionada y verificable de los
+assets del sistema multiagente (docs compartidas, platform files, cuerpos de prompt y
+configs de usuario), usando un manifiesto v2 plan-based en
+`<baseDir>/.agents/.manifest.json`.
+
+| Opción | Descripción |
+|--------|-------------|
+| `--check-repo` | Verifica que el repo tenga los assets del harness (prompts, shared, agents). Read-only. |
+| `--check-home` | Verifica que el home tenga un manifest v2 válido sin drift gestionado. Read-only. |
+| `--apply-home` | Aplica el plan de instalación en home (escribe docs + platform + manifest v2 atómico). |
+| `--dry-run` | Solo previsualiza (no escribe). |
+| `--home <dir>` | Directorio base inyectable (requerido con `--json` / `CI=1` sin `--home`). |
+| `--json` | Salida JSON pura en stdout (schema `agents-sync-report` v1). |
+
+**Gates y comportamiento:**
+- `HOME_REQUIRED` (exit 2) si `--json` o `CI=1` sin `--home`/`baseDir`: nunca se lee `HOME` real en ese modo.
+- `MANIFEST_LEGACY` / `MANIFEST_INVALIDATED` → WARN (exit 0), nunca se saltea la verificación.
+- `DRIFT_USER_OWNED` → WARN (exit 0): configs de usuario (`.agents/AGENTS.md`, `.config/opencode/opencode.json`, `.config/kilo/kilo.jsonc`) nunca se sobrescriben.
+- `DRIFT` (managed) → FAIL (exit 1): archivo gestionado modificado desde el setup.
+- `FILE_LOCKED` (EACCES/EBUSY) → WARN (exit 0): no se sobrescribe ese archivo.
+- `--apply-home --dry-run` hace 0 escrituras. Cada archivo existente se respalda en
+  `.agents/.backup/<ts>/<relpath>` (nunca `.bak`) antes de escribirse.
+- Segunda corrida es idempotente: todos los archivos `UNCHANGED`.
+
+**Pin de cardinalidad** (`src/assets/config/harness-pin.json`):
+- `sharedDocs: 9` (8 de `src/assets/harness/shared/` + `MEMORIA.md`)
+- `promptRoles: 10`, `promptBodies: 10`, `sharedInstalledAssets: 10`
+- `goldfish.ps1` es la 10ª entrada condicional (`platform: cline`), no cuenta entre las 9.
+
+**EOL:** el oráculo es `git check-attr eol` (no lectura naive de `.gitattributes`).
+Normalización LF es el mecanismo único; no se reescriben assets existentes por EOL.
 
 ## Enlaces
 

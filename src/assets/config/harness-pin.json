@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "hashScheme": "sha256-utf8-managed-projection-v1",
+  "sharedDocs": 9,
+  "promptRoles": 10,
+  "promptBodies": 10,
+  "sharedInstalledAssets": 10,
+  "nota": "sharedDocs = 8 de src/assets/harness/shared/ + MEMORIA.md (src fuera de shared/). goldfish.ps1 es la 10ª entrada condicional (platform: cline), no cuenta entre las 9."
+}

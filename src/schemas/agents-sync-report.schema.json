@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://g360.dev/schemas/agents-sync-report.schema.json",
+  "title": "agents-sync-report",
+  "description": "Reporte JSON estable del comando `g360 agents-sync`.",
+  "type": "object",
+  "required": ["version", "root", "home", "entries", "exitCode"],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "root": {
+      "type": ["string", "null"],
+      "description": "Ruta raíz del repo (sin rutas absolutas de máquina; normalizada a $HOME cuando aplica)"
+    },
+    "home": {
+      "type": ["string", "null"],
+      "description": "Directorio base/home normalizado a $HOME (sin rutas absolutas de máquina)"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "code", "status"],
+        "properties": {
+          "path": { "type": ["string", "null"] },
+          "code": { "type": "string" },
+          "status": { "type": "string" },
+          "backupPath": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "exitCode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2
+    }
+  },
+  "additionalProperties": false
+}

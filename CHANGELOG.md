@@ -7,6 +7,33 @@ y este proyecto adherce a [Semantic Versioning](https://semver.org/lang/es/).
 
 ---
 
+## [3.0.0] - 2026-12-29
+
+### Added
+- **Sincronización de assets de agentes (contrato v6)**: `src/lib/harness-sync.js` (dueño único: `getHarnessInstallPlan`, `parseAgentFrontmatter`, `classifyHomeFindings`, `checkRepoHarness`, `checkHomeHarness`, `HASH_SCHEME`, `HARNESS_SHARED_DOCS`, `EXPECTED_ROLES`), `src/lib/harness-write.js` (`writeFileAtomic`, `writeFileWithBackup` con backups únicos en `.agents/.backup/<ts>/<relpath>`, sin `.bak`).
+- **Manifiesto v2 plan-based**: `createPlanManifest(baseDir, plan)` en `src/lib/setup-manifest.js` (`{version: 2, hashScheme, planId, userOwned, files}`), `verifyManifest` detecta v1 (`MANIFEST_LEGACY`) y v2 stale (`MANIFEST_INVALIDATED`); `USER_OWNED` excluido por archivo, drift → `DRIFT_USER_OWNED` WARN nunca FAIL. `createManifest` walk-based deprecado.
+- **Comando `g360 agents-sync`**: `--check-repo`, `--check-home`, `--apply-home`, `--dry-run`, `--home`, `--json`; `agentsSync` retorna `Promise<number>` (0/1/2), `cli.js` asigna `process.exitCode`; schema `agents-sync-report` v1 en `src/schemas/agents-sync-report.schema.json`.
+- **`baseDir` inyectable en `setup.js`**: `buildDefaultConfigs(baseDir)` reemplaza `HOME_POSIX`; `installSharedDocs` itera `HARNESS_SHARED_DOCS`; `backupExisting` eliminado; `setup` delega en `applyHome` sin recursión ni doble backup/manifest.
+- **`src/assets/config/harness-pin.json`**: pin de cardinalidad (`sharedDocs: 9`, `promptRoles: 10`, `promptBodies: 10`, `sharedInstalledAssets: 10`).
+- **`scripts/validate-assets.js`**: gate prompt-bodies root-aware vía `checkRepoHarness(ROOT)`; `PROMPTS_DIR_MISSING` si falta `src/assets/contract/prompts`; pin en lugar de hardcodear 10 roles.
+- **`scripts/check-agents.mjs`**: consume `parseAgentFrontmatter`, `classifyHomeFindings`, `SKIP_EXTENSIONS`; `--fix` solo `opencode.json` (nunca `kilo.jsonc`); `MANIFEST_INVALIDATED` WARN; `SIN_JSON`/`DRIFT` → FAIL (exit 1, oráculo independiente). Nota: `USER_OWNED` drift es WARN solo en `g360 agents-sync --check-home` (vía `verifyManifest`, que excluye USER_OWNED del `valid`); `check-agents` es un oráculo independiente y trata todo drift/SIN_JSON como FAIL.
+- **Tabla de decisión canónica**: 31 códigos (`OK`…`PRESERVED_USER_OWNED`) con condición, severidad, exit (0/1/2) y acción; `codes-closure.test.js` verifica cierre.
+
+### Changed
+- **Bump 2.9.0 → 3.0.0** en `package.json`, `opencode-config.json`.
+- **`src/commands/setup.js`**: elimina lecturas directas de `process.env.HOME`/`USERPROFILE` para rutas de destino; acepta `--home`.
+- **`src/commands/audit.js`**: `auditAgents` delega en `checkHomeHarness(baseDir)` y propaga `exitCode`.
+- **`package.json` scripts**: `prepublishOnly` agrega `node src/cli.js agents-sync --check-repo`; nuevos `check:harness` y `check:agents`.
+- **`docs/decisions.md`**: matriz `ADV-001..066`; corregida nota desactualizada de `check-agents.mjs` (ADV-057).
+- **`README.md`** y **`G360-CLI-SKILL.md`**: documentación de `agents-sync`, gates, pin de cardinalidad, `--apply-home`/`--home`, `git check-attr`.
+
+### Notes
+- `WARN` nunca `FAIL`; `prepublishOnly` nunca lee HOME.
+- Tests con `fs.mkdtemp`/`fs.remove` reales, sin `vi.mock('fs')`/`vi.mock('fs-extra')`, sin `it.skip`, sin tocar HOME real (todos pasan `--home`/`baseDir` a tempdir).
+- Oráculo de EOL: `git check-attr eol`; normalización LF es el mecanismo único.
+
+---
+
 ## [2.9.0] - 2026-12-25
 
 ### Added

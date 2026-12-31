@@ -77,10 +77,12 @@ describe('audit command', () => {
     it('reporta ok cuando la integridad se mantiene', async () => {
       const fs = await import('fs-extra');
       const path = await import('path');
-      const { createManifest } = await import('../lib/setup-manifest.js');
+      const { createPlanManifest } = await import('../lib/setup-manifest.js');
+      const { getHarnessInstallPlan } = await import('../lib/harness-sync.js');
       await fs.ensureDir(path.join(home, '.agents'));
       await fs.writeFile(path.join(home, '.agents', 'HANDOFF.md'), 'x');
-      await createManifest(home);
+      const plan = getHarnessInstallPlan(home);
+      await createPlanManifest(home, plan);
 
       const { audit } = await import('../commands/audit.js');
       const logs = await captureLogs(() => audit('.', { agents: true }));
@@ -91,12 +93,14 @@ describe('audit command', () => {
     it('falla con la lista de rutas cuando hay alteraciones', async () => {
       const fs = await import('fs-extra');
       const path = await import('path');
-      const { createManifest } = await import('../lib/setup-manifest.js');
+      const { createPlanManifest } = await import('../lib/setup-manifest.js');
+      const { getHarnessInstallPlan } = await import('../lib/harness-sync.js');
       const agentsDir = path.join(home, '.config', 'opencode', 'agents');
       await fs.ensureDir(agentsDir);
       const reviewer = path.join(agentsDir, 'reviewer.md');
       await fs.writeFile(reviewer, 'original');
-      await createManifest(home);
+      const plan = getHarnessInstallPlan(home);
+      await createPlanManifest(home, plan);
       await fs.writeFile(reviewer, 'PROMPT ALTERADO');
 
       const { audit } = await import('../commands/audit.js');

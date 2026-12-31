@@ -4,18 +4,35 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const PROMPTS_DIR = path.resolve(__dirname, '..', 'assets', 'contract', 'prompts');
+/**
+ * Directorio de cuerpos de prompt por defecto (repo real).
+ * @type {string}
+ */
+const DEFAULT_PROMPTS_DIR = path.resolve(__dirname, '..', 'assets', 'contract', 'prompts');
+
+/**
+ * Resuelve el directorio de prompts. Si se pasa root, usa <root>/src/assets/contract/prompts;
+ * si no, el del repo real.
+ * @param {string} [root] - Raíz del repo (opcional, para --root fixtures).
+ * @returns {string}
+ */
+function promptsDir(root) {
+  if (root) return path.resolve(root, 'src', 'assets', 'contract', 'prompts');
+  return DEFAULT_PROMPTS_DIR;
+}
 
 /**
  * Lista los roles de prompt disponibles (nombres de archivo sin extensión).
  * Retorna un array ordenado alfabéticamente.
+ * @param {string} [root] - Raíz del repo (opcional, para --root fixtures).
  */
-export function listPromptRoles() {
-  if (!fs.existsSync(PROMPTS_DIR)) {
+export function listPromptRoles(root) {
+  const dir = promptsDir(root);
+  if (!fs.existsSync(dir)) {
     return [];
   }
   return fs
-    .readdirSync(PROMPTS_DIR)
+    .readdirSync(dir)
     .filter((f) => f.endsWith('.body.md'))
     .map((f) => f.replace(/\.body\.md$/, ''))
     .sort();
@@ -28,20 +45,21 @@ export function listPromptRoles() {
  * que ya está despojado del frontmatter YAML de `agents/<rol>.md`.
  *
  * @param {string} role - Nombre del rol (architect, reviewer, etc.)
+ * @param {string} [root] - Raíz del repo (opcional, para --root fixtures).
  * @returns {string} Cuerpo del prompt (texto, sin frontmatter)
  * @throws {Error} con mensaje accionable si el archivo no existe o está vacío
  */
-export function loadPromptBody(role) {
+export function loadPromptBody(role, root) {
   if (typeof role !== 'string' || role.trim() === '') {
     throw new Error(
       `prompt-catalog: se requiere un rol válido (string no vacío). Recibido: ${JSON.stringify(role)}`
     );
   }
 
-  const filePath = path.join(PROMPTS_DIR, `${role}.body.md`);
+  const filePath = path.join(promptsDir(root), `${role}.body.md`);
 
   if (!fs.existsSync(filePath)) {
-    const roles = listPromptRoles();
+    const roles = listPromptRoles(root);
     throw new Error(
       `prompt-catalog: no se encontró el cuerpo canónico del rol '${role}'. ` +
         `Ruta esperada: ${filePath}. ` +
@@ -62,4 +80,4 @@ export function loadPromptBody(role) {
   return body;
 }
 
-export { PROMPTS_DIR };
+export { DEFAULT_PROMPTS_DIR as PROMPTS_DIR, promptsDir };

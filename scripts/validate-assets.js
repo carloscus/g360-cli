@@ -12,7 +12,8 @@ import { normalizeFallbacks } from '../src/lib/model-config.js';
 import { ejecutarGate, lineaOk } from '../src/lib/modelos-doc-sync.js';
 import { loadEquivalences } from '../src/lib/model-equivalences.js';
 import { validarCatalogoModelos, lineaOkModeloCatalog } from '../src/lib/model-catalog.js';
-import { listPromptRoles, loadPromptBody, PROMPTS_DIR } from '../src/lib/prompt-catalog.js';
+import { listPromptRoles, promptsDir } from '../src/lib/prompt-catalog.js';
+import { checkRepoHarness } from '../src/lib/harness-sync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // --root <dir> opcional: valida una copia del repo (fixtures temporales) en lugar
@@ -20,8 +21,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Uso: `--root <dir>` opcional (valida contra una copia del repo, p.ej. fixtures
 // temporales). Si `--root` no recibe valor o el dir no existe, falla ruidoso
 // (exit != 0; TypeError/ENOENT sin mensaje accionable).
-// Alcance: `--root` solo afecta lecturas relativas a ROOT; el gate prompt-bodies
-// lee PROMPTS_DIR module-relative de src/lib/prompt-catalog.js (repo real).
+// Alcance: `--root` solo afecta lecturas relativas a ROOT. El gate prompt-bodies
+// es root-aware: usa checkRepoHarness(ROOT) y si falta
+// <root>/src/assets/contract/prompts falla con PROMPTS_DIR_MISSING (mensaje
+// accionable). El pin de cardinalidad se lee de src/assets/config/harness-pin.json
+// (sharedDocs: 9, promptRoles: 10, promptBodies: 10, sharedInstalledAssets: 10)
+// en lugar de hardcodear promptRoles.length !== 10.
 const rootArg = process.argv.findIndex((a) => a === '--root');
 const ROOT = rootArg !== -1 ? path.resolve(process.argv[rootArg + 1]) : path.join(__dirname, '..');
 
@@ -196,33 +201,56 @@ try {
   signatureOk = false;
 }
 
-// 5b. Prompt bodies: exactamente 10 roles, archivos no vacíos y sin frontmatter YAML.
-const promptRoles = listPromptRoles();
-if (promptRoles.length !== 10) {
-  fail(`prompt-bodies: se esperaban 10 roles, se encontraron ${promptRoles.length}: ${promptRoles.join(', ')}.`);
-} else {
-  let promptsOk = true;
-  for (const role of promptRoles) {
-    const filePath = path.join(PROMPTS_DIR, `${role}.body.md`);
-    let body;
-    try {
-      body = fs.readFileSync(filePath, 'utf8');
-    } catch (err) {
-      fail(`prompt-bodies: no se pudo leer "${filePath}": ${err.message}`);
-      promptsOk = false;
-      continue;
-    }
-    if (body.trim() === '') {
-      fail(`prompt-bodies: "${filePath}" esta vacio.`);
-      promptsOk = false;
-    }
-    const firstLine = body.split('\n')[0] || '';
-    if (/^---\s*$/.test(firstLine)) {
-      fail(`prompt-bodies: "${filePath}" contiene frontmatter YAML (comienza con ---).`);
-      promptsOk = false;
-    }
+// 5b. Prompt bodies: gate root-aware vía checkRepoHarness(ROOT). Si falta
+// <root>/src/assets/contract/prompts → FAIL PROMPTS_DIR_MISSING con mensaje
+// accionable. La cardinalidad se valida contra harness-pin.json
+// (sharedDocs: 9, promptRoles: 10, promptBodies: 10, sharedInstalledAssets: 10).
+const pinPath = path.join(ROOT, 'src/assets/config/harness-pin.json');
+let pin = null;
+try {
+  pin = fs.readJsonSync(pinPath);
+} catch {
+  pin = null;
+}
+
+const repoHarness = await checkRepoHarness(ROOT);
+if (!repoHarness.ok) {
+  for (const err of repoHarness.errors) {
+    fail(`prompt-bodies: ${err.message}`);
   }
-  if (promptsOk) ok(`prompt-bodies: 10 roles validos, no vacios y sin frontmatter (${promptRoles.join(', ')}).`);
+} else {
+  const promptRoles = listPromptRoles(ROOT);
+  const expectedPromptRoles = pin ? pin.promptRoles : null;
+  if (expectedPromptRoles == null) {
+    fail(`prompt-bodies: PIN_MISSING: falta src/assets/config/harness-pin.json con promptRoles.`);
+  } else if (promptRoles.length !== expectedPromptRoles) {
+    fail(
+      `prompt-bodies: se esperaban ${expectedPromptRoles} roles (pin), se encontraron ${promptRoles.length}: ${promptRoles.join(', ')}.`,
+    );
+  } else {
+    let promptsOk = true;
+    for (const role of promptRoles) {
+      const filePath = path.join(promptsDir(ROOT), `${role}.body.md`);
+      let body;
+      try {
+        body = fs.readFileSync(filePath, 'utf8');
+      } catch (err) {
+        fail(`prompt-bodies: no se pudo leer "${filePath}": ${err.message}`);
+        promptsOk = false;
+        continue;
+      }
+      if (body.trim() === '') {
+        fail(`prompt-bodies: "${filePath}" esta vacio.`);
+        promptsOk = false;
+      }
+      const firstLine = body.split('\n')[0] || '';
+      if (/^---\s*$/.test(firstLine)) {
+        fail(`prompt-bodies: "${filePath}" contiene frontmatter YAML (comienza con ---).`);
+        promptsOk = false;
+      }
+    }
+    if (promptsOk) ok(`prompt-bodies: ${promptRoles.length} roles validos, no vacios y sin frontmatter (${promptRoles.join(', ')}).`);
+  }
 }
 
 // 5b. contract.schema.json: compilar el meta-schema con ajv y validar un contrato de ejemplo (gate E13).
