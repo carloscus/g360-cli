@@ -10,7 +10,7 @@
  *
  * Resoluciones adversarias aplicadas: ADV-101..124.
  * Guardian pre-vuelo: catálogo explícito, git/node duros (exit 2),
- * gh/python/opencode/herdr solo avisos, nunca destruir repo existente.
+ * gh/python/opencode solo avisos, nunca destruir repo existente.
  */
 
 import fs from 'fs-extra';
@@ -767,17 +767,12 @@ async function loadAndValidateCatalog(catalogPath) {
 
 /**
  * Detecta si una herramienta está disponible con spawn (sin where/which) y
- * timeout. ENOENT o exit!=0 => ausente. herdr solo si HERDR_ENV === '1'.
+ * timeout. ENOENT o exit!=0 => ausente.
  * @param {string} tool
  * @param {Object} opts
- * @param {boolean} [opts.herdr=false]
  * @returns {Promise<boolean>}
  */
 async function toolAvailable(tool, opts = {}) {
-  const { herdr = false } = opts;
-  if (tool === 'herdr' && process.env.HERDR_ENV !== '1') {
-    return false; // herdr solo aviso, no requisito duro
-  }
   // Mismo entorno mínimo (allowlist) que git: nunca hereda process.env (ADV-102).
   const res = await spawnCapture(tool, ['--version'], {
     cwd: process.cwd(),
@@ -819,12 +814,6 @@ async function checkHardTools(probeTool) {
   for (const tool of ['gh', 'python', 'python3', 'opencode']) {
     const ok = await probe(tool);
     if (!ok) warnings.push(`${tool} no detectado (opcional, solo aviso)`);
-  }
-
-  // herdr solo si HERDR_ENV==='1' (ADV-116); si no está activado, silencio.
-  if (process.env.HERDR_ENV === '1') {
-    const herdrOk = await probe('herdr', { herdr: true });
-    if (!herdrOk) warnings.push('herdr no detectado (HERDR_ENV=1 pero herdr ausente; solo aviso)');
   }
 
   return { ok: missing.length === 0, missing, warnings };

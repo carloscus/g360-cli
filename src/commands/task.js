@@ -78,7 +78,7 @@ export async function startAction(repo, taskId, options = {}) {
           : 'se crearía worktree + rama + metadatos y se actualizaría COLA';
       console.log(
         chalk.yellow(
-          `\n  ⚠️  dry-run: ${plan}; no se modificó nada y Herdr no se invocó.\n`
+          `\n  ⚠️  dry-run: ${plan}; no se modificó nada.\n`
         )
       );
     } else if (result.action === 'unchanged') {

@@ -1031,11 +1031,7 @@ projects/.trees/<repo>/.tasks/<task-id>.json  metadatos (fuera de todo worktree)
   `en curso` (metadatos históricos no; limpieza en Q-028c-2).
 - `--dry-run`: valida rutas, workspace, repo git (`rev-parse --show-toplevel`),
   rama, ocupación, metadatos y COLA; reporta el plan sin crear directorios/
-  archivos/ramas/worktrees, sin tocar COLA y sin invocar Herdr.
-- Herdr (auxiliar): solo con `HERDR_ENV=1` (o adaptador inyectado en tests)
-  comprueba disponibilidad/capacidad antes de abrir workspace/tab con cwd
-  explícito, timeout total <=3s; no cierra ni mueve tabs; estados `opened` o
-  `degraded` con motivo. Un fallo de Herdr deja warning y **exit 0**.
+  archivos/ramas/worktrees, sin tocar COLA.
 - Guardian / Nivel C: `start`/`status` no hacen verify/commit/merge/push.
   `g360 task finish` (Q-028c-2a, abajo) es Nivel C con aprobación humana
   explícita (`--yes` o `--dry-run`) y solo hace local; merge/push/limpieza solo
@@ -1099,9 +1095,6 @@ g360 task finish <task-id> [--dir <ruta>] [--dry-run] [--yes] [--verify <cmd>] [
 - **Planes dry-run:** merge (`git merge --no-ff`), push (`git push origin
   <rama>`) y limpieza (`worktree` + metadatos) siempre con `executed: false`;
   se presentan pero requieren aprobación y quedan para chunks posteriores.
-  El cierre Herdr (`herdr workspace close --label "g360/<repo>"`) solo si
-  `HERDR_ENV=1` queda como string de plan (`executed: false`), no se ejecuta;
-  su sintaxis se validará contra el Herdr instalado en runtime.
   El merge target es `main` (desde `origin/HEAD` o default) y se asume el
   checkout principal `projects/<repo>` en `main` (`plan.merge.note`).
   `--dry-run` no escribe nada.

@@ -27,8 +27,6 @@ import {
   startTask,
   statusTask,
   defaultGitRunner,
-  defaultHerdrAdapter,
-  TASK_HERDR_TIMEOUT_MS,
 } from '../lib/task.js';
 
 const CLI = path.join(process.cwd(), 'src', 'cli.js');
@@ -92,7 +90,7 @@ function runCli(args, opts = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd: opts.cwd ?? workspace,
-      env: { ...process.env, HERDR_ENV: '', ...(opts.env || {}) },
+      env: { ...process.env, ...(opts.env || {}) },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -721,8 +719,7 @@ describe('task start con git real', () => {
     expect(res.action).toBe('created');
   });
 
-  it('ADV-11: --dry-run valida y planifica sin crear archivos/dirs/ramas ni invocar Herdr', async () => {
-    let herdrCalled = false;
+  it('ADV-11: --dry-run sin efectos', async () => {
     const beforeCola = fs.readFileSync(colaPath, 'utf8');
     const beforeWorktrees = gitSync(['worktree', 'list', '--porcelain'], repoDir);
     const res = await startTask({
@@ -730,17 +727,11 @@ describe('task start con git real', () => {
       repo: 'g360-cli',
       taskId: 'Q-028c-1',
       dryRun: true,
-      env: { HERDR_ENV: '1' },
-      herdr: async () => {
-        herdrCalled = true;
-        return { ok: true };
-      },
     });
     expect(res.status).toBe('dry-run');
     expect(res.action).toBe('would-create');
     expect(res.colaAction).toBe('update');
     expect(res.warnings).toEqual([]);
-    expect(herdrCalled).toBe(false);
     expect(fs.existsSync(path.join(projectsDir, '.trees', 'g360-cli'))).toBe(false);
     expect(fs.readFileSync(colaPath, 'utf8')).toBe(beforeCola);
     expect(gitSync(['worktree', 'list', '--porcelain'], repoDir)).toBe(beforeWorktrees);
@@ -931,266 +922,6 @@ describe('task start con git real', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Herdr (ADV-09): adaptador inyectado, nunca cambia el éxito local
-// ---------------------------------------------------------------------------
-
-describe('Herdr inyectable', () => {
-  it('degradado (Herdr presente sin capacidad) agrega warning y conserva éxito local', async () => {
-    const res = await startTask({
-      workspaceDir: workspace,
-      repo: 'g360-cli',
-      taskId: 'Q-028c-1',
-      env: { HERDR_ENV: '1' },
-      herdr: async () => ({ ok: false, degraded: true, reason: 'sin capacidad de tab' }),
-    });
-    expect(res.status).toBe('ok');
-    expect(res.action).toBe('created');
-    expect(res.herdr).toMatchObject({ attempted: true, ok: false, degraded: true });
-    expect(res.warnings.length).toBe(1);
-    expect(res.warnings[0]).toMatch(/Herdr.*sin capacidad|degradado/i);
-    expect(
-      fs.existsSync(path.join(projectsDir, '.trees', 'g360-cli', 'feat', 'q-028c-1-task'))
-    ).toBe(true);
-  });
-
-  it('si el adaptador lanza, se reporta como warning y el worktree queda creado', async () => {
-    const res = await startTask({
-      workspaceDir: workspace,
-      repo: 'g360-cli',
-      taskId: 'Q-028c-1',
-      herdr: async () => {
-        throw new Error('pipe roto');
-      },
-    });
-    expect(res.status).toBe('ok');
-    expect(res.action).toBe('created');
-    expect(res.warnings.length).toBe(1);
-    expect(res.warnings[0]).toMatch(/No se pudo abrir Herdr.*pipe roto/i);
-  });
-
-  it('sin adaptador inyectado y HERDR_ENV!=1 no se invoca Herdr', async () => {
-    const res = await startTask({
-      workspaceDir: workspace,
-      repo: 'g360-cli',
-      taskId: 'Q-028c-1',
-      env: {},
-    });
-    expect(res.herdr).toMatchObject({ attempted: false, skipped: true, state: 'skipped' });
-    expect(res.warnings).toEqual([]);
-  });
-
-  it('adaptador ok reporta estado opened sin warnings', async () => {
-    const res = await startTask({
-      workspaceDir: workspace,
-      repo: 'g360-cli',
-      taskId: 'Q-028c-1',
-      herdr: async () => ({ ok: true, state: 'opened' }),
-    });
-    expect(res.status).toBe('ok');
-    expect(res.herdr).toMatchObject({
-      attempted: true,
-      ok: true,
-      state: 'opened',
-      degraded: false,
-      skipped: false,
-    });
-    expect(res.warnings).toEqual([]);
-  });
-
-  it('timeout de Herdr está acotado a <=3s', () => {
-    expect(TASK_HERDR_TIMEOUT_MS).toBeLessThanOrEqual(3000);
-  });
-
-  it('defaultHerdrAdapter sin herdr en PATH => degraded con motivo (no lanza)', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    const calls = [];
-    const res = await defaultHerdrAdapter(ctx, {
-      runChild: async (cmd, args) => {
-        calls.push(args.join(' '));
-        return {
-          code: 127,
-          stdout: '',
-          stderr: 'spawn herdr ENOENT',
-          error: Object.assign(new Error('spawn herdr ENOENT'), { code: 'ENOENT' }),
-        };
-      },
-    });
-    expect(res).toMatchObject({ ok: false, state: 'degraded', degraded: true });
-    expect(res.reason).toMatch(/no disponible/i);
-    // No intenta abrir si la disponibilidad falla.
-    expect(calls).toEqual(['--version']);
-  });
-
-  it('defaultHerdrAdapter sin capacidad workspace create --cwd => degraded con motivo', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    const calls = [];
-    const res = await defaultHerdrAdapter(ctx, {
-      runChild: async (cmd, args) => {
-        calls.push(args.join(' '));
-        if (args[0] === '--version') return { code: 0, stdout: 'herdr 1.0.0\n', stderr: '' };
-        return { code: 0, stdout: 'Usage: herdr workspace create [--label x]\n', stderr: '' };
-      },
-    });
-    expect(res).toMatchObject({ ok: false, state: 'degraded', degraded: true });
-    expect(res.reason).toMatch(/capacidad/i);
-    expect(calls.length).toBe(2);
-  });
-
-  it('defaultHerdrAdapter con herdr disponible y capaz => opened, probes <=3s y cwd explícito', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    const calls = [];
-    const res = await defaultHerdrAdapter(ctx, {
-      runChild: async (cmd, args, timeoutMs) => {
-        calls.push({ cmd, args, timeoutMs });
-        if (args[0] === '--version') return { code: 0, stdout: 'herdr 1.0.0\n', stderr: '' };
-        if (args.includes('--help')) {
-          return {
-            code: 0,
-            stdout: 'Usage: herdr workspace create --cwd <dir> --label <l>\n',
-            stderr: '',
-          };
-        }
-        return { code: 0, stdout: 'ok\n', stderr: '' };
-      },
-    });
-    expect(res).toEqual({ ok: true, state: 'opened', degraded: false, reason: null });
-    expect(calls.map((c) => c.args)).toEqual([
-      ['--version'],
-      ['workspace', 'create', '--help'],
-      ['workspace', 'create', '--cwd', ctx.worktreeDir, '--label', 'g360/g360-cli'],
-    ]);
-    for (const call of calls) {
-      expect(call.cmd).toBe('herdr');
-      expect(call.timeoutMs).toBeLessThanOrEqual(TASK_HERDR_TIMEOUT_MS);
-      expect(call.timeoutMs).toBeGreaterThan(0);
-    }
-  });
-
-  it('defaultHerdrAdapter probe con timeout => degraded con motivo de timeout', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    const res = await defaultHerdrAdapter(ctx, {
-      runChild: async (cmd, args) => {
-        if (args[0] === '--version') return { code: 0, stdout: 'herdr 1.0.0\n', stderr: '' };
-        return { code: 124, stdout: '', stderr: 'timeout de 1000ms', timedOut: true };
-      },
-    });
-    expect(res).toMatchObject({ ok: false, state: 'degraded', degraded: true });
-    expect(res.reason).toMatch(/timeout/i);
-  });
-
-  it('defaultHerdrAdapter timeoutMs > 3000 => clamp: cada runChild recibe <=3000', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    const calls = [];
-    const res = await defaultHerdrAdapter(ctx, {
-      timeoutMs: 99999, // override muy alto que debe clamp-sear a <=3000
-      runChild: async (cmd, args, timeoutMs) => {
-        calls.push({ args, timeoutMs });
-        if (args[0] === '--version') return { code: 0, stdout: 'herdr 1.0.0\n', stderr: '' };
-        if (args.includes('--help')) {
-          return {
-            code: 0,
-            stdout: 'Usage: herdr workspace create --cwd <dir> --label <l>\n',
-            stderr: '',
-          };
-        }
-        return { code: 0, stdout: 'ok\n', stderr: '' };
-      },
-    });
-    expect(res).toEqual({ ok: true, state: 'opened', degraded: false, reason: null });
-    for (const call of calls) {
-      expect(call.timeoutMs).toBeGreaterThan(0);
-      expect(call.timeoutMs).toBeLessThanOrEqual(TASK_HERDR_TIMEOUT_MS);
-    }
-  });
-
-  it('defaultHerdrAdapter deadline agotado => degraded con motivo de timeout', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    // timeoutMs muy chico (5ms) y el segundo paso tarda un delay real mayor:
-    // se agota el presupuesto antes de terminar y el flujo devuelve degraded.
-    const res = await defaultHerdrAdapter(ctx, {
-      timeoutMs: 5,
-      runChild: async (cmd, args) => {
-        // Simula un proceso que tarda más que el presupuesto total.
-        await new Promise((r) => setTimeout(r, 30));
-        if (args[0] === '--version') return { code: 0, stdout: 'herdr 1.0.0\n', stderr: '' };
-        return { code: 0, stdout: 'ok\n', stderr: '' };
-      },
-    });
-    expect(res).toMatchObject({ ok: false, state: 'degraded', degraded: true });
-    expect(res.reason).toMatch(/timeout de sondeo Herdr/i);
-  });
-
-  it('defaultHerdrAdapter workspace create falla => degraded "No se pudo abrir Herdr"', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    const res = await defaultHerdrAdapter(ctx, {
-      runChild: async (cmd, args) => {
-        if (args[0] === '--version') return { code: 0, stdout: 'herdr 1.0.0\n', stderr: '' };
-        if (args.includes('--help')) {
-          return {
-            code: 0,
-            stdout: 'Usage: herdr workspace create --cwd <dir> --label <l>\n',
-            stderr: '',
-          };
-        }
-        return { code: 1, stdout: '', stderr: 'boom' };
-      },
-    });
-    expect(res).toMatchObject({ ok: false, state: 'degraded', degraded: true });
-    expect(res.reason).toMatch(/No se pudo abrir Herdr/i);
-  });
-
-  it('defaultHerdrAdapter runChild rechaza => RESUELVE con degraded y reason del error', async () => {
-    const ctx = {
-      worktreeDir: path.join(tmp, 'wt'),
-      repo: 'g360-cli',
-      taskId: 'q-028c-1',
-      branch: 'feat/q-028c-1-task',
-    };
-    const res = await defaultHerdrAdapter(ctx, {
-      runChild: async () => {
-        throw new Error('sin acceso');
-      },
-    });
-    expect(res).toMatchObject({ ok: false, state: 'degraded', degraded: true });
-    expect(res.reason).toMatch(/sin acceso/i);
-  });
-});
 
 // ---------------------------------------------------------------------------
 // runGit inyectable (CI sin git) (ADV-10)

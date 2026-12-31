@@ -410,8 +410,7 @@ Gestiona tareas del workspace **solo local** (sin fetch/push/merge).
 `start` crea worktree+rama en `projects/.trees/<repo>/<rama>`, escribe
 metadatos fuera del worktree en `projects/.trees/<repo>/.tasks/<id>.json`
 (excepción operativa bajo `.trees/`, no versionada), actualiza la fila de
-`projects/COLA.md` a `en curso` (edición in-place de la celda Estado) y,
-solo con `HERDR_ENV=1`, intenta abrir Herdr (fallo => warning, exit 0).
+`projects/COLA.md` a `en curso` (edición in-place de la celda Estado).
 `status` muestra worktrees registrados en Git, metadatos, COLA y discrepancias
 sin modificar nada.
 
@@ -426,7 +425,7 @@ g360 task status [--dir <ruta>]
 | `<task-id>` | ID de tarea (normalizado: lowercase, no-alfanuméricos -> `-`, trim `-`) | - |
 | `--branch <rama>` | Rama a crear | `feat/<task-id-normalizado>-task` |
 | `--dir <ruta>` | Punto de partida; se asciende hasta `workspace.json` v1 válido | `.` |
-| `--dry-run` | Valida y planifica sin escribir ni invocar Herdr | `false` |
+| `--dry-run` | Valida y planifica sin escribir | `false` |
 
 - **Workspace:** `--dir`/cwd se resuelve ascendiendo hasta `workspace.json` v1
   (sin symlink/junction en la ruta); si no hay workspace válido => exit 2.
@@ -439,8 +438,6 @@ g360 task status [--dir <ruta>]
   sola tarea `en curso` por repo (COLA —Repo separado por coma— y metadatos
   `en curso`; los históricos no bloquean). COLA se escribe de forma atómica
   (temp+rename, CAS por hash) y respeta escapes `\|`; IDs duplicados => exit 2.
-- **Herdr:** solo con `HERDR_ENV=1`; sondea disponibilidad/capacidad antes de
-  abrir (timeout total <=3s) y reporta `opened` o `degraded` con motivo.
 - **Códigos de salida:** `0` ok / `2` error de uso o validación / `1` solo
   excepción inesperada. `task status` es read-only (reporta discrepancias con
   exit 0).

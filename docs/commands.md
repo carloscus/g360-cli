@@ -1497,8 +1497,6 @@ sin credenciales, query ni fragment. No tiene campo `branch` ni
   auditoría (auditados / omitidos / con fallos).
 - Herramientas: `git` y `node` son requisitos duros (ausentes => exit 2 con
   mensaje accionable); `gh`, `python`, `python3` y `opencode` son solo avisos.
-  `herdr` se sondea solo con `HERDR_ENV=1` (si falta, aviso); si `HERDR_ENV`
-  no es `1`, no se emite nada.
 
 **Tabla de exit codes (solo 0 y 2):**
 
@@ -1710,16 +1708,7 @@ projects/.trees/<repo>/.tasks/<task-id>.json        metadatos (fuera de todo wor
 - **`--dry-run`:** ejecuta las validaciones (rutas, workspace, repo git +
   `rev-parse --show-toplevel`, rama, ocupación de rama/destino, metadatos,
   COLA) y reporta el plan de worktree+metadatos+COLA; no crea
-  directorios/archivos/ramas ni worktrees, no toca COLA y no invoca Herdr.
-- **Herdr (auxiliar):** solo si `HERDR_ENV=1` (o adaptador inyectado en
-  tests) se intenta abrir un workspace/tab con cwd explícito (`herdr workspace
-  create --cwd ... --label g360/<repo>`), timeout total <=3s. Antes de abrir
-  comprueba disponibilidad (`herdr --version`) y capacidad (`herdr workspace
-  create --cwd`); reporta estado `opened` o `degraded` con `reason`. No cierra
-  ni mueve tabs existentes; preservar el foco depende de la capacidad de Herdr.
-  Cualquier fallo de Herdr agrega un warning y **nunca** convierte el éxito
-  local en fallo (exit 0). El timeout de `options.timeoutMs` se clampe a <=3s
-  y el adaptador nunca lanza.
+  directorios/archivos/ramas ni worktrees, no toca COLA.
 - **Resultado de `task status`:** `{status, entries, summary, exitCode}` (más
   `workspaceDir`, `colaPath`, `repos`, `worktrees`, `tasks`, `colaEnCurso`,
   `discrepancies`). `entries` es el array de worktrees con
@@ -1751,7 +1740,7 @@ sin modificar archivos ni refs.
 
 | Código | Significado |
 |--------|-------------|
-| `0` | OK (`start` creado, reparado o idempotente; `dry-run`; `status` aunque reporte discrepancias; fallo de Herdr degradado a warning). |
+| `0` | OK (`start` creado, reparado o idempotente; `dry-run`; `status` aunque reporte discrepancias). |
 | `2` | Error de uso (`--bogus`, falta argumento) o validación (workspace sin `workspace.json` v1 válido, repo inexistente/no git o nombre inválido, rama inválida/ocupada, destino ocupado, otra tarea en curso, ID duplicado en COLA, identidad no reconciliable, COLA ausente o concurrente, symlink/junction, JSON de metadatos inválido). |
 | `1` | Solo excepción inesperada no manejada. |
 
@@ -1897,14 +1886,9 @@ g360 task finish <task-id> [opciones]
   `checkoutBranch`, `checkoutMatchesTarget` y `note`; nunca ejecuta el merge.
   `planTaskCleanup` enumera en
   `plan.cleanup.steps`: `worktree` (`git worktree remove`), `branch`
-  (`git branch -d`), `metadata` (borrar tras `hecha`), `cola` (celda ->
-  `hecha`, tras `hecha`) y `herdr-workspace` (cerrar `g360/<repo>`) solo si
-  `HERDR_ENV=1`. El paso Herdr queda solo como string de plan
-  (`herdr workspace close --label "g360/<repo>"`, `executed: false`): **no se
-  ejecuta** en este chunk; su sintaxis se validará contra el Herdr instalado
-  en runtime cuando la limpieza se implemente/ejecute. Requieren aprobación y
-  quedan para chunks posteriores; `--dry-run` los muestra sin ejecutar nada y
-  no escribe.
+  (`git branch -d`), `metadata` (borrar tras `hecha`) y `cola` (celda ->
+  `hecha`, tras `hecha`). Requieren aprobación y quedan para chunks
+  posteriores; `--dry-run` los muestra sin ejecutar nada y no escribe.
 - **`--remote`:** finish remoto (Q-028c-2b). Sin `--yes` (o con `--dry-run`) imprime el PLAN remoto (0 gh, 0 escrituras). Con `--yes`: finish local (verify → commit → COLA `en revision`) y, si sale OK, publica la rama (NUNCA main/master) + PR hacia main + verify-remote + COLA `hecha` (sin borrar worktree, rama ni metadatos con PR abierto). Rechaza `--merge`/`--ff-main`/`--allow-main` y `--remote --local` (exit 2 "requiere fila propia", antes de gh/escrituras).
 
 **Códigos de salida:**

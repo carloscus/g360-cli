@@ -9,8 +9,6 @@
  * - Metadatos: `projects/.trees/<repo>/.tasks/<id>.json` (fuera de cualquier
  *   worktree; excepción operativa no versionada). Identifican la tarea pero no
  *   prevalecen sobre COLA.
- * - Herdr: integración auxiliar best-effort; nunca fuente de verdad ni puede
- *   convertir un éxito local en fallo.
  *
  * Resoluciones adversarias aplicadas (ADV-01..ADV-12):
  * - ADV-01: COLA real no es una tabla limpia. Se escanean líneas tipo-fila
@@ -37,13 +35,10 @@
  * - ADV-08: escritura de COLA con compare-and-swap (hash del contenido leído;
  *   si cambió antes de escribir -> error de modificación concurrente). EPERM/
  *   EACCES/EBUSY -> error claro con acción (cerrar editor y reintentar).
- * - ADV-09: adaptador Herdr inyectable; default solo con HERDR_ENV=1; timeout
- *   <=3s; `degraded` si Herdr está presente pero sin capacidad. Un fallo de
- *   Herdr solo agrega warning y nunca cambia el exit.
  * - ADV-10: errores manejados lanzan TaskError (el comando traduce a exit 2);
  *   solo excepciones inesperadas quedan como exit 1. `runGit` inyectable.
  * - ADV-11: `--dry-run` valida rutas, repo, rama, ocupación, COLA y planifica
- *   worktree+COLA sin crear directorios/archivos/ramas/worktrees ni Herdr.
+ *   worktree+COLA sin crear directorios/archivos/ramas/worktrees.
  * - ADV-12: registro lazy en src/cli.js; códigos de salida 0/2.
  */
 
@@ -62,7 +57,6 @@ export const TASK_METADATA_VERSION = 1;
 export const TASK_METADATA_DIR = '.tasks';
 export const TASK_STATE_IN_PROGRESS = 'en curso';
 export const TASK_STATE_DONE = ['hecha', 'descartada'];
-export const TASK_HERDR_TIMEOUT_MS = 3000;
 export const TASK_MAX_METADATA_FILES = 500;
 
 /** Patrón kebab-case en minúsculas para nombres de repo (sin mayúsculas). */
@@ -1311,195 +1305,6 @@ function assertDestinationAvailable(layout) {
 }
 
 // ---------------------------------------------------------------------------
-// Herdr: adaptador auxiliar best-effort (ADV-09)
-// ---------------------------------------------------------------------------
-
-/**
- * Ejecuta un proceso sin shell con timeout acotado y nunca lanza.
- * @param {string} command
- * @param {string[]} args
- * @param {number} timeoutMs
- * @returns {Promise<{code:number|null, stdout:string, stderr:string, error?:Error, timedOut?:boolean}>}
- */
-function runChildProcess(command, args, timeoutMs) {
-  return new Promise((resolve) => {
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    let timer = null;
-    let child;
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      if (timer) clearTimeout(timer);
-      resolve(result);
-    };
-    try {
-      child = spawn(command, args, {
-        shell: false,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env: process.env,
-      });
-    } catch (err) {
-      finish({ code: null, stdout: '', stderr: err.message, error: err });
-      return;
-    }
-    child.stdout.on('data', (d) => (stdout += d.toString()));
-    child.stderr.on('data', (d) => (stderr += d.toString()));
-    child.on('error', (err) => {
-      finish({
-        code: err.code === 'ENOENT' ? 127 : 1,
-        stdout,
-        stderr: err.message,
-        error: err,
-      });
-    });
-    child.on('close', (code) => finish({ code: code ?? 1, stdout, stderr }));
-    timer = setTimeout(() => {
-      try {
-        child.kill();
-      } catch {
-        // ya terminó
-      }
-      finish({ code: 124, stdout, stderr: `timeout de ${timeoutMs}ms`, timedOut: true });
-    }, Math.max(1, timeoutMs));
-  });
-}
-
-function herdrProbeFailureReason(res, label) {
-  if (res.error && res.error.code === 'ENOENT') return 'herdr no encontrado en PATH';
-  const detail = String(res.stderr || res.stdout || (res.error && res.error.message) || '').trim();
-  if (res.timedOut) return `timeout de sondeo (${label})`;
-  return detail || `herdr salió con código ${res.code}`;
-}
-
-/**
- * Adaptador Herdr por defecto. Se invoca SOLO con HERDR_ENV=1. Antes de abrir
- * comprueba disponibilidad (`--version`) y capacidad (`workspace create --cwd`)
- * con presupuesto total <=3s; nunca lanza. Estados: `opened` o `degraded`
- * (siempre con `reason` cuando degrada). `options.runChild` es un punto de
- * inyección para tests (CI sin binario herdr); en producción usa spawn.
- * @param {{worktreeDir:string, repo:string, taskId:string, branch:string}} ctx
- * @param {{runChild?:Function, timeoutMs?:number}} [options]
- * @returns {Promise<{ok:boolean, state:'opened'|'degraded', degraded:boolean, reason:string|null}>}
- */
-export async function defaultHerdrAdapter(ctx, options = {}) {
-  const runChild =
-    typeof options.runChild === 'function' ? options.runChild : runChildProcess;
-  // El contrato es presupuesto total <=3s. Un override mayor no puede romperlo:
-  // si options.timeoutMs es finito y >0, se clampea a TASK_HERDR_TIMEOUT_MS;
-  // en caso contrario se usa el default.
-  const timeoutMs =
-    Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
-      ? Math.min(options.timeoutMs, TASK_HERDR_TIMEOUT_MS)
-      : TASK_HERDR_TIMEOUT_MS;
-  const deadline = Date.now() + timeoutMs;
-
-  // Envuelve runChild para que nunca lance: un rechazo (throw) se convierte en
-  // un resultado degradado ({code: null, error}) que el flujo ya maneja, sin
-  // romper el contrato "defaultHerdrAdapter nunca lanza".
-  async function safeRunChild(cmd, args, tm) {
-    try {
-      return await runChild(cmd, args, tm);
-    } catch (err) {
-      return {
-        code: null,
-        stdout: '',
-        stderr: err && err.message ? String(err.message) : String(err),
-        error: err || new Error(String(err)),
-      };
-    }
-  }
-  const probeBudget = Math.min(1000, timeoutMs);
-  const degraded = (reason) => ({ ok: false, state: 'degraded', degraded: true, reason });
-
-  const availability = await safeRunChild('herdr', ['--version'], probeBudget);
-  if (availability.error || availability.code !== 0) {
-    return degraded(`Herdr no disponible: ${herdrProbeFailureReason(availability, '--version')}`);
-  }
-  const remainingForCapability = deadline - Date.now();
-  if (remainingForCapability <= 0) {
-    return degraded('timeout de sondeo Herdr (<=3s)');
-  }
-  const capability = await safeRunChild(
-    'herdr',
-    ['workspace', 'create', '--help'],
-    Math.min(1000, remainingForCapability)
-  );
-  const capabilityText = `${capability.stdout}\n${capability.stderr}`;
-  if (
-    capability.error ||
-    capability.code !== 0 ||
-    !/--cwd/i.test(capabilityText)
-  ) {
-    return degraded(
-      `Herdr sin capacidad "workspace create --cwd": ${herdrProbeFailureReason(capability, 'capability')}`
-    );
-  }
-  const remainingForOpen = deadline - Date.now();
-  if (remainingForOpen <= 0) {
-    return degraded('timeout de sondeo Herdr (<=3s)');
-  }
-  const open = await safeRunChild(
-    'herdr',
-    ['workspace', 'create', '--cwd', ctx.worktreeDir, '--label', `g360/${ctx.repo}`],
-    remainingForOpen
-  );
-  if (open.error || open.code !== 0) {
-    return degraded(`No se pudo abrir Herdr: ${herdrProbeFailureReason(open, 'workspace create')}`);
-  }
-  return { ok: true, state: 'opened', degraded: false, reason: null };
-}
-
-async function attemptHerdr({ adapter, ctx, worktreeDir }) {
-  if (typeof adapter !== 'function') {
-    return {
-      herdr: {
-        attempted: false,
-        ok: false,
-        degraded: false,
-        skipped: true,
-        state: 'skipped',
-        reason: null,
-      },
-      warnings: [],
-    };
-  }
-  let res;
-  try {
-    res = await adapter(ctx);
-  } catch (err) {
-    res = { ok: false, state: 'degraded', degraded: false, reason: err.message || String(err) };
-  }
-  if (res && res.ok) {
-    return {
-      herdr: {
-        attempted: true,
-        ok: true,
-        degraded: false,
-        skipped: false,
-        state: res.state || 'opened',
-        reason: null,
-      },
-      warnings: [],
-    };
-  }
-  const degraded = Boolean(res && res.degraded);
-  const state = (res && res.state) || 'degraded';
-  const reason = (res && res.reason) || 'respuesta vacía del adaptador';
-  const warning = degraded
-    ? `Herdr degradado (${state}): ${reason}. ` +
-      `El worktree local quedó creado en "${worktreeDir}".`
-    : `No se pudo abrir Herdr: ${reason}. El worktree local quedó creado en "${worktreeDir}"; ` +
-      'abrí una sesión manual ahí.';
-  return {
-    herdr: { attempted: true, ok: false, degraded, skipped: false, state, reason },
-    warnings: [warning],
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
 
@@ -1640,7 +1445,6 @@ function buildStartResult({
   base,
   colaAction,
   warnings = [],
-  herdr = null,
 }) {
   return {
     status,
@@ -1656,39 +1460,6 @@ function buildStartResult({
     colaPath: layout.colaPath,
     colaAction,
     warnings,
-    herdr,
-  };
-}
-
-async function runHerdrForTask({ herdr, env, repo, normalizedId, branch, layout }) {
-  const adapter =
-    typeof herdr === 'function'
-      ? herdr
-      : env && env.HERDR_ENV === '1'
-        ? defaultHerdrAdapter
-        : null;
-  return attemptHerdr({
-    adapter,
-    ctx: {
-      worktreeDir: layout.worktreeDir,
-      repo,
-      taskId: normalizedId,
-      branch,
-    },
-    worktreeDir: layout.worktreeDir,
-  });
-}
-
-function buildSkippedHerdr() {
-  // Herdr no se invoca en rutas sin worktree nuevo (metadatos existentes o
-  // dry-run): se reporta como saltado para que el CLI lo muestre sin fallar.
-  return {
-    attempted: false,
-    ok: false,
-    degraded: false,
-    skipped: true,
-    state: 'skipped',
-    reason: null,
   };
 }
 
@@ -1705,8 +1476,7 @@ function buildSkippedResult({
   warnings,
 }) {
   // Las dos ramas sin worktree nuevo (metadatos existentes y dry-run) comparten
-  // el mismo herdr saltado y la misma forma de resultado: solo difieren en
-  // status/action/base/warnings.
+  // la misma forma de resultado: solo difieren en status/action/base/warnings.
   return buildStartResult({
     status,
     action,
@@ -1718,7 +1488,6 @@ function buildSkippedResult({
     base,
     colaAction,
     warnings,
-    herdr: buildSkippedHerdr(),
   });
 }
 
@@ -1815,13 +1584,11 @@ async function finalizeStartTask({
   base,
   colaPlan,
   now,
-  herdr,
-  env,
   warningsAlias,
   beforeColaRename,
 }) {
-  // Metadatos + COLA + Herdr son comunes a reparar y crear: misma secuencia
-  // de efectos (metadata → COLA → Herdr → resultado). buildTaskMetadata espera
+  // Metadatos + COLA son comunes a reparar y crear: misma secuencia
+  // de efectos (metadata → COLA → resultado). buildTaskMetadata espera
   // el HEAD del repo como base registrada, no el base del resultado.
   const metadata = buildTaskMetadata({
     normalizedId,
@@ -1837,14 +1604,6 @@ async function finalizeStartTask({
     dryRun: false,
     beforeRename: beforeColaRename,
   });
-  const herdrResult = await runHerdrForTask({
-    herdr,
-    env,
-    repo,
-    normalizedId,
-    branch,
-    layout,
-  });
   return buildStartResult({
     status: 'ok',
     action,
@@ -1855,8 +1614,7 @@ async function finalizeStartTask({
     branch,
     base,
     colaAction: colaPlan.action,
-    warnings: [...herdrResult.warnings, ...warningsAlias],
-    herdr: herdrResult.herdr,
+    warnings: [...warningsAlias],
   });
 }
 
@@ -1895,7 +1653,7 @@ async function runExistingMetaBranch({ ctx, repo, dryRun, runGit, beforeColaRena
   });
 }
 
-async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit, beforeColaRename }) {
+async function runRepairOrCreate({ ctx, repo, dryRun, now, runGit, beforeColaRename }) {
   // Sin metadatos: decidir entre creación nueva y auto-reparación.
   const repair = await detectRepairPlan({
     branch: ctx.branch,
@@ -1941,8 +1699,6 @@ async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit, b
       base: ctx.head,
       colaPlan: ctx.colaPlan,
       now,
-      herdr,
-      env,
       warningsAlias: ctx.warningsAlias,
       beforeColaRename,
     });
@@ -1971,8 +1727,6 @@ async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit, b
     base: ctx.head,
     colaPlan: ctx.colaPlan,
     now,
-    herdr,
-    env,
     warningsAlias: ctx.warningsAlias,
     beforeColaRename,
   });
@@ -1989,8 +1743,6 @@ async function runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit, b
  * @param {string} [params.branch] - rama (default feat/<normalizado>-task)
  * @param {boolean} [params.dryRun=false]
  * @param {Function} [params.runGit] - runner git inyectable
- * @param {Function} [params.herdr] - adaptador Herdr inyectable
- * @param {Object} [params.env] - entorno (HERDR_ENV)
  * @param {Function} [params.now] - reloj inyectable (ISO string)
  * @returns {Promise<Object>}
  */
@@ -2002,8 +1754,6 @@ export async function startTask(params = {}) {
     branch: branchOpt,
     dryRun = false,
     runGit = defaultGitRunner,
-    herdr,
-    env = process.env,
     now = () => new Date().toISOString(),
     // beforeColaRename: seam de inyección (parámetro, nunca global). Se invoca
     // SOLO en el camino real (no dryRun / cambió), ANTES del segundo re-chequeo
@@ -2024,7 +1774,7 @@ export async function startTask(params = {}) {
   if (ctx.existingMeta) {
     return runExistingMetaBranch({ ctx, repo, dryRun, runGit, beforeColaRename });
   }
-  return runRepairOrCreate({ ctx, repo, dryRun, now, herdr, env, runGit, beforeColaRename });
+  return runRepairOrCreate({ ctx, repo, dryRun, now, runGit, beforeColaRename });
 }
 
 // ---------------------------------------------------------------------------
@@ -2207,8 +1957,8 @@ async function collectRepoStatus({ root, treesBase, repo, colaRows, runGit }) {
 }
 
 /**
- * Estado read-only de tareas/worktrees/COLA. No escribe, no invoca Herdr y no
- * ejecuta operaciones remotas.
+ * Estado read-only de tareas/worktrees/COLA. No escribe y no ejecuta
+ * operaciones remotas.
  * @param {Object} params
  * @param {string} params.workspaceDir
  * @param {Function} [params.runGit]
