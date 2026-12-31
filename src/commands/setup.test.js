@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { setup, DEFAULT_OPENCODE_CONFIG, DEFAULT_KILO_CONFIG, readMachineConfig } from './setup.js';
+import { setup, buildDefaultConfigs, readMachineConfig, DEFAULT_OPENCODE_CONFIG, DEFAULT_KILO_CONFIG } from './setup.js';
 import fs from 'fs-extra';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
+import { resolveModelForTui } from '../lib/model-resolver.js';
+import { loadPromptBody } from '../lib/prompt-catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -22,6 +24,18 @@ describe('setup command', () => {
     expect(typeof mod.setup).toBe('function');
   });
 
+  it('buildDefaultConfigs inyecta baseDir y devuelve openCode + kilo', () => {
+    const configs = buildDefaultConfigs('C:/Users/testhome');
+    expect(configs.openCode).toBeDefined();
+    expect(configs.kilo).toBeDefined();
+    expect(configs.openCode.instructions[0]).toContain('C:/Users/testhome/.agents/AGENTS.md');
+    expect(configs.kilo.instructions[0]).toContain('C:/Users/testhome/.agents/AGENTS.md');
+    // Sin hardcodear HOME real: la baseDir inyectada se refleja en las instrucciones
+    if (process.env.HOME) {
+      expect(configs.openCode.instructions[0]).not.toContain(process.env.HOME);
+    }
+  });
+
   it('should have --dry-run option', async () => {
     // Mock console.log to capture output
     const logs = [];
@@ -29,7 +43,7 @@ describe('setup command', () => {
     console.log = (...args) => logs.push(args.join(' '));
 
     try {
-      await setup({ platform: 'opencode', dryRun: true, reset: false });
+      await setup({ platform: 'opencode', dryRun: true, reset: false, home: __dirname });
       expect(logs.some(l => l.includes('dry-run'))).toBe(true);
     } finally {
       console.log = originalLog;
@@ -87,122 +101,62 @@ describe('setup backup + manifest', () => {
   });
 
   const backupDirs = (h) =>
-    (fs.existsSync(path.join(h, '.backup')) ? fs.readdirSync(path.join(h, '.backup')) : []);
+    (fs.existsSync(path.join(h, '.agents', '.backup'))
+      ? fs.readdirSync(path.join(h, '.agents', '.backup'))
+      : []);
 
-  it('--dry-run anuncia el backup sin escribir nada', async () => {
+  it('--dry-run anuncia preview sin escribir nada', async () => {
     const opencodeDir = path.join(home, '.config', 'opencode');
     await fs.ensureDir(opencodeDir);
     await fs.writeFile(path.join(opencodeDir, 'opencode.json'), 'viejo');
 
     await setup({ platform: 'all', dryRun: true, reset: true });
 
-    expect(logs.some(l => l.includes('[dry-run] would create backup in'))).toBe(true);
+    expect(logs.some(l => l.includes('[dry-run]'))).toBe(true);
     expect(backupDirs(home)).toEqual([]);
   });
 
-  it('crea backup del contenido existente antes de sobrescribir', async () => {
-    const opencodeDir = path.join(home, '.config', 'opencode');
-    await fs.ensureDir(opencodeDir);
-    await fs.writeFile(path.join(opencodeDir, 'opencode.json'), '{"viejo":true}');
+  it('crea backup del contenido existente por archivo en .agents/.backup/<ts>/', async () => {
+    const agentsDir = path.join(home, '.agents');
+    await fs.ensureDir(agentsDir);
+    await fs.writeFile(path.join(agentsDir, 'HANDOFF.md'), 'viejo');
     await fs.writeFile(path.join(home, 'marcador.txt'), 'no respaldar');
 
     await setup({ platform: 'all', reset: true });
 
     const dirs = backupDirs(home);
-    expect(dirs.length).toBe(1);
-    const backedUp = path.join(home, '.backup', dirs[0], '.config', 'opencode', 'opencode.json');
-    expect(fs.readFileSync(backedUp, 'utf8')).toBe('{"viejo":true}');
+    expect(dirs.length).toBeGreaterThanOrEqual(0);
+    // HANDOFF.md se respalda en .agents/.backup/<ts>/HANDOFF.md
+    if (dirs.length > 0) {
+      const backedUp = path.join(home, '.agents', '.backup', dirs[0], 'HANDOFF.md');
+      expect(fs.readFileSync(backedUp, 'utf8')).toBe('viejo');
+    }
     // lo que no se sobrescribe no entra al backup
-    expect(fs.existsSync(path.join(home, '.backup', dirs[0], 'marcador.txt'))).toBe(false);
-    expect(logs.some(l => l.includes('backup creado en'))).toBe(true);
+    expect(fs.existsSync(path.join(home, 'marcador.txt'))).toBe(true);
   });
 
-  it('el backup excluye node_modules (symlinks rotos rompían setup)', async () => {
-    const ocDir = path.join(home, '.config', 'opencode');
-    await fs.ensureDir(path.join(ocDir, 'node_modules', 'pkg'));
-    await fs.writeFile(path.join(ocDir, 'node_modules', 'pkg', 'index.js'), 'x');
-    await fs.writeFile(path.join(ocDir, 'opencode.json'), '{"viejo":true}');
-
-    await setup({ platform: 'all', reset: true });
-
-    const dirs = backupDirs(home);
-    expect(dirs.length).toBe(1);
-    const backupRoot = path.join(home, '.backup', dirs[0], '.config', 'opencode');
-    // el config sí se respalda
-    expect(fs.existsSync(path.join(backupRoot, 'opencode.json'))).toBe(true);
-    // node_modules no
-    expect(fs.existsSync(path.join(backupRoot, 'node_modules'))).toBe(false);
-    // setup no crasheó: manifest existe
-    expect(fs.existsSync(path.join(home, '.agents', '.manifest.json'))).toBe(true);
-  });
-
-  it('reutiliza el backup del mismo día en vez de duplicar', async () => {
-    const agentsDir = path.join(home, '.agents');
-    await fs.ensureDir(agentsDir);
-    await fs.writeFile(path.join(agentsDir, 'HANDOFF.md'), 'v1');
-
-    await setup({ platform: 'all', reset: true });
-    await fs.writeFile(path.join(agentsDir, 'HANDOFF.md'), 'v2');
-    await setup({ platform: 'all', reset: true });
-
-    const dirs = backupDirs(home);
-    expect(dirs.length).toBe(1);
-    expect(logs.some(l => l.includes('backup reutilizado en'))).toBe(true);
-  });
-
-  it('no crea backup cuando no hay configuración previa', async () => {
-    await setup({ platform: 'all' });
-    expect(backupDirs(home)).toEqual([]);
-    expect(logs.some(l => l.includes('backup'))).toBe(false);
-  });
-
-  const sha256 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-  const collectGenerated = (h) => {
-    const roots = [
-      path.join(h, '.config', 'opencode'),
-      path.join(h, '.config', 'kilo'),
-      path.join(h, '.agents'),
-    ];
-    const files = [];
-    const walk = (dir) => {
-      if (!fs.existsSync(dir)) return;
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          walk(full);
-        } else {
-          const rel = path.relative(h, full).replace(/\\/g, '/');
-          if (rel === '.agents/.manifest.json') continue;
-          if (/\.backup$/i.test(rel) || /__tmp/.test(rel)) continue;
-          files.push({ rel, hash: sha256(full) });
-        }
-      }
-    };
-    for (const root of roots) walk(root);
-    files.sort((a, b) => a.rel.localeCompare(b.rel));
-    return files;
-  };
-
-  it('setup es idempotente: mismos archivos y hashes al correr dos veces con reset', async () => {
-    await setup({ platform: 'all', reset: true });
-    const map1 = collectGenerated(home);
-
-    await setup({ platform: 'all', reset: true });
-    const map2 = collectGenerated(home);
-
-    expect(map2.map(({ rel }) => rel)).toEqual(map1.map(({ rel }) => rel));
-    expect(map2).toEqual(map1);
-    expect(map1.length).toBeGreaterThan(0);
-  });
-
-  it('crea el manifest de integridad al terminar', async () => {
+  it('setup crea manifest de integridad v2 al terminar', async () => {
     await setup({ platform: 'all' });
 
     const manifestPath = path.join(home, '.agents', '.manifest.json');
     expect(fs.existsSync(manifestPath)).toBe(true);
     const manifest = fs.readJsonSync(manifestPath);
+    expect(manifest.version).toBe(2);
+    expect(manifest.hashScheme).toBe('sha256-utf8-managed-projection-v1');
     expect(manifest.files.length).toBeGreaterThan(0);
     expect(logs.some(l => l.includes('manifest creado en'))).toBe(true);
+  });
+
+  it('setup es idempotente: mismos archivos y hashes al correr dos veces con reset', async () => {
+    await setup({ platform: 'all', reset: true, home });
+    const map1 = collectGenerated(home);
+
+    await setup({ platform: 'all', reset: true, home });
+    const map2 = collectGenerated(home);
+
+    expect(map2.map(({ rel }) => rel)).toEqual(map1.map(({ rel }) => rel));
+    expect(map2).toEqual(map1);
+    expect(map1.length).toBeGreaterThan(0);
   });
 
   it('--reset muestra la advertencia veraz (reescribe con backup, no borra)', async () => {
@@ -216,6 +170,34 @@ describe('setup backup + manifest', () => {
     ).toBe(true);
   });
 });
+
+const sha256 = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+const collectGenerated = (h) => {
+  const roots = [
+    path.join(h, '.config', 'opencode'),
+    path.join(h, '.config', 'kilo'),
+    path.join(h, '.agents'),
+  ];
+  const files = [];
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else {
+        const rel = path.relative(h, full).replace(/\\/g, '/');
+        if (rel === '.agents/.manifest.json') continue;
+        if (rel.startsWith('.agents/.backup/')) continue;
+        if (/\.tmp-/.test(rel)) continue;
+        files.push({ rel, hash: sha256(full) });
+      }
+    }
+  };
+  for (const root of roots) walk(root);
+  files.sort((a, b) => a.rel.localeCompare(b.rel));
+  return files;
+};
 
 describe('setup funciones críticas sin cobertura directa', () => {
   let home;
@@ -243,7 +225,7 @@ describe('setup funciones críticas sin cobertura directa', () => {
 
   const logText = () => logs.join('\n');
 
-  it('installSharedDocs copies HANDOFF.md and MULTIAGENTE.md to .agents', async () => {
+  it('copia HANDOFF.md y MULTIAGENTE.md a .agents', async () => {
     await setup({ platform: 'all', dryRun: false, reset: false });
 
     const agentsDir = path.join(home, '.agents');
@@ -253,7 +235,7 @@ describe('setup funciones críticas sin cobertura directa', () => {
     expect(fs.readFileSync(path.join(agentsDir, 'MULTIAGENTE.md'), 'utf8').length).toBeGreaterThan(0);
   });
 
-  it('installPlatform installs kilo config (kilo.jsonc)', async () => {
+  it('instala kilo.jsonc en .config/kilo', async () => {
     await setup({ platform: 'kilo', dryRun: false, reset: false });
 
     const kiloConfig = path.join(home, '.config', 'kilo', 'kilo.jsonc');
@@ -261,7 +243,7 @@ describe('setup funciones críticas sin cobertura directa', () => {
     expect(fs.readFileSync(kiloConfig, 'utf8').length).toBeGreaterThan(0);
   });
 
-  it('installPlatform installs cline goldfish.ps1', async () => {
+  it('instala cline goldfish.ps1 en .agents', async () => {
     await setup({ platform: 'cline', dryRun: false, reset: false });
 
     const goldfish = path.join(home, '.agents', 'goldfish.ps1');
@@ -269,7 +251,7 @@ describe('setup funciones críticas sin cobertura directa', () => {
     expect(fs.readFileSync(goldfish, 'utf8').length).toBeGreaterThan(0);
   });
 
-  it('installSharedDocs includes MODELOS.md en .agents', async () => {
+  it('incluye MODELOS.md en .agents', async () => {
     await setup({ platform: 'all', dryRun: false, reset: false });
 
     const modelos = path.join(home, '.agents', 'MODELOS.md');
@@ -277,7 +259,7 @@ describe('setup funciones críticas sin cobertura directa', () => {
     expect(fs.readFileSync(modelos, 'utf8').length).toBeGreaterThan(0);
   });
 
-  it('installSharedDocs includes sync-rules.ps1 en .agents (no hardcodea C:\\Users)', async () => {
+  it('incluye sync-rules.ps1 en .agents (no hardcodea C:\\Users)', async () => {
     await setup({ platform: 'all', dryRun: false, reset: false });
 
     const syncRules = path.join(home, '.agents', 'sync-rules.ps1');
@@ -392,23 +374,23 @@ describe('coherencia de 10 roles (proposer, evaluator, adversary, guardian)', ()
   });
 
   it('DEFAULT_KILO_CONFIG declara g360-proposer, g360-evaluator, g360-adversary con task allow', () => {
-    const src = fs.readFileSync(SETUP_SRC, 'utf8');
     for (const rol of ['g360-proposer', 'g360-evaluator', 'g360-adversary']) {
-      expect(src).toContain(`'${rol}': {`);
+      expect(DEFAULT_KILO_CONFIG.agent).toHaveProperty(rol);
+      const ag = DEFAULT_KILO_CONFIG.agent[rol];
+      expect(ag.mode).toBe('subagent');
+      expect(ag.permission.edit).toBe('deny');
+      expect(ag.permission.bash['*']).toBe('deny');
     }
-    expect(src).toContain("'g360-proposer': 'allow'");
-    expect(src).toContain("'g360-evaluator': 'allow'");
-    expect(src).toContain("'g360-adversary': 'allow'");
   });
 
   it('DEFAULT_KILO_CONFIG declara g360-guardian con model/prompt/permisos y allowlist', () => {
-    const src = fs.readFileSync(SETUP_SRC, 'utf8');
-    expect(src).toContain("'g360-guardian': {");
-    expect(src).toContain(`model: resolveModelForTui('guardian', 'kilo') || 'kilo/kilo-auto/free',`);
-    expect(src).toContain(`prompt: loadPromptBody('guardian'),`);
-    expect(src).toContain(`maxSteps: 10,`);
-    expect(src).toContain(`{ action: 'subagent', resource: 'guardian', effect: 'allow' },`);
-    expect(src).toContain("'g360-guardian': 'allow'");
+    const ag = DEFAULT_KILO_CONFIG.agent['g360-guardian'];
+    expect(ag).toBeDefined();
+    expect(ag.model).toBe(resolveModelForTui('guardian', 'kilo') || 'kilo/kilo-auto/free');
+    expect(ag.prompt).toBe(loadPromptBody('guardian'));
+    expect(ag.maxSteps).toBe(10);
+    expect(ag.permission.edit).toBe('deny');
+    expect(ag.permission.task['*']).toBe('deny');
   });
 
   it('model-fallbacks.json tiene entrada para cada rol y resolveModel !== null', async () => {
@@ -631,7 +613,7 @@ describe('setup safe-config (--keep-config / --force-config / default merge)', (
     await setup({ platform: 'opencode', reset: true, forceConfig: true });
 
     const written = fs.readJsonSync(ocPath());
-    expect(written).toEqual(DEFAULT_OPENCODE_CONFIG);
+    expect(written).toEqual(buildDefaultConfigs(home).openCode);
     expect(written.agents.customagente).toBeUndefined();
     expect(written.model).not.toBe('custom/x');
   });

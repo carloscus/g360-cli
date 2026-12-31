@@ -37,6 +37,7 @@ const capture = lazy('./commands/capture.js', 'capture');
 const planUi = lazy('./commands/plan-ui.js', 'planUi');
 const setAccent = lazy('./commands/set-accent.js', 'setAccent');
 const setup = lazy('./commands/setup.js', 'setup');
+const agentsSync = lazy('./commands/agents-sync.js', 'agentsSyncCommand');
 const registry = lazy('./commands/registry.js', 'registry');
 const guardian = lazy('./commands/guardian.js', 'guardian');
 const contracts = lazy('./commands/contracts.js', 'contracts');
@@ -166,10 +167,14 @@ program
   .option('--ecosystem', 'Auditar todos los repos bajo <path>/projects y mostrar un resumen')
   .option('--agents', 'Verificar integridad de los prompts de agentes instalados (manifest)')
   .option('--json', 'Output results as JSON')
+  .option('--home <dir>', 'Directorio base/home para --agents (inyectable)')
   .option('--context', 'Incluir context_manifest en la salida JSON')
   .option('--mode <modo>', 'Modo de gate: informativo (default) o bloqueante', 'informativo')
   .option('--memoria', 'Auditar el vault de memoria compartida del proyecto (G360_MEMORIA_VAULT o <cwd>/.memoria)')
-  .action(audit);
+  .action(async (pathArg, options) => {
+    const code = await audit(pathArg, options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
 
 program
   .command('agents')
@@ -518,7 +523,22 @@ program
   .option('--keep-config', 'Merge seguro: conserva la config de máquina (model, provider, prompts custom, permisos extras). Default sin flags.')
   .option('--force-config', 'Overwrite total: escribe DEFAULT_OPENCODE_CONFIG / DEFAULT_KILO_CONFIG completos')
   .option('--model <model>', 'Default model: free, paid (default: free)')
+  .option('--home <dir>', 'Directorio base inyectable (default: HOME/USERPROFILE en modo interactivo)')
   .action(setup);
+
+program
+  .command('agents-sync')
+  .description('Sincroniza assets del harness de agentes/prompts/docs (manifest v2 plan-based)')
+  .option('--check-repo', 'Verificar assets del harness en el repo (read-only)')
+  .option('--check-home', 'Verificar manifest v2 del home (read-only)')
+  .option('--apply-home', 'Aplicar plan de instalación en home (escribe docs + manifest v2)')
+  .option('--dry-run', 'Preview without writing')
+  .option('--home <dir>', 'Directorio base inyectable (requerido con --json / CI=1 sin --home)')
+  .option('--json', 'Salida JSON pura en stdout (schema agents-sync-report v1)')
+  .action(async (options) => {
+    const code = await agentsSync(options);
+    if (typeof code === 'number') process.exitCode = code;
+  });
 
 program
   .command('registry')

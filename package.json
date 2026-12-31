@@ -1,6 +1,6 @@
 {
   "name": "g360-cli",
-  "version": "2.9.0",
+  "version": "3.0.0",
   "description": "CLI tool for bootstrapping G360 projects with standardized structure, assets, identity, and ERP data processing",
   "type": "module",
   "main": "src/cli.js",
@@ -34,8 +34,9 @@
     "package.json"
   ],
   "scripts": {
-    "prepublishOnly": "vitest run && node scripts/validate-assets.js",
+    "prepublishOnly": "vitest run && node scripts/validate-assets.js && node src/cli.js agents-sync --check-repo",
     "test": "vitest run",
+    "check:harness": "node src/cli.js agents-sync --check-repo && node src/cli.js agents-sync --check-home",
     "check:agents": "node scripts/check-agents.mjs",
     "models:refresh": "node scripts/refresh-model-catalog.js",
     "seed:workspace-catalog": "node scripts/seed-workspace-catalog.mjs",

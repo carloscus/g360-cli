@@ -585,6 +585,42 @@ g360 clean [ruta] [opciones]
 # --all            Ejecutar todas las verificaciones
 ```
 
+### `g360 agents-sync` — Sincronización de assets del harness
+
+Sincronización versionada y verificable de assets del sistema multiagente (docs
+compartidas, platform files, cuerpos de prompt y configs de usuario), con
+manifiesto v2 plan-based en `<baseDir>/.agents/.manifest.json`.
+
+```bash
+# Verificar assets del repo (read-only)
+g360 agents-sync --check-repo
+
+# Verificar manifest v2 del home (read-only)
+g360 agents-sync --check-home --home <dir>
+
+# Aplicar plan de instalación en home (escribe docs + platform + manifest v2)
+g360 agents-sync --apply-home --home <dir>
+
+# Preview sin escribir
+g360 agents-sync --apply-home --home <dir> --dry-run
+
+# Salida JSON pura (schema agents-sync-report v1)
+g360 agents-sync --check-home --home <dir> --json
+```
+
+| Opción | Descripción |
+|--------|-------------|
+| `--check-repo` | Verifica assets del harness en el repo. Read-only. |
+| `--check-home` | Verifica manifest v2 del home. Read-only. |
+| `--apply-home` | Aplica plan de instalación en home. |
+| `--dry-run` | Solo previsualiza (0 escrituras). |
+| `--home <dir>` | Directorio base inyectable (requerido con `--json` / `CI=1`). |
+| `--json` | Salida JSON pura en stdout. |
+
+**Códigos de salida:** `0` ok / `1` drift gestionado (FAIL) / `2` error de uso
+(`HOME_REQUIRED` cuando `--json`/`CI=1` sin `--home`). `WARN` nunca `FAIL`.
+
+
 ### Guardian (write-gate del agente guardian)
 
 ```bash
@@ -995,11 +1031,7 @@ projects/.trees/<repo>/.tasks/<task-id>.json  metadatos (fuera de todo worktree)
   `en curso` (metadatos históricos no; limpieza en Q-028c-2).
 - `--dry-run`: valida rutas, workspace, repo git (`rev-parse --show-toplevel`),
   rama, ocupación, metadatos y COLA; reporta el plan sin crear directorios/
-  archivos/ramas/worktrees, sin tocar COLA y sin invocar Herdr.
-- Herdr (auxiliar): solo con `HERDR_ENV=1` (o adaptador inyectado en tests)
-  comprueba disponibilidad/capacidad antes de abrir workspace/tab con cwd
-  explícito, timeout total <=3s; no cierra ni mueve tabs; estados `opened` o
-  `degraded` con motivo. Un fallo de Herdr deja warning y **exit 0**.
+  archivos/ramas/worktrees, sin tocar COLA.
 - Guardian / Nivel C: `start`/`status` no hacen verify/commit/merge/push.
   `g360 task finish` (Q-028c-2a, abajo) es Nivel C con aprobación humana
   explícita (`--yes` o `--dry-run`) y solo hace local; merge/push/limpieza solo
@@ -1063,9 +1095,6 @@ g360 task finish <task-id> [--dir <ruta>] [--dry-run] [--yes] [--verify <cmd>] [
 - **Planes dry-run:** merge (`git merge --no-ff`), push (`git push origin
   <rama>`) y limpieza (`worktree` + metadatos) siempre con `executed: false`;
   se presentan pero requieren aprobación y quedan para chunks posteriores.
-  El cierre Herdr (`herdr workspace close --label "g360/<repo>"`) solo si
-  `HERDR_ENV=1` queda como string de plan (`executed: false`), no se ejecuta;
-  su sintaxis se validará contra el Herdr instalado en runtime.
   El merge target es `main` (desde `origin/HEAD` o default) y se asume el
   checkout principal `projects/<repo>` en `main` (`plan.merge.note`).
   `--dry-run` no escribe nada.

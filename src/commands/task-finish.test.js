@@ -102,7 +102,6 @@ async function startFixtureTask() {
     workspaceDir: tmp,
     repo: 'g360-cli',
     taskId: 'Q-028c-1',
-    env: {},
   });
   expect(started.action).toBe('created');
   worktreeDir = started.worktreeDir;
@@ -138,7 +137,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: true,
       runShell: fakeShell(calls),
-      env: {},
     });
 
     expect(res.exitCode).toBe(0);
@@ -178,7 +176,7 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
     expect(fs.existsSync(metaPath)).toBe(true);
   });
 
-  it('planTaskCleanup incluye workspace Herdr solo si HERDR_ENV=1', () => {
+  it('planTaskCleanup: 4 pasos base (worktree, branch, metadata, cola)', () => {
     const base = {
       repoDir: path.join(workspace, 'projects', 'g360-cli'),
       worktreeDir,
@@ -188,31 +186,17 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'q-028c-1',
       repo: 'g360-cli',
     };
-    const without = planTaskCleanup({ ...base, env: {} });
-    expect(without.steps.map((s) => s.kind)).not.toContain('herdr-workspace');
-    const withHerdr = planTaskCleanup({ ...base, env: { HERDR_ENV: '1' } });
-    const herdrStep = withHerdr.steps.find((s) => s.kind === 'herdr-workspace');
-    expect(herdrStep).toBeTruthy();
-    expect(herdrStep.target).toBe('g360/g360-cli');
-    expect(herdrStep.executed).toBe(false);
-  });
-
-  it('Herdr workspace close queda como string de plan sin ejecutar (no se ejecuta)', () => {
-    const base = {
-      repoDir: path.join(workspace, 'projects', 'g360-cli'),
+    const plan = planTaskCleanup(base);
+    const kinds = plan.steps.map((s) => s.kind);
+    expect(kinds).toEqual(['worktree', 'branch', 'metadata', 'cola']);
+    expect(plan.targets).toEqual([
       worktreeDir,
-      branch: 'feat/q-028c-1-task',
-      metadataPath: metaPath,
+      'feat/q-028c-1-task',
+      metaPath,
       colaPath,
-      taskId: 'q-028c-1',
-      repo: 'g360-cli',
-    };
-    const plan = planTaskCleanup({ ...base, env: { HERDR_ENV: '1' } });
-    const herdrStep = plan.steps.find((s) => s.kind === 'herdr-workspace');
-    expect(herdrStep.command).toBe('herdr workspace close --label "g360/g360-cli"');
-    expect(typeof herdrStep.command).toBe('string');
-    expect(herdrStep.executed).toBe(false);
+    ]);
     expect(plan.executed).toBe(false);
+    expect(plan.steps.every((s) => s.executed === false)).toBe(true);
   });
 
   it('apply (--yes): commitea en la rama del worktree y pasa COLA a "en revision"', async () => {
@@ -264,7 +248,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       dryRun: false,
       yes: true,
       runShell: fakeShell([]),
-      env: {},
     });
     expect(first.exitCode).toBe(0);
     const headAfterFirst = gitSync(['rev-parse', 'HEAD'], worktreeDir).trim();
@@ -276,7 +259,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       dryRun: false,
       yes: true,
       runShell: fakeShell([]),
-      env: {},
     });
 
     expect(second.exitCode).toBe(0);
@@ -300,7 +282,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       workspaceDir: tmp,
       repo: 'g360-cli',
       taskId: 'Q-028c-2',
-      env: {},
     });
     expect(next.action).toBe('created');
   });
@@ -314,7 +295,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: true,
       runShell: fakeShell([]),
-      env: {},
     });
 
     expect(res.exitCode).toBe(2);
@@ -336,7 +316,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: true,
       runShell: fakeShell([]),
-      env: {},
     });
 
     expect(res.exitCode).toBe(2);
@@ -352,7 +331,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: false,
       yes: true,
-      env: {},
       runShell: async () => {
         // Simula edición concurrente de COLA durante la verificación.
         fs.appendFileSync(colaPath, '\n<!-- editado concurrentemente -->\n', 'utf8');
@@ -390,7 +368,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: false,
       yes: true,
-      env: {},
       runShell: fakeShell([]),
       runGit,
     });
@@ -424,7 +401,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: false,
       yes: true,
-      env: {},
       runShell: fakeShell([]),
       // Seam de inyección: simula otro proceso escribiendo COLA.md antes del
       // segundo CAS. Éste detecta el contenido distinto y lanza TaskError
@@ -537,7 +513,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       workspaceDir: workspace,
       taskId: 'Q-028c-1',
       dryRun: true,
-      env: {},
       runShell: async () => ({ code: 0, stdout: many, stderr: many }),
     });
     expect(ok.exitCode).toBe(0);
@@ -554,7 +529,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       workspaceDir: workspace,
       taskId: 'Q-028c-1',
       dryRun: true,
-      env: {},
       runShell: async () => ({ code: 1, stdout: many, stderr: many }),
     });
     expect(failed.exitCode).toBe(2);
@@ -664,7 +638,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: true,
       runShell: fakeShell([]),
-      env: {},
     });
 
     expect(res.exitCode).toBe(0);
@@ -686,7 +659,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: true,
       runShell: fakeShell([]),
-      env: {},
     });
 
     expect(res.exitCode).toBe(0);
@@ -714,7 +686,6 @@ describe('task finish (Q-028c-2a chunk 1)', () => {
       taskId: 'Q-028c-1',
       dryRun: true,
       runShell: fakeShell([]),
-      env: {},
     });
 
     expect(res.exitCode).toBe(0);

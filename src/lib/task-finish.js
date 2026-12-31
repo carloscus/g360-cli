@@ -88,7 +88,7 @@ function appendTailBounded(current, chunk, maxChars) {
 /**
  * Planifica la limpieza de una tarea (solo enumeración; en Q-028c-2a nunca se
  * ejecuta). Incluye worktree, rama git (`branch -d`), metadatos (borrar tras
- * `hecha`), COLA -> `hecha` y workspace Herdr si HERDR_ENV=1.
+ * `hecha`) y COLA -> `hecha`.
  * @param {Object} params
  * @param {string} params.repoDir
  * @param {string} params.worktreeDir
@@ -97,7 +97,6 @@ function appendTailBounded(current, chunk, maxChars) {
  * @param {string} params.colaPath
  * @param {string} params.taskId
  * @param {string} params.repo
- * @param {Object} [params.env]
  * @returns {Object}
  */
 export function planTaskCleanup({
@@ -108,7 +107,6 @@ export function planTaskCleanup({
   colaPath,
   taskId,
   repo,
-  env = process.env,
 }) {
   const steps = [
     {
@@ -142,20 +140,6 @@ export function planTaskCleanup({
     },
   ];
   const targets = [worktreeDir, branch, metadataPath, colaPath];
-  if (env && env.HERDR_ENV === '1') {
-    const label = `g360/${repo}`;
-    // Solo string de plan (`executed: false`): no se ejecuta en este chunk. La
-    // sintaxis del subcomando se validará contra el Herdr instalado en runtime
-    // cuando la limpieza se implemente/ejecute.
-    steps.push({
-      kind: 'herdr-workspace',
-      target: label,
-      condition: 'HERDR_ENV=1',
-      command: `herdr workspace close --label "${label}"`,
-      executed: false,
-    });
-    targets.push(label);
-  }
   return {
     planned: true,
     executed: false,
@@ -945,7 +929,7 @@ export async function resolveTargetBranch({ repoDir, runGit }) {
  * Preflight read-only del checkout principal: si no está en `targetBranch`
  * no se aborta, se avisa en warnings y en `plan.merge.note`.
  */
-async function planMergePushCleanup({ ctx, normalizedId, env, runGit, plan, warnings }) {
+async function planMergePushCleanup({ ctx, normalizedId, runGit, plan, warnings }) {
   const { projectsDir, meta, worktreePath, metadataPath, colaPath } = ctx;
   const repoDir = path.join(projectsDir, meta.repo);
   const { branch: targetBranch, source: targetSource } = await resolveTargetBranch({
@@ -1000,7 +984,6 @@ async function planMergePushCleanup({ ctx, normalizedId, env, runGit, plan, warn
     colaPath,
     taskId: normalizedId,
     repo: meta.repo,
-    env,
   });
 }
 
@@ -1020,7 +1003,6 @@ async function planMergePushCleanup({ ctx, normalizedId, env, runGit, plan, warn
  * @param {Function} [params.runGit]
  * @param {Function} [params.runShell]
  * @param {number} [params.verifyTimeoutMs]
- * @param {Object} [params.env] - entorno (HERDR_ENV) para el plan de limpieza
  * @returns {Promise<{status:'dry-run'|'ok'|'error', exitCode:number, plan:Object, colaAction:string|null, warnings:string[]}>}
  */
 export async function finishTask(params = {}) {
@@ -1033,7 +1015,6 @@ export async function finishTask(params = {}) {
     runGit = defaultGitRunner,
     runShell = defaultShellRunner,
     verifyTimeoutMs = DEFAULT_VERIFY_TIMEOUT_MS,
-    env = process.env,
     // beforeColaRename: seam de inyección (parámetro, nunca global). Se invoca
     // SOLO en el camino real, ANTES del segundo re-chequeo (CAS) y del rename
     // sobre COLA.md. Permite a los tests ejercitar el segundo CAS. En
@@ -1097,7 +1078,7 @@ export async function finishTask(params = {}) {
     });
     applyCola({ dryRun, colaPath: ctx.colaPath, colaPlan: ctx.colaPlan, plan, beforeColaRename });
     applyMetadata({ dryRun, metadataPath: ctx.metadataPath, meta: ctx.meta, plan });
-    await planMergePushCleanup({ ctx, normalizedId, env, runGit, plan, warnings });
+    await planMergePushCleanup({ ctx, normalizedId, runGit, plan, warnings });
 
     return {
       status: dryRun ? 'dry-run' : 'ok',

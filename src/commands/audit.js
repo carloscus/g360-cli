@@ -3,7 +3,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { auditor } from '../lib/auditor.js';
 import { autonomyAuditor } from '../lib/autonomy-auditor.js';
-import { verifyManifest } from '../lib/setup-manifest.js';
+import { checkHomeHarness } from '../lib/harness-sync.js';
 import { readJsonSafe } from '../lib/json-io.js';
 import { buildContextManifest } from '../lib/guardian.js';
 import { cmdValidate as memoriaValidate } from './memory.js';
@@ -27,6 +27,32 @@ const COLUMNS = [
   { id: 'skipped-tests', label: 'TESTS' },
   { id: 'stack', label: 'STACK' },
 ];
+
+/**
+ * Normaliza `home` para que el JSON de audit --agents nunca contenga rutas
+ * absolutas de máquina (política del repo: "sin paths de tu máquina").
+ * Si `home` empieza por HOME/USERPROFILE real se reemplaza por '$HOME';
+ * si no hay home definido se devuelve null.
+ * @param {string|undefined} home
+ * @returns {string|null}
+ */
+function normalizeHome(home) {
+  if (!home) return null;
+  const envHome = process.env.HOME || process.env.USERPROFILE || '';
+  const out = path.resolve(home);
+  // Siempre normalizar a $HOME, sin importar si home está bajo el HOME/USERPROFILE
+  // real o es un tempdir inyectado (--home <tmp>). El repo no filtra rutas de máquina.
+  if (envHome) {
+    const homeResolved = path.resolve(envHome);
+    if (out === homeResolved || out.startsWith(homeResolved + path.sep)) {
+      const resto = out.slice(homeResolved.length);
+      return '$HOME' + resto;
+    }
+  }
+  // Home inyectado fuera del HOME real: normalizar a $HOME de todas formas
+  // (el home lógico del reporte es `home`, cualquiera que sea).
+  return '$HOME';
+}
 
 /**
  * Rellena con espacios hasta el ancho pedido.
@@ -161,39 +187,107 @@ export async function auditEcosystem(rootDir, options = {}) {
 
 /**
  * Audita la integridad de los prompts de agentes instalados por `g360 setup`.
- * Compara los hashes del manifest (~/.agents/.manifest.json) contra el disco.
- * @param {string} [baseDir] - Home del usuario (default: HOME/USERPROFILE)
- * @returns {Promise<{status: 'ok'|'warn'|'fail', mismatches: string[]}>}
+ * Delegada en checkHomeHarness(baseDir) y propaga exitCode.
+ * @param {string} [baseDir] - Home del usuario (default: HOME/USERPROFILE).
+ * @param {Object} [opts]
+ * @param {boolean} [opts.json=false] - Salida JSON pura en stdout.
+ * @returns {Promise<{status: 'ok'|'warn'|'fail', mismatches: string[], exitCode: number}>}
  */
-export async function auditAgents(baseDir) {
+export async function auditAgents(baseDir, { json = false } = {}) {
   const home = baseDir ?? process.env.HOME ?? process.env.USERPROFILE;
   if (!home) {
-    return { status: 'warn', mismatches: [], message: 'HOME not defined, skipping agents integrity check' };
+    if (json) {
+      console.log(JSON.stringify({ status: 'warn', exitCode: 0, message: 'HOME not defined, skipping agents integrity check' }));
+    } else {
+      console.log(chalk.bold.cyan('\n🔐 G360 Agents Integrity Audit\n'));
+      console.log(chalk.yellow('⚠  HOME no definido, se omite la verificación de integridad de agentes.'));
+    }
+    return { status: 'warn', mismatches: [], exitCode: 0, message: 'HOME not defined, skipping agents integrity check' };
   }
-  const result = await verifyManifest(home);
+  const result = await checkHomeHarness(home);
 
-  console.log(chalk.bold.cyan('\n🔐 G360 Agents Integrity Audit\n'));
-
-  if (result.missing) {
-    console.log(chalk.yellow('⚠  No hay manifest de integridad de agentes.'));
-    console.log(chalk.gray('   Ejecuta `g360 setup --platform all` para crearlo (~/.agents/.manifest.json).\n'));
-    return { status: 'warn', mismatches: [] };
-  }
-
-  if (!result.valid) {
-    console.log(chalk.red('✗ Integridad comprometida: archivos modificados desde el setup:'));
-    result.mismatches.forEach((mismatch) => console.log(chalk.red(`   - ${mismatch}`)));
-    console.log('');
-    console.log(chalk.gray(`   Archivos auditados: ${result.fileCount}  ·  Manifest: ${result.createdAt}`));
-    console.log(chalk.gray('   Si el cambio es intencional, regenerá el manifest con `g360 setup --platform all`.\n'));
-    return { status: 'fail', mismatches: result.mismatches };
+  if (!json) {
+    console.log(chalk.bold.cyan('\n🔐 G360 Agents Integrity Audit\n'));
   }
 
-  console.log(chalk.green('✓ Integridad de agentes OK'));
-  console.log(chalk.gray(`   Archivos auditados: ${result.fileCount}`));
-  console.log(chalk.gray(`   Manifest creado: ${result.createdAt}`));
-  console.log(chalk.gray('   Manifest: ~/.agents/.manifest.json\n'));
-  return { status: 'ok', mismatches: [] };
+  if (result.warnings.some((w) => w.code === 'MANIFEST_MISSING')) {
+    if (json) {
+      console.log(JSON.stringify({ status: 'warn', exitCode: 0, message: 'No hay manifest de integridad de agentes.', home: normalizeHome(home) }));
+    } else {
+      console.log(chalk.yellow('⚠  No hay manifest de integridad de agentes.'));
+      console.log(chalk.gray('   Ejecuta `g360 setup --platform all` para crearlo (~/.agents/.manifest.json).\n'));
+    }
+    return { status: 'warn', mismatches: [], exitCode: 0 };
+  }
+
+  const hasLegacy = result.warnings.some((w) => w.code === 'MANIFEST_LEGACY');
+  const hasInvalidated = result.warnings.some((w) => w.code === 'MANIFEST_INVALIDATED');
+
+  if (hasLegacy || hasInvalidated) {
+    if (json) {
+      console.log(JSON.stringify({
+        status: 'warn',
+        exitCode: 0,
+        message: 'Manifest de agentes requiere atención.',
+        home: normalizeHome(home),
+        warnings: result.warnings.map((w) => ({ code: w.code, message: w.message })),
+      }));
+    } else {
+      console.log(chalk.yellow('⚠  Manifest de agentes requiere atención:'));
+      for (const w of result.warnings) {
+        console.log(chalk.yellow(`   - ${w.code}: ${w.message}`));
+      }
+      console.log('');
+    }
+    return { status: 'warn', mismatches: [], exitCode: 0 };
+  }
+
+  // checkHomeHarness ya verificó drift gestionado (FAIL si hay) y
+  // USER_OWNED drift (WARN, nunca FAIL). Propagar su exitCode; no hay doble
+  // verifyManifest aquí.
+  const exitCode = result.exitCode;
+
+  if (json) {
+    if (exitCode === 1) {
+      console.log(JSON.stringify({
+        status: 'fail',
+        exitCode: 1,
+        message: 'Integridad comprometida (drift en archivos gestionados).',
+        home: normalizeHome(home),
+        mismatches: result.warnings
+          .filter((w) => w.code === 'DRIFT')
+          .map((w) => w.message.replace(/^Archivo gestionado modificado: /, '')),
+        userOwnedMismatches: result.warnings
+          .filter((w) => w.code === 'DRIFT_USER_OWNED')
+          .map((w) => w.message.replace(/^Archivo user-owned diferido \(no se sobrescribe\): /, '')),
+      }));
+    } else {
+      console.log(JSON.stringify({ status: 'ok', exitCode: 0, message: 'Integridad de agentes OK', home: normalizeHome(home) }));
+    }
+  } else {
+    if (exitCode === 1) {
+      console.log(chalk.red('❌ Integridad comprometida (drift en archivos gestionados):'));
+      for (const w of result.warnings.filter((w) => w.code === 'DRIFT')) {
+        console.log(chalk.gray(`   ${w.message.replace(/^Archivo gestionado modificado: /, '')}`));
+      }
+      const userOwned = result.warnings.filter((w) => w.code === 'DRIFT_USER_OWNED');
+      if (userOwned.length > 0) {
+        console.log(chalk.yellow('   (USER_OWNED drift, solo WARN, no FAIL):'));
+        for (const u of userOwned) {
+          console.log(chalk.gray(`   ${u.message.replace(/^Archivo user-owned diferido \(no se sobrescribe\): /, '')}`));
+        }
+      }
+      console.log('');
+    } else {
+      console.log(chalk.green('✓ Integridad de agentes OK'));
+      if (result.manifest) {
+        console.log(chalk.gray(`   Archivos auditados: ${result.manifest.files?.length ?? 0}`));
+        console.log(chalk.gray(`   Manifest creado: ${result.manifest.createdAt ?? '-'}`));
+      }
+      console.log(chalk.gray('   Manifest: ~/.agents/.manifest.json\n'));
+    }
+  }
+  return { status: exitCode === 1 ? 'fail' : 'ok', mismatches: [], exitCode };
 }
 
 /**
@@ -216,11 +310,13 @@ export async function audit(projectPath, options) {
     context = false,
     mode = 'informativo',
     memoria = false,
+    home = undefined,
   } = options;
   const targetDir = path.resolve(process.cwd(), projectPath);
 
   if (agents) {
-    await auditAgents();
+    const result = await auditAgents(home, { json });
+    if (result.exitCode) process.exitCode = result.exitCode;
     return;
   }
 
